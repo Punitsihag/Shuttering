@@ -1,0 +1,41 @@
+# Environment files & secrets (NEVER commit real credentials)
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+
+# Certificates, keys & local secret stores
+*.pem
+*.key
+*.crt
+*.jks
+*.p12
+*.pfx
+*secret*
+!backend/src/**/JwtService.java
+
+# Local H2 database files & archives
+backend/data/
+data/
+*.mv.db
+*.trace.db
+*.lock.db
+app.zip
+
+# Build outputs & dependencies
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+
+# IDE & OS metadata
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,1175 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  ChevronDown,
+  Copy,
+  Download,
+  Filter,
+  Menu,
+  MessageCircle,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { apiRequest, clearAuthSession, getStoredUser, saveAuthSession } from '../api/client';
+import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
+import { CoreActionModal } from '../components/dashboard/CoreModals';
+import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
+import { BulkInvoicesView } from '../components/dashboard/BulkInvoicesView';
+import {
+  GodownStockView,
+  ItemHistoryView,
+  SitesStockSummaryView,
+  StockTransactionsView,
+  VendorsView,
+} from '../components/dashboard/InventoryViews';
+import {
+  AddCategorySizesModal,
+  AddEditCategoryModal,
+  AddStockQuantityModal,
+  AddVendorModal,
+  EditInventoryItemModal,
+} from '../components/dashboard/InventoryModals';
+import {
+  AgreementsView,
+  PartiesView,
+  QuotationsView,
+  SitesView,
+} from '../components/dashboard/SitesPartiesViews';
+import {
+  AddPartyModal,
+  CreateTableConfigModal,
+  NewAgreementModal,
+  OpenNewSiteModal,
+} from '../components/dashboard/SitesPartiesModals';
+import {
+  GstReportsView,
+} from '../components/dashboard/ReportsAndGstViews';
+import {
+  CreateSaleInvoiceModal,
+  SaleInvoiceRegisterView,
+} from '../components/dashboard/SaleViewsAndModals';
+import {
+  ChallanRegisterView,
+  DailyRegisterReportView,
+  EstimatedRentChartView,
+  InvoiceRegisterView,
+  MonthWiseBillingView,
+  MonthWiseBillsPaymentChartView,
+  PartyWiseLedgerSummaryView,
+  PaymentRegisterView,
+} from '../components/dashboard/ReportsViews';
+import {
+  BusinessProfileView,
+  ImportDataView,
+  SettingsFormView,
+  UsageBillsAndSupportView,
+  UsersManagementView,
+} from '../components/dashboard/SettingsAndAdminViews';
+import { PHONE_DISPLAY, WHATSAPP_DIRECT_URL } from '../constants/links';
+
+export default function DashboardPage() {
+  const navigate = useNavigate();
+  const [user, setUser] = useState(() => getStoredUser());
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [activeView, setActiveView] = useState('sites');
+  const [menuSearch, setMenuSearch] = useState('');
+  const [companyDropdown, setCompanyDropdown] = useState(false);
+
+  const menuSearchRef = useRef(null);
+  const siteSearchRef = useRef(null);
+
+  // Core data states
+  const [sites, setSites] = useState([]);
+  const [parties, setParties] = useState([]);
+  const [vendors, setVendors] = useState([]);
+  const [itemCategories, setItemCategories] = useState([]);
+  const [quotations, setQuotations] = useState([]);
+  const [agreements, setAgreements] = useState([]);
+  const [inventory, setInventory] = useState([]);
+  const [stockTransactions, setStockTransactions] = useState([]);
+  const [challans, setChallans] = useState([]);
+  const [otherCharges, setOtherCharges] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+  const [saleInvoices, setSaleInvoices] = useState([]);
+  const [staffUsers, setStaffUsers] = useState([]);
+  const [tableConfigs, setTableConfigs] = useState([]);
+  const [settings, setSettings] = useState(null);
+  const [usageBills, setUsageBills] = useState([]);
+
+  // Reports state
+  const [dailyDate, setDailyDate] = useState(() => {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  });
+  const [dailyRegister, setDailyRegister] = useState([]);
+  const [partyPending, setPartyPending] = useState([]);
+  const [sitesStockSummary, setSitesStockSummary] = useState([]);
+  const [ledgerSummary, setLedgerSummary] = useState([]);
+  const [partyLedger, setPartyLedger] = useState([]);
+  const [monthlyBilling, setMonthlyBilling] = useState([]);
+  const [gstr1, setGstr1] = useState([]);
+  const [gstr3b, setGstr3b] = useState(null);
+
+  // UI controls
+  const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [importResult, setImportResult] = useState('');
+  const [error, setError] = useState('');
+  const [siteTab, setSiteTab] = useState('CURRENT');
+  const [siteSearch, setSiteSearch] = useState('');
+  const [quotationSubMode, setQuotationSubMode] = useState('list');
+  const [editingParty, setEditingParty] = useState(null);
+  const [spModal, setSpModal] = useState(null);
+  const [invModal, setInvModal] = useState(null);
+  const [editingVendor, setEditingVendor] = useState(null);
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [sizingCategory, setSizingCategory] = useState(null);
+  const [editingItem, setEditingItem] = useState(null);
+  const [preselectedItemId, setPreselectedItemId] = useState('');
+  const [itemHistoryData, setItemHistoryData] = useState(null);
+  const [modalType, setModalType] = useState(null);
+  const [preselectedSiteId, setPreselectedSiteId] = useState('');
+
+  // Profile & Settings forms
+  const [profileForm, setProfileForm] = useState({
+    companyName: user?.companyName || '',
+    ownerName: user?.fullName || '',
+    phone: user?.phone || '',
+    gstin: user?.gstin || '',
+    address: user?.address || '',
+    city: user?.city || '',
+    state: user?.state || '',
+  });
+  const [profileMsg, setProfileMsg] = useState('');
+  const [settingsMsg, setSettingsMsg] = useState('');
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwdMsg, setPwdMsg] = useState('');
+  const [pwdErr, setPwdErr] = useState('');
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [
+        sitesRes,
+        partiesRes,
+        vendorsRes,
+        quotRes,
+        agrRes,
+        invRes,
+        stxRes,
+        chlRes,
+        chgRes,
+        payRes,
+        billsRes,
+        saleRes,
+        settingsRes,
+        staffRes,
+        usageRes,
+        tableConfigsRes,
+        catsRes,
+      ] = await Promise.all([
+        apiRequest('/api/company/sites'),
+        apiRequest('/api/company/parties'),
+        apiRequest('/api/company/vendors'),
+        apiRequest('/api/company/quotations'),
+        apiRequest('/api/company/agreements'),
+        apiRequest('/api/company/inventory'),
+        apiRequest('/api/company/stock-transactions'),
+        apiRequest('/api/company/challans'),
+        apiRequest('/api/company/other-charges'),
+        apiRequest('/api/company/payments'),
+        apiRequest('/api/company/invoices'),
+        apiRequest('/api/company/sale-invoices'),
+        apiRequest('/api/company/settings'),
+        apiRequest('/api/company/staff-users'),
+        apiRequest('/api/company/usage-bills'),
+        apiRequest('/api/company/table-configurations'),
+        apiRequest('/api/company/item-categories'),
+      ]);
+      setSites(sitesRes);
+      setParties(partiesRes);
+      setVendors(vendorsRes);
+      setQuotations(quotRes);
+      setAgreements(agrRes);
+      setInventory(invRes);
+      setStockTransactions(stxRes);
+      setChallans(chlRes);
+      setOtherCharges(chgRes);
+      setPayments(payRes);
+      setInvoices(billsRes);
+      setSaleInvoices(saleRes);
+      setSettings(settingsRes);
+      setStaffUsers(staffRes);
+      setUsageBills(usageRes);
+      setTableConfigs(tableConfigsRes || []);
+      setItemCategories(catsRes || []);
+      setHasLoadedOnce(true);
+    } catch (err) {
+      setError(err.message || 'Failed to load company workspace.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadReports = useCallback(async () => {
+    try {
+      const [dr, pp, sss, lsum, pl, mb, g1, g3] = await Promise.all([
+        apiRequest(`/api/company/reports/daily-register?date=${dailyDate}`),
+        apiRequest('/api/company/reports/party-wise-pending'),
+        apiRequest('/api/company/reports/sites-stock-summary'),
+        apiRequest('/api/company/reports/ledger-summary'),
+        apiRequest('/api/company/reports/party-wise-ledger'),
+        apiRequest('/api/company/reports/monthly-billing'),
+        apiRequest('/api/company/reports/gstr1'),
+        apiRequest('/api/company/reports/gstr3b'),
+      ]);
+      setDailyRegister(dr);
+      setPartyPending(pp);
+      setSitesStockSummary(sss || []);
+      setLedgerSummary(lsum || []);
+      setPartyLedger(pl);
+      setMonthlyBilling(mb);
+      setGstr1(g1);
+      setGstr3b(g3);
+    } catch {
+      // non-blocking report load error
+    }
+  }, [dailyDate]);
+
+  useEffect(() => {
+    if (user?.role === 'COMPANY') {
+      document.title = `Scaffoldingapp.Com – ${user.companyName || 'Dashboard'}`;
+      loadAll();
+    }
+  }, [loadAll, user?.role, user?.companyName]);
+
+  useEffect(() => {
+    if (user?.role === 'COMPANY') {
+      loadReports();
+    }
+  }, [loadReports, user?.role, sites.length, challans.length, invoices.length, payments.length, saleInvoices.length]);
+
+  // Keyboard shortcuts matching screenshot labels
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        menuSearchRef.current?.focus();
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'f' && activeView === 'sites') {
+        e.preventDefault();
+        siteSearchRef.current?.focus();
+      } else if (e.altKey && e.key === 'F2') {
+        e.preventDefault();
+        setActiveView('sites');
+      } else if (e.altKey && e.key === 'F3') {
+        e.preventDefault();
+        setActiveView('parties');
+      } else if (e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setActiveView('godown-stock');
+      } else if (e.altKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setActiveView('daily-register');
+      } else if (e.altKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setActiveView('business-profile');
+      } else if (e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setActiveView('software-settings');
+      } else if (!e.altKey && !e.ctrlKey) {
+        if (e.key === 'F2') { e.preventDefault(); setSpModal('open-site'); }
+        else if (e.key === 'F3') { e.preventDefault(); setEditingParty(null); setSpModal('add-party'); }
+        else if (e.key === 'F4') { e.preventDefault(); setModalType('challan-issue'); }
+        else if (e.key === 'F5') { e.preventDefault(); setModalType('challan-receive'); }
+        else if (e.key === 'F6') { e.preventDefault(); setModalType('challan-lost'); }
+        else if (e.key === 'F8') { e.preventDefault(); setModalType('payment'); }
+        else if (e.key === 'F9') { e.preventDefault(); setModalType('other-charge'); }
+        else if (e.key === 'F10') { e.preventDefault(); setModalType('invoice'); }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeView]);
+
+  const filteredSidebarGroups = useMemo(() => {
+    const q = menuSearch.trim().toLowerCase();
+    if (!q) return SIDEBAR_GROUPS;
+    return SIDEBAR_GROUPS.map((g) => ({
+      ...g,
+      items: g.items.filter((i) => i.label.toLowerCase().includes(q)),
+    })).filter((g) => g.items.length > 0);
+  }, [menuSearch]);
+
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role === 'ADMIN') return <Navigate to="/admin" replace />;
+
+  const handleLogout = () => {
+    clearAuthSession();
+    navigate('/login');
+  };
+
+  const handleSidebarClick = (item) => {
+    setMobileMenu(false);
+    if (item.isLogout) {
+      handleLogout();
+      return;
+    }
+    if (item.externalRoute) {
+      navigate(item.externalRoute);
+      return;
+    }
+    if (item.modal) {
+      setPreselectedSiteId('');
+      if (item.modal === 'site') {
+        setSpModal('open-site');
+      } else if (item.modal === 'party') {
+        setEditingParty(null);
+        setSpModal('add-party');
+      } else if (item.modal === 'quotation') {
+        setActiveView('quotations');
+        setQuotationSubMode('new');
+      } else if (item.modal === 'agreement') {
+        setSpModal('new-agreement');
+      } else if (item.modal === 'bulk-invoice') {
+        setActiveView('bulk-invoice');
+      } else if (item.modal === 'stock') {
+        setPreselectedItemId('');
+        setInvModal('stock-qty');
+      } else if (item.modal === 'vendor') {
+        setEditingVendor(null);
+        setInvModal('vendor');
+      } else {
+        setModalType(item.modal);
+      }
+      return;
+    }
+    setImportResult('');
+    setSettingsMsg('');
+    setProfileMsg('');
+    if (item.id === 'quotations') {
+      setQuotationSubMode('list');
+    }
+    setActiveView(item.id);
+  };
+
+  const openItemHistory = async (item) => {
+    try {
+      const data = await apiRequest(`/api/company/inventory/${item.id}/history`);
+      setItemHistoryData(data);
+      setActiveView('item-history');
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleModalSubmit = async (url, method, body) => {
+    try {
+      await apiRequest(url, { method, body: JSON.stringify(body) });
+      setModalType(null);
+      setSpModal(null);
+      setInvModal(null);
+      setEditingParty(null);
+      setEditingVendor(null);
+      setEditingCategory(null);
+      setSizingCategory(null);
+      setEditingItem(null);
+      await loadAll();
+      await loadReports();
+      if (activeView === 'item-history' && itemHistoryData?.item?.id) {
+        const refreshed = await apiRequest(`/api/company/inventory/${itemHistoryData.item.id}/history`);
+        setItemHistoryData(refreshed);
+      }
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleSiteStatus = async (siteId, status) => {
+    try {
+      await apiRequest(`/api/company/sites/${siteId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      await loadAll();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setProfileMsg('');
+    try {
+      const updatedUser = await apiRequest('/api/company/profile', {
+        method: 'PUT',
+        body: JSON.stringify(profileForm),
+      });
+      if (settings) {
+        const updatedSettings = await apiRequest('/api/company/settings', {
+          method: 'PUT',
+          body: JSON.stringify(settings),
+        });
+        setSettings(updatedSettings);
+      }
+      const token = localStorage.getItem('shuttering_jwt_token');
+      saveAuthSession({ token, user: updatedUser });
+      setUser(updatedUser);
+      setProfileMsg('Business profile updated.');
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPwdMsg('');
+    setPwdErr('');
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      setPwdErr('Passwords do not match.');
+      return;
+    }
+    try {
+      const res = await apiRequest('/api/auth/change-password', {
+        method: 'PUT',
+        body: JSON.stringify(pwdForm),
+      });
+      setPwdMsg(res.message || 'Password updated successfully.');
+      setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (err) {
+      setPwdErr(err.message);
+    }
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    setSettingsMsg('');
+    try {
+      const updated = await apiRequest('/api/company/settings', {
+        method: 'PUT',
+        body: JSON.stringify(settings),
+      });
+      setSettings(updated);
+      setSettingsMsg('Settings saved successfully.');
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const sidebarNav = (
+    <div className="h-full bg-white border-r border-slate-200 flex flex-col">
+      {/* Brand Logo Block matching screenshot */}
+      <div className="h-14 px-4 border-b border-slate-200 flex items-center gap-2 shrink-0">
+        <div className="w-8 h-7 rounded bg-[#1e3a8a] p-1 flex items-center justify-center">
+          <img src="/images/brand-logo.svg" alt="Scaffoldingapp.Com" className="w-full h-full object-contain" />
+        </div>
+        <span className="font-bold text-[17px] text-[#1e3a8a] tracking-tight">
+          Scaffolding<span className="text-[#FF9800]">app</span>.Com
+        </span>
+      </div>
+
+      {/* Search menu... */}
+      <div className="p-2.5 border-b border-slate-100 shrink-0">
+        <div className="relative">
+          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            ref={menuSearchRef}
+            type="text"
+            placeholder="Search menu..."
+            value={menuSearch}
+            onChange={(e) => setMenuSearch(e.target.value)}
+            className="w-full pl-8 pr-2.5 py-1.5 text-xs border border-slate-300 rounded focus:outline-none focus:border-[#1e3a8a]"
+          />
+        </div>
+      </div>
+
+      {/* Scrollable Groups */}
+      <div className="flex-1 overflow-y-auto px-2 py-2 space-y-4">
+        {filteredSidebarGroups.map((group) => (
+          <div key={group.group}>
+            <div className="px-2.5 mb-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+              {group.group}
+            </div>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const IconComp = item.icon;
+                const isActive = !item.modal && activeView === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSidebarClick(item)}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-[13px] text-left transition cursor-pointer ${
+                      isActive
+                        ? 'bg-slate-100 text-[#1e3a8a] font-semibold'
+                        : 'text-[#334155] hover:bg-slate-50 font-normal'
+                    }`}
+                    style={item.accentColor ? { color: item.accentColor, fontWeight: 600 } : undefined}
+                  >
+                    <IconComp
+                      size={16}
+                      className="shrink-0"
+                      style={{ color: item.accentColor || '#314d67' }}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const companyDisplay = [user.companyName, user.state].filter(Boolean).join(' - ') || 'My Company';
+  const avatarInitial = (user.companyName || user.fullName || 'C').charAt(0).toUpperCase();
+
+  return (
+    <div className="min-h-screen bg-[#f8fafc] flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:block w-60 shrink-0">
+        <div className="w-60 h-screen sticky top-0">{sidebarNav}</div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenu && (
+        <div className="fixed inset-0 z-50 md:hidden flex bg-black/40">
+          <div className="w-64 h-full">{sidebarNav}</div>
+          <button type="button" aria-label="Close" onClick={() => setMobileMenu(false)} className="flex-1" />
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top White Bar matching screenshot */}
+        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between sticky top-0 z-30">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenu(true)}
+              className="md:hidden p-1.5 rounded text-[#1e3a8a] hover:bg-slate-100 cursor-pointer"
+            >
+              <Menu size={20} />
+            </button>
+            <div>
+              <span className="inline-block bg-[#22c55e] text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">
+                OWNER
+              </span>
+              <div className="text-[11px] text-[#16a34a] font-medium hidden sm:block">
+                Use Ctrl+K to select sidebar menu
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4 sm:gap-6">
+            <a
+              href={WHATSAPP_DIRECT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#16a34a] hover:underline"
+            >
+              <MessageCircle size={17} className="text-[#25D366]" />
+              {PHONE_DISPLAY.replace(/\s+/g, '')}
+            </a>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setCompanyDropdown((p) => !p)}
+                className="flex items-center gap-2.5 text-left cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-full bg-[#1e3a8a] text-white font-bold text-sm flex items-center justify-center shrink-0">
+                  {avatarInitial}
+                </div>
+                <div className="hidden sm:block leading-tight">
+                  <div className="text-xs font-bold text-[#223354]">{companyDisplay}</div>
+                  <div className="text-[11px] text-slate-500">{user.city || user.email}</div>
+                </div>
+                <ChevronDown size={15} className="text-slate-500" />
+              </button>
+
+              {companyDropdown && (
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-slate-200 py-1 z-50 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompanyDropdown(false);
+                      setActiveView('business-profile');
+                    }}
+                    className="w-full text-left px-4 py-2 hover:bg-slate-100 font-semibold cursor-pointer"
+                  >
+                    Business Profile (Alt+P)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompanyDropdown(false);
+                      setActiveView('software-settings');
+                    }}
+                    className="w-full text-left px-4 py-2 hover:bg-slate-100 font-semibold cursor-pointer"
+                  >
+                    Software Settings (Alt+S)
+                  </button>
+                  <hr className="my-1 border-slate-100" />
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full text-left px-4 py-2 hover:bg-red-50 text-red-700 font-bold cursor-pointer"
+                  >
+                    Logout
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Main Workspace Body */}
+        <main className="p-4 sm:p-6 flex-1">
+          {error && (
+            <div className="mb-4 p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm">
+              {error}
+            </div>
+          )}
+
+          {loading && !hasLoadedOnce ? (
+            <div className="p-12 text-center text-slate-500 text-sm">Loading ERP workspace...</div>
+          ) : (
+            <>
+              {/* 1. SITES (Alt+F2) */}
+              {activeView === 'sites' && (
+                <SitesView
+                  sites={sites}
+                  siteTab={siteTab}
+                  setSiteTab={setSiteTab}
+                  siteSearch={siteSearch}
+                  setSiteSearch={setSiteSearch}
+                  siteSearchRef={siteSearchRef}
+                  onOpenNewSite={() => setSpModal('open-site')}
+                  onQuickAction={(type, siteId) => {
+                    setPreselectedSiteId(siteId);
+                    setModalType(type);
+                  }}
+                  onChangeStatus={handleSiteStatus}
+                />
+              )}
+
+              {/* 2. PARTIES (Alt+F3) */}
+              {activeView === 'parties' && (
+                <PartiesView
+                  parties={parties}
+                  onBack={() => setActiveView('sites')}
+                  onOpenAddParty={() => {
+                    setEditingParty(null);
+                    setSpModal('add-party');
+                  }}
+                  onEditParty={(p) => {
+                    setEditingParty(p);
+                    setSpModal('add-party');
+                  }}
+                  onDeleteParty={(id) => handleModalSubmit(`/api/company/parties/${id}`, 'DELETE', {})}
+                />
+              )}
+
+              {/* 3. QUOTATIONS */}
+              {activeView === 'quotations' && (
+                <QuotationsView
+                  quotations={quotations}
+                  tableConfigs={tableConfigs}
+                  subMode={quotationSubMode}
+                  setSubMode={setQuotationSubMode}
+                  onBackToSites={() => setActiveView('sites')}
+                  onOpenCreateConfig={() => setSpModal('table-config')}
+                  onDeleteConfig={(id) => handleModalSubmit(`/api/company/table-configurations/${id}`, 'DELETE', {})}
+                  onSaveQuotation={(payload) => handleModalSubmit('/api/company/quotations', 'POST', payload)}
+                  onCloneQuotation={(id) => handleModalSubmit(`/api/company/quotations/${id}/clone`, 'POST', {})}
+                  onConvertAgreement={(id) => handleModalSubmit(`/api/company/quotations/${id}/convert-agreement`, 'POST', {})}
+                  onDeleteQuotation={(id) => handleModalSubmit(`/api/company/quotations/${id}`, 'DELETE', {})}
+                />
+              )}
+
+              {/* 4. AGREEMENTS */}
+              {activeView === 'agreements' && (
+                <AgreementsView
+                  agreements={agreements}
+                  onBack={() => setActiveView('sites')}
+                  onOpenNewAgreement={() => setSpModal('new-agreement')}
+                  onDeleteAgreement={(id) => handleModalSubmit(`/api/company/agreements/${id}`, 'DELETE', {})}
+                />
+              )}
+
+              {/* 4B. CREATE BULK INVOICES (/bills/recent-bills) */}
+              {activeView === 'bulk-invoice' && (
+                <BulkInvoicesView
+                  sites={sites}
+                  settings={settings}
+                  onBack={() => setActiveView('sites')}
+                  onGenerateBulk={async (payload) => {
+                    try {
+                      const created = await apiRequest('/api/company/invoices/bulk', {
+                        method: 'POST',
+                        body: JSON.stringify(payload),
+                      });
+                      await loadAll();
+                      await loadReports();
+                      if (!created || created.length === 0) {
+                        alert('No billable rent found for the selected sites (ensure items are issued to the sites first).');
+                      } else {
+                        setActiveView('invoice-register');
+                      }
+                    } catch (err) {
+                      alert(err.message);
+                    }
+                  }}
+                />
+              )}
+
+              {/* 5. VENDORS (/stock/vendors) */}
+              {activeView === 'vendors' && (
+                <VendorsView
+                  vendors={vendors}
+                  onBack={() => setActiveView('sites')}
+                  onOpenAddVendor={() => {
+                    setEditingVendor(null);
+                    setInvModal('vendor');
+                  }}
+                  onEditVendor={(v) => {
+                    setEditingVendor(v);
+                    setInvModal('vendor');
+                  }}
+                  onDeleteVendor={(id) => handleModalSubmit(`/api/company/vendors/${id}`, 'DELETE', {})}
+                />
+              )}
+
+              {/* 6. GODOWN STOCK (/stock/item-category) */}
+              {activeView === 'godown-stock' && (
+                <GodownStockView
+                  categories={itemCategories}
+                  inventory={inventory}
+                  onBack={() => setActiveView('sites')}
+                  onOpenAddStock={(itemId = '') => {
+                    setPreselectedItemId(itemId);
+                    setInvModal('stock-qty');
+                  }}
+                  onOpenAddCategory={() => {
+                    setEditingCategory(null);
+                    setInvModal('category');
+                  }}
+                  onEditCategory={(cat) => {
+                    setEditingCategory(cat);
+                    setInvModal('category');
+                  }}
+                  onDeleteCategory={(id) => handleModalSubmit(`/api/company/item-categories/${id}`, 'DELETE', {})}
+                  onOpenAddSizes={(cat) => {
+                    setSizingCategory(cat);
+                    setInvModal('add-sizes');
+                  }}
+                  onEditItem={(item) => {
+                    setEditingItem(item);
+                    setInvModal('edit-item');
+                  }}
+                  onDeleteItem={(id) => handleModalSubmit(`/api/company/inventory/${id}`, 'DELETE', {})}
+                  onViewHistory={openItemHistory}
+                />
+              )}
+
+              {/* 6B. ITEM HISTORY (/stock/items/history/<id>) */}
+              {activeView === 'item-history' && (
+                <ItemHistoryView
+                  historyData={itemHistoryData}
+                  onBack={() => setActiveView('godown-stock')}
+                  onOpenAddStock={(itemId = '') => {
+                    setPreselectedItemId(itemId);
+                    setInvModal('stock-qty');
+                  }}
+                  onDeleteStockTx={(id) => handleModalSubmit(`/api/company/stock-transactions/${id}`, 'DELETE', {})}
+                />
+              )}
+
+              {/* 7. STOCK TRANSACTIONS (/stock/stock-transactions) */}
+              {activeView === 'stock-transactions' && (
+                <StockTransactionsView
+                  stockTransactions={stockTransactions}
+                  onBack={() => setActiveView('sites')}
+                  onOpenAddStock={() => {
+                    setPreselectedItemId('');
+                    setInvModal('stock-qty');
+                  }}
+                  onDeleteStockTransaction={(id) => handleModalSubmit(`/api/company/stock-transactions/${id}`, 'DELETE', {})}
+                />
+              )}
+
+              {/* 8. SALE INVOICES (/reports/sale-invoices) */}
+              {activeView === 'sale-invoices' && (
+                <SaleInvoiceRegisterView
+                  saleInvoices={saleInvoices}
+                  onBack={() => setActiveView('sites')}
+                  onOpenCreateSaleInvoice={() => setModalType('sale-invoice')}
+                  onMarkPaid={(id) => handleModalSubmit(`/api/company/sale-invoices/${id}/mark-paid`, 'POST', {})}
+                  onDeleteSaleInvoice={(id) => handleModalSubmit(`/api/company/sale-invoices/${id}`, 'DELETE', {})}
+                />
+              )}
+
+              {/* 9. CHALLAN REGISTERS (Delivery / Receiving — /more/all-challans/OUT|IN) */}
+              {(activeView === 'delivery-challans' || activeView === 'receiving-challans') && (
+                <ChallanRegisterView
+                  mode={activeView === 'delivery-challans' ? 'OUT' : 'IN'}
+                  challans={challans}
+                  sites={sites}
+                  onBack={() => setActiveView('sites')}
+                  onAddChallan={() => setModalType(activeView === 'delivery-challans' ? 'challan-issue' : 'challan-receive')}
+                />
+              )}
+
+              {/* 10. INVOICE REGISTER (/reports/all-bills) */}
+              {activeView === 'invoice-register' && (
+                <InvoiceRegisterView
+                  invoices={invoices}
+                  sites={sites}
+                  onBack={() => setActiveView('sites')}
+                  onCreateInvoice={() => setModalType('invoice')}
+                  onPayInvoice={(sId) => {
+                    setPreselectedSiteId(sId);
+                    setModalType('payment');
+                  }}
+                />
+              )}
+
+              {/* 11. PAYMENT REGISTER (/reports/payment-history) */}
+              {activeView === 'payment-register' && (
+                <PaymentRegisterView
+                  payments={payments}
+                  sites={sites}
+                  onBack={() => setActiveView('sites')}
+                  onOpenPayment={() => setModalType('payment')}
+                />
+              )}
+
+              {/* 12. REPORTS & GST */}
+              {activeView === 'daily-register' && (
+                <DailyRegisterReportView
+                  date={dailyDate}
+                  onDateChange={setDailyDate}
+                  challans={challans}
+                  payments={payments}
+                  sites={sites}
+                  onBack={() => setActiveView('sites')}
+                  onOpenIssue={() => setModalType('challan-issue')}
+                  onOpenReceive={() => setModalType('challan-receive')}
+                  onOpenPayment={() => setModalType('payment')}
+                />
+              )}
+              {(activeView === 'party-pending-inv' || activeView === 'party-pending') && (
+                <SitesStockSummaryView
+                  rows={sitesStockSummary}
+                  onBack={() => setActiveView('sites')}
+                />
+              )}
+              {activeView === 'party-ledger' && (
+                <PartyWiseLedgerSummaryView
+                  rows={ledgerSummary}
+                  onBack={() => setActiveView('sites')}
+                />
+              )}
+              {activeView === 'month-billing' && (
+                <MonthWiseBillingView onBack={() => setActiveView('sites')} />
+              )}
+              {activeView === 'month-bills-payment' && (
+                <MonthWiseBillsPaymentChartView onBack={() => setActiveView('sites')} />
+              )}
+              {activeView === 'estimated-rent' && (
+                <EstimatedRentChartView
+                  onBack={() => setActiveView('sites')}
+                  onOpenBillsPaymentChart={() => setActiveView('month-bills-payment')}
+                />
+              )}
+              {(activeView === 'gstr1' || activeView === 'gstr3b') && (
+                <GstReportsView
+                  mode={activeView}
+                  gstr1={gstr1}
+                  gstr3b={gstr3b}
+                  onGoToInvoiceRegister={() => setActiveView('invoice-register')}
+                />
+              )}
+
+              {/* 13. SETTINGS, STAFF, IMPORT, SUPPORT */}
+              {activeView === 'business-profile' && (
+                <BusinessProfileView
+                  user={user}
+                  profileForm={profileForm}
+                  setProfileForm={setProfileForm}
+                  settings={settings}
+                  setSettings={setSettings}
+                  onSaveProfileAndSettings={handleSaveProfile}
+                  profileMsg={profileMsg}
+                  pwdForm={pwdForm}
+                  setPwdForm={setPwdForm}
+                  onChangePassword={handleChangePassword}
+                  pwdMsg={pwdMsg}
+                  pwdErr={pwdErr}
+                  onBack={() => setActiveView('sites')}
+                />
+              )}
+              {activeView === 'invoice-settings' && (
+                <SettingsFormView
+                  mode="invoice"
+                  settings={settings}
+                  setSettings={setSettings}
+                  onSave={handleSaveSettings}
+                  savedMsg={settingsMsg}
+                  onBack={() => setActiveView('sites')}
+                />
+              )}
+              {activeView === 'software-settings' && (
+                <SettingsFormView
+                  mode="software"
+                  settings={settings}
+                  setSettings={setSettings}
+                  onSave={handleSaveSettings}
+                  savedMsg={settingsMsg}
+                  onBack={() => setActiveView('sites')}
+                />
+              )}
+              {activeView === 'import-data' && (
+                <ImportDataView
+                  result={importResult}
+                  onBack={() => setActiveView('sites')}
+                  onGoToSites={() => setActiveView('sites')}
+                  onImport={async (targetType, financialYear, csvText) => {
+                    const res = await apiRequest('/api/company/import-data', {
+                      method: 'POST',
+                      body: JSON.stringify({ targetType, financialYear, csvText }),
+                    });
+                    if (res?.message) setImportResult(res.message);
+                    await loadAll();
+                    await loadReports();
+                    return res;
+                  }}
+                  onClearAll={async () => {
+                    const res = await apiRequest('/api/company/import-data/clear-all', { method: 'POST' });
+                    if (res?.message) setImportResult(res.message);
+                    await loadAll();
+                    await loadReports();
+                  }}
+                />
+              )}
+              {activeView === 'users-management' && (
+                <UsersManagementView
+                  staffUsers={staffUsers}
+                  onBack={() => setActiveView('sites')}
+                  onAddStaff={async (form) => {
+                    await apiRequest('/api/company/staff-users', {
+                      method: 'POST',
+                      body: JSON.stringify(form),
+                    });
+                    await loadAll();
+                  }}
+                  onUpdateStaff={async (id, form) => {
+                    await apiRequest(`/api/company/staff-users/${id}`, {
+                      method: 'PUT',
+                      body: JSON.stringify(form),
+                    });
+                    await loadAll();
+                  }}
+                  onDeleteStaff={async (id) => {
+                    await apiRequest(`/api/company/staff-users/${id}`, { method: 'DELETE' });
+                    await loadAll();
+                  }}
+                />
+              )}
+              {(activeView === 'usage-bills' || activeView === 'contact-support') && (
+                <UsageBillsAndSupportView
+                  mode={activeView}
+                  usageBills={usageBills}
+                  onBack={() => setActiveView('sites')}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {invModal === 'vendor' && (
+        <AddVendorModal
+          key={`vendor-${editingVendor?.id || 'new'}`}
+          initialVendor={editingVendor}
+          onClose={() => {
+            setInvModal(null);
+            setEditingVendor(null);
+          }}
+          onSubmit={handleModalSubmit}
+        />
+      )}
+
+      {invModal === 'stock-qty' && (
+        <AddStockQuantityModal
+          key={`stock-qty-${preselectedItemId}`}
+          vendors={vendors}
+          inventory={inventory}
+          stockTransactionsCount={stockTransactions.length}
+          preselectedItemId={preselectedItemId}
+          onOpenAddVendor={() => {
+            setEditingVendor(null);
+            setInvModal('vendor');
+          }}
+          onClose={() => {
+            setInvModal(null);
+            setPreselectedItemId('');
+          }}
+          onSubmit={handleModalSubmit}
+        />
+      )}
+
+      {invModal === 'category' && (
+        <AddEditCategoryModal
+          key={`cat-${editingCategory?.id || 'new'}`}
+          initialCategory={editingCategory}
+          onClose={() => {
+            setInvModal(null);
+            setEditingCategory(null);
+          }}
+          onSubmit={handleModalSubmit}
+        />
+      )}
+
+      {invModal === 'add-sizes' && sizingCategory && (
+        <AddCategorySizesModal
+          key={`sizes-${sizingCategory.name}`}
+          category={sizingCategory}
+          onClose={() => {
+            setInvModal(null);
+            setSizingCategory(null);
+          }}
+          onSubmit={handleModalSubmit}
+        />
+      )}
+
+      {invModal === 'edit-item' && editingItem && (
+        <EditInventoryItemModal
+          key={`edit-item-${editingItem.id}`}
+          item={editingItem}
+          onClose={() => {
+            setInvModal(null);
+            setEditingItem(null);
+          }}
+          onSubmit={handleModalSubmit}
+        />
+      )}
+
+      {spModal === 'open-site' && (
+        <OpenNewSiteModal
+          key="open-site"
+          parties={parties}
+          agreements={agreements}
+          onClose={() => setSpModal(null)}
+          onSubmit={handleModalSubmit}
+          onOpenNewParty={() => {
+            setEditingParty(null);
+            setSpModal('add-party');
+          }}
+        />
+      )}
+
+      {spModal === 'add-party' && (
+        <AddPartyModal
+          key={`add-party-${editingParty?.id || 'new'}`}
+          initialParty={editingParty}
+          onClose={() => {
+            setSpModal(null);
+            setEditingParty(null);
+          }}
+          onSubmit={handleModalSubmit}
+        />
+      )}
+
+      {spModal === 'new-agreement' && (
+        <NewAgreementModal
+          key="new-agreement"
+          parties={parties}
+          onClose={() => setSpModal(null)}
+          onSubmit={handleModalSubmit}
+        />
+      )}
+
+      {spModal === 'table-config' && (
+        <CreateTableConfigModal
+          key="table-config"
+          onClose={() => setSpModal(null)}
+          onSubmit={handleModalSubmit}
+        />
+      )}
+
+      {modalType &&
+        [
+          'challan-issue',
+          'challan-receive',
+          'challan-excess',
+          'challan-lost',
+          'site-transfer',
+          'payment',
+          'other-charge',
+          'invoice',
+        ].includes(modalType) && (
+          <CoreActionDispatchModal
+            key={`ca-${modalType}-${preselectedSiteId}`}
+            modalType={modalType}
+            sites={sites}
+            inventory={inventory}
+            invoices={invoices}
+            settings={settings}
+            preselectedSiteId={preselectedSiteId}
+            onClose={() => setModalType(null)}
+            onRefreshData={loadAll}
+            onQuickAddSite={() => {
+              setModalType(null);
+              setSpModal('open-site');
+            }}
+            onQuickAddItem={() => setModalType('stock')}
+            onSubmit={handleModalSubmit}
+          />
+        )}
+
+      {modalType === 'sale-invoice' && (
+        <CreateSaleInvoiceModal
+          key={`sale-inv-${saleInvoices.length}`}
+          parties={parties}
+          inventory={inventory}
+          saleCount={saleInvoices.length}
+          onClose={() => setModalType(null)}
+          onSubmit={handleModalSubmit}
+        />
+      )}
+
+      {modalType &&
+        ![
+          'challan-issue',
+          'challan-receive',
+          'challan-excess',
+          'challan-lost',
+          'site-transfer',
+          'payment',
+          'other-charge',
+          'invoice',
+          'sale-invoice',
+        ].includes(modalType) && (
+          <CoreActionModal
+            key={`${modalType}-${preselectedSiteId}`}
+            modalType={modalType}
+            onClose={() => setModalType(null)}
+            sites={sites}
+            parties={parties}
+            inventory={inventory}
+            vendors={vendors}
+            invoices={invoices}
+            preselectedSiteId={preselectedSiteId}
+            onSubmit={handleModalSubmit}
+          />
+        )}
+    </div>
+  );
+}

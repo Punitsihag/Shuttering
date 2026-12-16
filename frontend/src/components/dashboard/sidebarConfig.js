@@ -1,0 +1,123 @@
+import {
+  ArrowLeftRight,
+  BarChart3,
+  BookOpen,
+  Building2,
+  Calendar,
+  CreditCard,
+  FileCheck2,
+  FilePlus2,
+  FileSpreadsheet,
+  FileText,
+  HelpCircle,
+  IndianRupee,
+  Landmark,
+  Layers,
+  LogIn,
+  LogOut,
+  PackageMinus,
+  PackagePlus,
+  PlayCircle,
+  PlusSquare,
+  Receipt,
+  Settings,
+  ShieldAlert,
+  Store,
+  Truck,
+  Upload,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+
+export const SIDEBAR_GROUPS = [
+  {
+    group: 'LEARNING',
+    items: [
+      { id: 'demo-videos', label: 'Demo Videos', icon: PlayCircle, externalRoute: '/video-tutorials' },
+      { id: 'tutorials', label: 'Tutorials', icon: BookOpen, externalRoute: '/tutorials' },
+    ],
+  },
+  {
+    group: 'SITES & PARTIES',
+    items: [
+      { id: 'sites', label: 'Sites (Alt+F2)', icon: Building2 },
+      { id: 'parties', label: 'Parties (Alt+F3)', icon: Users },
+      { id: 'quotations', label: 'Quotations', icon: FileText },
+      { id: 'agreements', label: 'Agreements', icon: FileCheck2 },
+    ],
+  },
+  {
+    group: 'CORE ACTIONS',
+    items: [
+      { id: 'action-new-quotation', label: 'New Quotation', icon: PlusSquare, modal: 'quotation' },
+      { id: 'action-add-site', label: 'Add Site (F2)', icon: Building2, modal: 'site' },
+      { id: 'action-add-party', label: 'Add Party (F3)', icon: UserPlus, modal: 'party' },
+      { id: 'action-issue', label: 'Issue Items (F4)', icon: Truck, modal: 'challan-issue' },
+      { id: 'action-receive', label: 'Receive Items (F5)', icon: PackagePlus, modal: 'challan-receive' },
+      { id: 'action-receive-excess', label: 'Receive Excess Qty', icon: PackagePlus, modal: 'challan-excess' },
+      { id: 'action-lost', label: 'Lost/Damaged Items (F6)', icon: ShieldAlert, modal: 'challan-lost' },
+      { id: 'action-payment', label: 'Receive Payment (F8)', icon: CreditCard, modal: 'payment' },
+      { id: 'action-other-charge', label: 'Add Other Charges (F9)', icon: IndianRupee, modal: 'other-charge' },
+      { id: 'action-invoice', label: 'Create Invoice (F10)', icon: FileText, modal: 'invoice' },
+      { id: 'action-bulk-invoice', label: 'Create Bulk Invoices', icon: Layers, modal: 'bulk-invoice' },
+      { id: 'action-transfer', label: 'Site To Site Transfer', icon: ArrowLeftRight, modal: 'site-transfer' },
+    ],
+  },
+  {
+    group: 'INVENTORY MANAGEMENT',
+    items: [
+      { id: 'vendors', label: 'Vendors', icon: Users },
+      { id: 'action-add-stock', label: 'Add Stock', icon: PlusSquare, modal: 'stock' },
+      { id: 'stock-transactions', label: 'Stock Transactions', icon: FileSpreadsheet },
+      { id: 'godown-stock', label: 'Godown Stock (Alt+K)', icon: Layers },
+      { id: 'party-pending-inv', label: 'Party Wise Pending Items', icon: BarChart3 },
+    ],
+  },
+  {
+    group: 'SALE',
+    items: [
+      { id: 'action-sale-invoice', label: 'Create Sale Invoice', icon: FilePlus2, modal: 'sale-invoice' },
+      { id: 'sale-invoices', label: 'Sale Invoices', icon: Receipt },
+    ],
+  },
+  {
+    group: 'REPORTS',
+    items: [
+      { id: 'daily-register', label: 'Daily Register (Alt+D)', icon: Calendar },
+      { id: 'delivery-challans', label: 'Delivery Challan Register', icon: LogOut },
+      { id: 'receiving-challans', label: 'Receiving Challan Register', icon: LogIn },
+      { id: 'invoice-register', label: 'Invoice Register', icon: Receipt },
+      { id: 'payment-register', label: 'Payment Register', icon: CreditCard },
+      { id: 'party-ledger', label: 'Party-Wise Ledger', icon: Landmark },
+      { id: 'party-pending', label: 'Party Wise Pending Items', icon: BarChart3 },
+      { id: 'month-billing', label: 'Month-Wise Billing', icon: BarChart3 },
+      { id: 'month-bills-payment', label: 'Month-Wise Bills/Payment', icon: BarChart3 },
+      { id: 'estimated-rent', label: 'Estimated Rent Chart', icon: BarChart3 },
+    ],
+  },
+  {
+    group: 'GST FILING',
+    items: [
+      { id: 'gstr1', label: 'GSTR1 Report', icon: BarChart3 },
+      { id: 'gstr3b', label: 'GSTR 3B Report', icon: FileText },
+    ],
+  },
+  {
+    group: 'SETTINGS & ADMINISTRATION',
+    items: [
+      { id: 'business-profile', label: 'Business Profile (Alt+P)', icon: Building2 },
+      { id: 'invoice-settings', label: 'Invoice & Challan Settings', icon: Store },
+      { id: 'import-data', label: 'Import Data', icon: Upload },
+      { id: 'software-settings', label: 'Software Settings (Alt+S)', icon: Settings, accentColor: '#9333ea' },
+      { id: 'users-management', label: 'Users Management', icon: UserPlus },
+    ],
+  },
+  {
+    group: 'SYSTEM & SUPPORT',
+    items: [
+      { id: 'usage-bills', label: 'Software Usage Bills', icon: Receipt },
+      { id: 'contact-support', label: 'Contact Support', icon: HelpCircle },
+      { id: 'logout', label: 'Logout', icon: PackageMinus, isLogout: true },
+    ],
+  },
+];

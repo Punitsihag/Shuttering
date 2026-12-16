@@ -1,0 +1,61 @@
+import React from 'react';
+import {
+  Package,
+  Clock,
+  MapPin,
+  FileText,
+  Truck,
+  ClipboardList,
+  Landmark,
+  AlertTriangle,
+  Receipt,
+  CreditCard,
+  BarChart3,
+  FileSpreadsheet,
+  ShieldCheck,
+  Wrench,
+  LineChart,
+  Users,
+  Building2,
+  FileCheck2,
+  Sparkles,
+  Filter,
+  Lock,
+  MonitorSmartphone,
+  Headphones,
+  TrendingUp,
+  Star,
+} from 'lucide-react';
+
+const ICON_MAP = {
+  Inventory: Package,
+  Schedule: Clock,
+  LocationOn: MapPin,
+  Description: FileText,
+  LocalShipping: Truck,
+  Assignment: ClipboardList,
+  AccountBalance: Landmark,
+  Warning: AlertTriangle,
+  Receipt: Receipt,
+  Payment: CreditCard,
+  Assessment: BarChart3,
+  Summarize: FileSpreadsheet,
+  Verified: ShieldCheck,
+  Build: Wrench,
+  Analytics: LineChart,
+  Group: Users,
+  Business: Building2,
+  RequestQuote: FileCheck2,
+  AutoAwesome: Sparkles,
+  FilterList: Filter,
+  Security: Lock,
+  Devices: MonitorSmartphone,
+  Support: Headphones,
+  TrendingUp: TrendingUp,
+  Star: Star,
+};
+
+export default function FeatureIcon({ iconKey, color = '#1e3a8a', size = 22 }) {
+  const IconComp = ICON_MAP[iconKey] || Package;
+  return <IconComp size={size} style={{ color }} />;
+}

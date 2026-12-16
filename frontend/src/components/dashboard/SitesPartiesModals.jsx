@@ -1,0 +1,620 @@
+import React, { useState } from 'react';
+import { X } from 'lucide-react';
+
+const INDIAN_STATES = [
+  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
+  'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
+  'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur',
+  'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan',
+  'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh',
+  'Uttarakhand', 'West Bengal',
+];
+
+const BILL_TYPES = [
+  'Per Pc Only',
+  'Per Pc + Sqft Area (Deprecated: Do not use, will be removed)',
+  'Per Pc + Sqft Area + Flat Rate (Deprecated: Do not use, will be removed)',
+  'Rate Slabs(X for first N days)',
+  'Plate Area',
+  'Per Pc + Plate Area + Flat Rate (Deprecated: Do not use, will be removed)',
+];
+
+function NavyModal({ title, onClose, maxWidth = 'max-w-lg', children }) {
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className={`bg-white rounded shadow-2xl ${maxWidth} w-full max-h-[92vh] flex flex-col overflow-hidden`}>
+        <div className="bg-[#314d67] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+          <h3 className="text-[18px] font-normal leading-tight">{title}</h3>
+          <button
+            type="button"
+            aria-label="Close modal"
+            onClick={onClose}
+            className="text-white/90 hover:text-white p-0.5 cursor-pointer"
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <div className="p-5 overflow-y-auto">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function OpenNewSiteModal({ parties, agreements, onClose, onSubmit, onOpenNewParty }) {
+  const [partySearch, setPartySearch] = useState('');
+  const [selectedPartyId, setSelectedPartyId] = useState(parties[0]?.id ? String(parties[0].id) : '');
+  const [form, setForm] = useState({
+    siteName: '',
+    addressLine2: '',
+    openingBalance: '',
+    rentalType: 'Per Pc Only',
+    agreementId: '',
+    accountType: 'RENT_OUT',
+    recurringBills: true,
+    gstMode: 'NO_GST',
+    additionalInfo: '',
+  });
+
+  const filteredParties = (parties || []).filter((p) => {
+    const q = partySearch.trim().toLowerCase();
+    return !q || p.name.toLowerCase().includes(q) || (p.phone || '').includes(q);
+  });
+
+  const selectedParty = (parties || []).find((p) => String(p.id) === selectedPartyId);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedParty) {
+      alert('Please select a Party (or create a New Party first).');
+      return;
+    }
+    const selAg = (agreements || []).find((a) => String(a.id) === String(form.agreementId));
+    await onSubmit('/api/company/sites', 'POST', {
+      partyId: selectedParty.id,
+      partyName: selectedParty.name,
+      siteName: form.siteName,
+      addressLine2: form.addressLine2,
+      openingBalance: form.openingBalance === '' ? 0 : Number(form.openingBalance),
+      rentalType: form.rentalType,
+      agreementId: selAg ? selAg.id : null,
+      agreementTitle: selAg ? selAg.title : '',
+      accountType: form.accountType,
+      recurringBills: form.recurringBills,
+      gstMode: form.gstMode,
+      gstin: selectedParty.gstin || 'Non-GST',
+      phone: selectedParty.phone || '',
+      address: form.siteName,
+      additionalInfo: form.additionalInfo,
+    });
+  };
+
+  return (
+    <NavyModal title="Open New Site" onClose={onClose} maxWidth="max-w-xl">
+      <form onSubmit={handleSubmit} className="space-y-3.5 text-sm text-[#223354]">
+        <div>
+          <label className="block text-xs font-semibold mb-1">Select Party *</label>
+          <div className="flex gap-2">
+            <select
+              required
+              value={selectedPartyId}
+              onChange={(e) => {
+                if (e.target.value === '__NEW__') {
+                  onOpenNewParty();
+                  return;
+                }
+                setSelectedPartyId(e.target.value);
+              }}
+              className="flex-1 px-3 py-2 border border-slate-300 rounded text-sm bg-white focus:outline-none focus:border-[#314d67]"
+            >
+              <option value="">Select Party...</option>
+              <option value="__NEW__">+ New Party</option>
+              {filteredParties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} {p.phone ? `(${p.phone})` : ''}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              placeholder="Filter party..."
+              value={partySearch}
+              onChange={(e) => setPartySearch(e.target.value)}
+              className="w-32 px-2.5 py-2 border border-slate-300 rounded text-xs"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Site/Shipping Address *</label>
+          <input
+            type="text"
+            required
+            placeholder="Enter site or shipping address"
+            value={form.siteName}
+            onChange={(e) => setForm({ ...form, siteName: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm focus:outline-none focus:border-[#314d67]"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Site/Shipping Address Line 2</label>
+          <input
+            type="text"
+            placeholder="Landmark / Sector (optional)"
+            value={form.addressLine2}
+            onChange={(e) => setForm({ ...form, addressLine2: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Opening Balance(Optional)</label>
+            <input
+              type="number"
+              step="0.01"
+              placeholder="0"
+              value={form.openingBalance}
+              onChange={(e) => setForm({ ...form, openingBalance: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Select bill type *</label>
+            <select
+              required
+              value={form.rentalType}
+              onChange={(e) => setForm({ ...form, rentalType: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white"
+            >
+              {BILL_TYPES.map((bt) => (
+                <option key={bt} value={bt}>{bt}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Select Agreement</label>
+            <select
+              value={form.agreementId}
+              onChange={(e) => setForm({ ...form, agreementId: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white"
+            >
+              <option value="">None (Optional)</option>
+              {(agreements || []).map((a) => (
+                <option key={a.id} value={a.id}>{a.agreementNumber} – {a.title}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Account Type *</label>
+            <select
+              required
+              value={form.accountType}
+              onChange={(e) => setForm({ ...form, accountType: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white"
+            >
+              <option value="RENT_OUT">Rent Out (to Party)</option>
+              <option value="HIRE_IN">Hire In (from Partner)</option>
+            </select>
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2.5 cursor-pointer pt-1">
+          <input
+            type="checkbox"
+            checked={form.recurringBills}
+            onChange={(e) => setForm({ ...form, recurringBills: e.target.checked })}
+            className="w-4 h-4 accent-[#314d67]"
+          />
+          <span className="text-sm font-medium">Recurring Bills (Monthly/Fortnightly/Weekly)</span>
+        </label>
+
+        <div>
+          <div className="text-xs font-semibold mb-1.5">Apply GST on this account?</div>
+          <div className="flex flex-wrap gap-4">
+            {[
+              { value: 'SGST_CGST', label: 'Yes (SGST+CGST)' },
+              { value: 'IGST', label: 'Yes (IGST)' },
+              { value: 'NO_GST', label: 'No GST' },
+            ].map((opt) => (
+              <label key={opt.value} className="flex items-center gap-1.5 cursor-pointer text-sm">
+                <input
+                  type="radio"
+                  name="gstMode"
+                  checked={form.gstMode === opt.value}
+                  onChange={() => setForm({ ...form, gstMode: opt.value })}
+                  className="accent-[#314d67]"
+                />
+                <span>{opt.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Additional Info</label>
+          <textarea
+            rows={2}
+            placeholder="Any notes or site reference..."
+            value={form.additionalInfo}
+            onChange={(e) => setForm({ ...form, additionalInfo: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+          />
+        </div>
+
+        <div className="pt-2 flex justify-end">
+          <button
+            type="submit"
+            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-[14px] px-5 h-[40.5px] rounded-[4px] cursor-pointer"
+          >
+            OPEN SITE
+          </button>
+        </div>
+      </form>
+    </NavyModal>
+  );
+}
+
+export function AddPartyModal({ initialParty, onClose, onSubmit }) {
+  const [form, setForm] = useState({
+    gstRegistrationType: initialParty?.gstRegistrationType || 'REGISTERED',
+    gstin: initialParty?.gstin || '',
+    pan: initialParty?.pan || '',
+    name: initialParty?.name || '',
+    billingAddress: initialParty?.billingAddress || initialParty?.address || '',
+    billingAddressLine2: initialParty?.billingAddressLine2 || '',
+    place: initialParty?.place || initialParty?.city || '',
+    pincode: initialParty?.pincode || '',
+    state: initialParty?.state || '',
+    phone: initialParty?.phone || '',
+  });
+
+  const isRegistered = form.gstRegistrationType === 'REGISTERED';
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const url = initialParty ? `/api/company/parties/${initialParty.id}` : '/api/company/parties';
+    const method = initialParty ? 'PUT' : 'POST';
+    await onSubmit(url, method, form);
+  };
+
+  return (
+    <NavyModal title={initialParty ? 'Edit Party' : 'Add Party'} onClose={onClose}>
+      <form onSubmit={handleSubmit} className="space-y-3.5 text-sm text-[#223354]">
+        <div>
+          <label className="block text-xs font-semibold mb-1">Select GST Registration Type *</label>
+          <select
+            required
+            value={form.gstRegistrationType}
+            onChange={(e) => setForm({ ...form, gstRegistrationType: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white"
+          >
+            <option value="REGISTERED">Registered</option>
+            <option value="UNREGISTERED">Unregistered (URP)</option>
+          </select>
+        </div>
+
+        {/* GSTIN & PAN dynamically hidden when Unregistered (URP) */}
+        {isRegistered && (
+          <>
+            <div>
+              <label className="block text-xs font-semibold mb-1">GSTIN *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. 29AABCA1234C1Z5"
+                value={form.gstin}
+                onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })}
+                className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">PAN Number</label>
+              <input
+                type="text"
+                placeholder="e.g. AABCA1234C"
+                value={form.pan}
+                onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })}
+                className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+              />
+            </div>
+          </>
+        )}
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Name *</label>
+          <input
+            type="text"
+            required
+            placeholder="Party / Business Name"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Billing Address *</label>
+          <input
+            type="text"
+            required
+            placeholder="Street / Building / Area"
+            value={form.billingAddress}
+            onChange={(e) => setForm({ ...form, billingAddress: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Billing Address Line 2</label>
+          <input
+            type="text"
+            placeholder="Address Line 2 (Optional)"
+            value={form.billingAddressLine2}
+            onChange={(e) => setForm({ ...form, billingAddressLine2: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Place (Optional)</label>
+            <input
+              type="text"
+              placeholder="City / Town"
+              value={form.place}
+              onChange={(e) => setForm({ ...form, place: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Pincode (Optional)</label>
+            <input
+              type="text"
+              placeholder="e.g. 560038"
+              value={form.pincode}
+              onChange={(e) => setForm({ ...form, pincode: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Select State</label>
+          <select
+            value={form.state}
+            onChange={(e) => setForm({ ...form, state: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white"
+          >
+            <option value="">Select State (Optional)</option>
+            {INDIAN_STATES.map((st) => (
+              <option key={st} value={st}>{st}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Mobile(Optional)</label>
+          <input
+            type="text"
+            placeholder="10-digit mobile number"
+            value={form.phone}
+            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+          />
+        </div>
+
+        <div className="pt-2 flex justify-end">
+          <button
+            type="submit"
+            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-[14px] px-6 py-2.5 rounded-[4px] cursor-pointer"
+          >
+            SUBMIT
+          </button>
+        </div>
+      </form>
+    </NavyModal>
+  );
+}
+
+export function NewAgreementModal({ parties, onClose, onSubmit }) {
+  const safeParties = parties || [];
+  const [partyId, setPartyId] = useState(safeParties[0]?.id ? String(safeParties[0].id) : '');
+  const [title, setTitle] = useState('');
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const sel = safeParties.find((p) => String(p.id) === partyId);
+    if (!sel) {
+      alert('Please create and select a Customer first.');
+      return;
+    }
+    await onSubmit('/api/company/agreements', 'POST', {
+      partyId: sel.id,
+      partyName: sel.name,
+      title: title.trim() || `${sel.name} Rental Agreement`,
+      siteName: `${sel.name} Site`,
+      rateSummary: 'Standard shuttering rental rates',
+      terms: 'Standard rental agreement terms apply.',
+    });
+  };
+
+  return (
+    <NavyModal title="NEW AGREEMENT" onClose={onClose} maxWidth="max-w-md">
+      <form onSubmit={handleSubmit} className="space-y-4 text-sm text-[#223354]">
+        <div>
+          <label className="block text-xs font-semibold mb-1">Select Customer *</label>
+          <select
+            required
+            value={partyId}
+            onChange={(e) => setPartyId(e.target.value)}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white"
+          >
+            <option value="">
+              {safeParties.length === 0 ? 'No customers yet — add a Party first' : 'Select Customer...'}
+            </option>
+            {safeParties.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Title</label>
+          <input
+            type="text"
+            placeholder="Agreement title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+          />
+        </div>
+
+        <div className="pt-2 flex justify-end">
+          <button
+            type="submit"
+            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-[14px] px-6 py-2.5 rounded-[4px] cursor-pointer"
+          >
+            CONTINUE
+          </button>
+        </div>
+      </form>
+    </NavyModal>
+  );
+}
+
+export function CreateTableConfigModal({ onClose, onSubmit }) {
+  const [tableTypeName, setTableTypeName] = useState('');
+  const [columnCount, setColumnCount] = useState(4);
+  const [columns, setColumns] = useState([
+    { header: 'Item Description', type: 'Text', formula: '' },
+    { header: 'Quantity', type: 'Number', formula: '' },
+    { header: 'Rate', type: 'Decimal', formula: '' },
+    { header: 'Amount', type: 'Decimal', formula: 'c2*c3' },
+  ]);
+
+  const handleColCountChange = (count) => {
+    setColumnCount(count);
+    setColumns((prev) => {
+      const next = [...prev];
+      while (next.length < count) {
+        next.push({ header: `Column ${next.length + 1}`, type: 'Decimal', formula: '' });
+      }
+      return next.slice(0, count);
+    });
+  };
+
+  const updateCol = (idx, key, val) => {
+    setColumns((prev) => prev.map((c, i) => (i === idx ? { ...c, [key]: val } : c)));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await onSubmit('/api/company/table-configurations', 'POST', {
+      tableTypeName,
+      columnCount,
+      columnsJson: JSON.stringify(columns),
+    });
+  };
+
+  return (
+    <NavyModal title="Create Table Configuration" onClose={onClose} maxWidth="max-w-2xl">
+      <form onSubmit={handleSubmit} className="space-y-4 text-sm text-[#223354]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Table Type Name *</label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Standard Plate Rental"
+              value={tableTypeName}
+              onChange={(e) => setTableTypeName(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Number of Columns</label>
+            <select
+              value={columnCount}
+              onChange={(e) => handleColCountChange(Number(e.target.value))}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white"
+            >
+              {[2, 3, 4, 5, 6, 7].map((n) => (
+                <option key={n} value={n}>{n} Columns</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div className="text-xs font-bold text-[#223354] mb-2">Configure Column Headers</div>
+          <div className="space-y-2.5">
+            {columns.map((col, idx) => {
+              const isLast = idx === columns.length - 1;
+              return (
+                <div key={idx} className="p-3 rounded border border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      COLUMN {idx + 1} {isLast ? '(FORMULA)' : ''}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Header"
+                      value={col.header}
+                      onChange={(e) => updateCol(idx, 'header', e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-sm bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Type</label>
+                    <select
+                      value={col.type}
+                      onChange={(e) => updateCol(idx, 'type', e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-sm bg-white"
+                    >
+                      <option value="Text">Text</option>
+                      <option value="Number">Number</option>
+                      <option value="Decimal">Decimal</option>
+                    </select>
+                  </div>
+                  {isLast && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">Formula (c1, c2, etc.)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. c2*c3"
+                        value={col.formula}
+                        onChange={(e) => updateCol(idx, 'formula', e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-sm bg-white font-mono"
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="pt-2 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded border border-slate-300 text-slate-700 font-semibold text-sm cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-sm px-5 py-2 rounded-[4px] cursor-pointer"
+          >
+            Save Table Type
+          </button>
+        </div>
+      </form>
+    </NavyModal>
+  );
+}

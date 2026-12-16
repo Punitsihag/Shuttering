@@ -1,0 +1,1263 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Trash2, X } from 'lucide-react';
+import { apiRequest } from '../../api/client';
+
+function nowDateTimeLocal() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function monthStartDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
+function todayDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function ActionDialogShell({ title, maxWidth = 'max-w-[950px]', onClose, children, footer }) {
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-3 sm:p-4">
+      <div className={`bg-white rounded-[4px] shadow-2xl ${maxWidth} w-full max-h-[92vh] flex flex-col overflow-hidden`}>
+        <div className="bg-[#314d67] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+          <h3 className="text-[19px] font-medium tracking-wide">{title}</h3>
+          <button
+            type="button"
+            aria-label="Close modal"
+            onClick={onClose}
+            className="text-white/90 hover:text-white p-0.5 cursor-pointer"
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <div className="p-5 overflow-y-auto flex-1 text-sm text-[#223354]">{children}</div>
+        {footer && (
+          <div className="px-5 py-3 bg-white border-t border-slate-200 flex justify-end shrink-0">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SiteSelectRow({
+  label = 'Select a Site',
+  value,
+  onChange,
+  sites,
+  onRefresh,
+  onAddNewSite,
+  showRefresh = true,
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex-1">
+        <label className="block text-xs font-semibold text-[#223354] mb-1">{label}</label>
+        <select
+          required
+          value={value}
+          onChange={(e) => {
+            if (e.target.value === '__ADD_SITE__') {
+              onAddNewSite?.();
+              return;
+            }
+            onChange(e.target.value);
+          }}
+          className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm bg-white focus:outline-none focus:border-[#314d67]"
+        >
+          <option value="">{label}</option>
+          <option value="__ADD_SITE__">Add New Site</option>
+          {(sites || []).map((s) => (
+            <option key={s.id} value={s.id}>
+              ({s.siteNumber || s.id}) {s.siteName} – {s.partyName}
+            </option>
+          ))}
+        </select>
+      </div>
+      {showRefresh && (
+        <button
+          type="button"
+          title="Refresh Sites & Inventory"
+          onClick={onRefresh}
+          className="mt-5 w-10 h-10 rounded-[4px] bg-[#008000] hover:bg-[#006400] text-white flex items-center justify-center shrink-0 cursor-pointer"
+        >
+          <RefreshCw size={18} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/* ============================================================================
+ * MULTI-ITEM CHALLAN MODAL:
+ * - challan-issue    -> DELIVERY CHALLAN
+ * - challan-receive  -> RECEIVING CHALLAN
+ * - challan-excess   -> Excess Quantity
+ * - challan-lost     -> LOST OR DAMAGE
+ * - site-transfer    -> SITE TRANSFER
+ * ==========================================================================*/
+function MultiChallanModal({
+  modalType,
+  sites,
+  inventory,
+  preselectedSiteId,
+  onClose,
+  onRefreshData,
+  onQuickAddSite,
+  onQuickAddItem,
+  onSubmit,
+}) {
+  const isTransfer = modalType === 'site-transfer';
+  const isReceive = modalType === 'challan-receive';
+  const isExcess = modalType === 'challan-excess';
+  const isLost = modalType === 'challan-lost';
+  const isIssue = modalType === 'challan-issue';
+
+  const config = {
+    'challan-issue': {
+      title: 'DELIVERY CHALLAN',
+      type: 'ISSUE',
+      moneyLabel: 'Advance Payment',
+      defaultTime: 'Morning',
+      timeOptions: ['Morning', 'Evening (The day is not counted)'],
+    },
+    'challan-receive': {
+      title: 'RECEIVING CHALLAN',
+      type: 'RECEIVE',
+      moneyLabel: 'Enter deposit',
+      defaultTime: 'Evening',
+      timeOptions: ['Morning (The day is not counted)', 'Evening'],
+    },
+    'challan-excess': {
+      title: 'Excess Quantity',
+      type: 'RECEIVE_EXCESS',
+      moneyLabel: 'Advance Payment',
+      defaultTime: 'Morning',
+      timeOptions: ['Morning', 'Evening (The day is not counted)'],
+    },
+    'challan-lost': {
+      title: 'LOST OR DAMAGE',
+      type: 'LOST',
+      moneyLabel: 'Enter deposit',
+      defaultTime: 'Evening',
+      timeOptions: ['Morning (The day is not counted)', 'Evening'],
+    },
+    'site-transfer': {
+      title: 'SITE TRANSFER',
+      type: 'TRANSFER',
+      moneyLabel: 'Advance Payment',
+      defaultTime: 'Morning',
+      timeOptions: ['Morning', 'Evening (The day is not counted)'],
+    },
+  }[modalType];
+
+  const [siteId, setSiteId] = useState(preselectedSiteId ? String(preselectedSiteId) : '');
+  const [toSiteId, setToSiteId] = useState('');
+  const [draftItemId, setDraftItemId] = useState('');
+  const [draftQty, setDraftQty] = useState('');
+  const [draftExtra, setDraftExtra] = useState(''); // Rate, Excess Quantity, or Total Cost
+  const [rows, setRows] = useState([]);
+  const [pendingByItem, setPendingByItem] = useState({});
+
+  const [advanceOrDeposit, setAdvanceOrDeposit] = useState('');
+  const [vehicleNo, setVehicleNo] = useState('');
+  const [transporterName, setTransporterName] = useState('');
+  const [timeSlot, setTimeSlot] = useState(config.defaultTime);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Fetch site pending items for receive / lost / transfer context
+  useEffect(() => {
+    let cancelled = false;
+    async function loadPending() {
+      if (!siteId || isIssue || isExcess) {
+        setPendingByItem({});
+        return;
+      }
+      try {
+        const list = await apiRequest(`/api/company/sites/${siteId}/pending-items`);
+        if (!cancelled) {
+          const map = {};
+          for (const entry of list || []) {
+            map[String(entry.inventoryItemId)] = entry;
+          }
+          setPendingByItem(map);
+        }
+      } catch {
+        if (!cancelled) setPendingByItem({});
+      }
+    }
+    loadPending();
+    return () => {
+      cancelled = true;
+    };
+  }, [siteId, isIssue, isExcess]);
+
+  const handleSelectItemChange = (val) => {
+    if (val === '__ADD_ITEM__') {
+      onQuickAddItem?.();
+      return;
+    }
+    setDraftItemId(val);
+    const inv = inventory.find((i) => String(i.id) === val);
+    if ((isIssue || isTransfer) && inv && !draftExtra) {
+      setDraftExtra(String(inv.dailyRate || ''));
+    }
+  };
+
+  const canAddLine = Boolean(draftItemId && Number(draftQty) > 0);
+
+  const handleAddLine = () => {
+    if (!canAddLine) return;
+    const inv = inventory.find((i) => String(i.id) === draftItemId);
+    if (!inv) return;
+    setRows((prev) => [
+      ...prev,
+      {
+        uid: `${Date.now()}-${Math.random()}`,
+        inventoryItemId: inv.id,
+        itemName: inv.itemName,
+        quantity: Number(draftQty),
+        excessQuantity: isReceive ? Number(draftExtra || 0) : 0,
+        ratePerDay: isIssue || isTransfer ? Number(draftExtra || inv.dailyRate || 0) : Number(inv.dailyRate || 0),
+        totalCost: isLost ? Number(draftExtra || 0) : 0,
+      },
+    ]);
+    setDraftItemId('');
+    setDraftQty('');
+    setDraftExtra('');
+  };
+
+  const handleReceiveAll = async () => {
+    if (!siteId) return;
+    try {
+      const list = await apiRequest(`/api/company/sites/${siteId}/pending-items`);
+      if (!list || list.length === 0) return;
+      setRows(
+        list.map((p) => ({
+          uid: `all-${p.inventoryItemId}`,
+          inventoryItemId: p.inventoryItemId,
+          itemName: p.itemName,
+          quantity: p.pendingQty,
+          excessQuantity: 0,
+          ratePerDay: Number(p.dailyRate || 0),
+          totalCost: 0,
+        }))
+      );
+    } catch {
+      // ignore if empty
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!siteId) {
+      alert(isTransfer ? 'Please select From site.' : 'Please select a Site.');
+      return;
+    }
+    if (isTransfer && !toSiteId) {
+      alert('Please select To site.');
+      return;
+    }
+
+    // If user entered a draft line without clicking + Add, include it cleanly
+    let finalRows = [...rows];
+    if (finalRows.length === 0 && canAddLine) {
+      const inv = inventory.find((i) => String(i.id) === draftItemId);
+      if (inv) {
+        finalRows = [
+          {
+            inventoryItemId: inv.id,
+            itemName: inv.itemName,
+            quantity: Number(draftQty),
+            excessQuantity: isReceive ? Number(draftExtra || 0) : 0,
+            ratePerDay: isIssue || isTransfer ? Number(draftExtra || inv.dailyRate || 0) : Number(inv.dailyRate || 0),
+            totalCost: isLost ? Number(draftExtra || 0) : 0,
+          },
+        ];
+      }
+    }
+
+    if (finalRows.length === 0) {
+      alert('Please add at least one item.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (isTransfer) {
+        await onSubmit('/api/company/site-transfer/batch', 'POST', {
+          fromSiteId: Number(siteId),
+          toSiteId: Number(toSiteId),
+          items: finalRows.map((r) => ({
+            inventoryItemId: r.inventoryItemId,
+            quantity: r.quantity,
+            excessQuantity: 0,
+            ratePerDay: r.ratePerDay,
+            totalCost: 0,
+          })),
+          advanceOrDeposit: advanceOrDeposit ? Number(advanceOrDeposit) : 0,
+          vehicleNo,
+          transporterName,
+          timeSlot,
+        });
+      } else {
+        await onSubmit('/api/company/challans/batch', 'POST', {
+          siteId: Number(siteId),
+          type: config.type,
+          items: finalRows.map((r) => ({
+            inventoryItemId: r.inventoryItemId,
+            quantity: r.quantity,
+            excessQuantity: r.excessQuantity,
+            ratePerDay: r.ratePerDay,
+            totalCost: r.totalCost,
+          })),
+          advanceOrDeposit: advanceOrDeposit ? Number(advanceOrDeposit) : 0,
+          vehicleNo,
+          transporterName,
+          timeSlot,
+        });
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <ActionDialogShell
+      title={config.title}
+      maxWidth="max-w-[950px]"
+      onClose={onClose}
+      footer={
+        <button
+          type="submit"
+          form="multi-challan-form"
+          disabled={submitting}
+          className="bg-[#314d67] hover:bg-[#24394d] text-white font-semibold text-sm px-6 py-2 rounded-[4px] cursor-pointer disabled:opacity-60"
+        >
+          {submitting ? 'Submitting...' : 'Submit'}
+        </button>
+      }
+    >
+      <form id="multi-challan-form" onSubmit={handleSubmit} className="space-y-4">
+        {/* Site Selector Row */}
+        {isTransfer ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <SiteSelectRow
+              label="From site"
+              value={siteId}
+              onChange={setSiteId}
+              sites={sites}
+              onRefresh={onRefreshData}
+              onAddNewSite={onQuickAddSite}
+            />
+            <SiteSelectRow
+              label="To site"
+              value={toSiteId}
+              onChange={setToSiteId}
+              sites={sites}
+              onRefresh={onRefreshData}
+              onAddNewSite={onQuickAddSite}
+            />
+          </div>
+        ) : (
+          <SiteSelectRow
+            label="Select a Site"
+            value={siteId}
+            onChange={setSiteId}
+            sites={sites}
+            onRefresh={onRefreshData}
+            onAddNewSite={onQuickAddSite}
+            showRefresh={!isExcess}
+          />
+        )}
+
+        {/* Receiving Challan helper link */}
+        {isReceive && (
+          <div className="text-xs text-[#223354]">
+            Select Items or{' '}
+            <button
+              type="button"
+              onClick={handleReceiveAll}
+              className="text-[#1976d2] hover:underline font-semibold cursor-pointer"
+            >
+              receive all
+            </button>
+          </div>
+        )}
+
+        {/* Inline Item Entry Row */}
+        <div className={`grid grid-cols-1 ${isExcess ? 'md:grid-cols-12' : 'md:grid-cols-12'} gap-3 items-end`}>
+          <div className={isExcess ? 'md:col-span-6' : 'md:col-span-4'}>
+            <label className="block text-xs font-semibold mb-1">Select Item *</label>
+            <select
+              value={draftItemId}
+              onChange={(e) => handleSelectItemChange(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white focus:outline-none focus:border-[#314d67]"
+            >
+              <option value="">Select Item *</option>
+              <option value="__ADD_ITEM__">Add New Item</option>
+              {inventory.map((i) => {
+                const pending = pendingByItem[String(i.id)]?.pendingQty;
+                return (
+                  <option key={i.id} value={i.id}>
+                    {i.itemName} (Avail: {i.availableQty}
+                    {pending !== undefined ? ` | Site Pending: ${pending}` : ''})
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div className={isExcess ? 'md:col-span-4' : 'md:col-span-3'}>
+            <label className="block text-xs font-semibold mb-1">
+              {isExcess ? 'Excess Quantity *' : 'Quantity *'}
+            </label>
+            <input
+              type="number"
+              min={1}
+              placeholder={isExcess ? 'Excess Quantity *' : 'Quantity *'}
+              value={draftQty}
+              onChange={(e) => setDraftQty(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm focus:outline-none focus:border-[#314d67]"
+            />
+          </div>
+
+          {!isExcess && (
+            <div className="md:col-span-3">
+              <label className="block text-xs font-semibold mb-1">
+                {isReceive ? 'Excess Quantity' : isLost ? 'Total Cost' : 'Rate'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                placeholder={isReceive ? 'Excess Quantity' : isLost ? 'Total Cost' : 'Rate'}
+                value={draftExtra}
+                onChange={(e) => setDraftExtra(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm focus:outline-none focus:border-[#314d67]"
+              />
+            </div>
+          )}
+
+          <div className="md:col-span-2">
+            <button
+              type="button"
+              onClick={handleAddLine}
+              disabled={!canAddLine}
+              className={`w-full h-[38px] rounded-[4px] font-bold text-sm text-white transition ${
+                canAddLine
+                  ? 'bg-[#37a239] hover:bg-[#2e8b30] cursor-pointer'
+                  : 'bg-[#6fbf73]/75 cursor-not-allowed'
+              }`}
+            >
+              + Add
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Items Container */}
+        <div className="min-h-[160px] max-h-[240px] overflow-y-auto border border-slate-200 rounded-[4px] bg-white">
+          {rows.length > 0 && (
+            <table className="w-full text-left border-collapse text-sm">
+              <thead className="bg-[#f9f9f9] text-[#1565c0] text-xs font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="px-3 py-2">#</th>
+                  <th className="px-3 py-2">Item</th>
+                  <th className="px-3 py-2">{isExcess ? 'Excess Qty' : 'Qty'}</th>
+                  {!isExcess && (
+                    <th className="px-3 py-2">
+                      {isReceive ? 'Excess Qty' : isLost ? 'Total Cost (₹)' : 'Rate / Day (₹)'}
+                    </th>
+                  )}
+                  <th className="px-3 py-2 text-right">Remove</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r, idx) => (
+                  <tr key={r.uid}>
+                    <td className="px-3 py-2 text-xs text-slate-500">{idx + 1}</td>
+                    <td className="px-3 py-2 font-semibold">{r.itemName}</td>
+                    <td className="px-3 py-2">{r.quantity}</td>
+                    {!isExcess && (
+                      <td className="px-3 py-2">
+                        {isReceive ? r.excessQuantity : isLost ? `₹${r.totalCost}` : `₹${r.ratePerDay}`}
+                      </td>
+                    )}
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setRows((prev) => prev.filter((item) => item.uid !== r.uid))}
+                        className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Bottom 4 Columns */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
+          <div>
+            <label className="block text-xs font-semibold mb-1">{config.moneyLabel}</label>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              placeholder={config.moneyLabel}
+              value={advanceOrDeposit}
+              onChange={(e) => setAdvanceOrDeposit(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Vehicle No</label>
+            <input
+              type="text"
+              placeholder="Vehicle No"
+              value={vehicleNo}
+              onChange={(e) => setVehicleNo(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Transporter Name</label>
+            <input
+              type="text"
+              placeholder="Transporter Name"
+              value={transporterName}
+              onChange={(e) => setTransporterName(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Select Time</label>
+            <select
+              value={timeSlot}
+              onChange={(e) => setTimeSlot(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+            >
+              {config.timeOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </form>
+    </ActionDialogShell>
+  );
+}
+
+/* ============================================================================
+ * RECEIVE PAYMENT MODAL (F8) — Narrow 600px Modal with Receive + TDS
+ * ==========================================================================*/
+function ReceivePaymentModal({
+  sites,
+  invoices,
+  preselectedSiteId,
+  onClose,
+  onRefreshData,
+  onQuickAddSite,
+  onSubmit,
+}) {
+  const [siteId, setSiteId] = useState(preselectedSiteId ? String(preselectedSiteId) : '');
+  const [paymentType, setPaymentType] = useState('Received');
+  const [tdsSection, setTdsSection] = useState('');
+  const [amountInclTds, setAmountInclTds] = useState('');
+  const [tds, setTds] = useState('');
+  const [amount, setAmount] = useState('');
+  const [paymentMode, setPaymentMode] = useState('UPI');
+  const [invoiceId, setInvoiceId] = useState('');
+  const [selectDate, setSelectDate] = useState(nowDateTimeLocal);
+  const [referenceNo, setReferenceNo] = useState('');
+  const [note, setNote] = useState('');
+
+  const isTds = paymentType === 'Receive + TDS';
+  const computedTdsNet = useMemo(() => {
+    const gross = parseFloat(amountInclTds);
+    const tdsVal = parseFloat(tds);
+    if (!Number.isFinite(gross)) return 0;
+    const deduct = Number.isFinite(tdsVal) ? tdsVal : 0;
+    return Math.max(0, Number((gross - deduct).toFixed(2)));
+  }, [amountInclTds, tds]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!siteId) {
+      alert('Please select a Site.');
+      return;
+    }
+    const finalAmount = isTds ? computedTdsNet : Number(amount || 0);
+    const finalTds = isTds ? Number(tds || 0) : 0;
+    if (finalAmount + finalTds <= 0) {
+      alert('Please enter a positive payment amount.');
+      return;
+    }
+    await onSubmit('/api/company/payments', 'POST', {
+      siteId: Number(siteId),
+      invoiceId: invoiceId ? Number(invoiceId) : null,
+      paymentType,
+      tdsSection: isTds ? tdsSection : '',
+      amount: finalAmount,
+      tdsAmount: finalTds,
+      paymentMode,
+      referenceNo,
+      notes: note,
+      paymentDate: selectDate ? selectDate.slice(0, 10) : todayDate(),
+    });
+  };
+
+  const unpaidSiteInvoices = (invoices || []).filter(
+    (inv) => (!siteId || String(inv.siteId) === String(siteId)) && inv.status !== 'PAID'
+  );
+
+  return (
+    <ActionDialogShell
+      title="Receive Payment"
+      maxWidth="max-w-[600px]"
+      onClose={onClose}
+      footer={
+        <button
+          type="submit"
+          form="receive-payment-form"
+          className="bg-[#314d67] hover:bg-[#24394d] text-white font-semibold text-sm px-6 py-2 rounded-[4px] cursor-pointer"
+        >
+          Submit
+        </button>
+      }
+    >
+      <form id="receive-payment-form" onSubmit={handleSubmit} className="space-y-4">
+        <SiteSelectRow
+          label="Select a Site"
+          value={siteId}
+          onChange={setSiteId}
+          sites={sites}
+          onRefresh={onRefreshData}
+          onAddNewSite={onQuickAddSite}
+        />
+
+        {isTds ? (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Type</label>
+                <select
+                  value={paymentType}
+                  onChange={(e) => setPaymentType(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm bg-white"
+                >
+                  <option value="Received">Received</option>
+                  <option value="Refunded">Refunded</option>
+                  <option value="Receive + TDS">Receive + TDS</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">TDS Section (optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 194C / 194I"
+                  value={tdsSection}
+                  onChange={(e) => setTdsSection(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Amount including TDS</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  required
+                  value={amountInclTds}
+                  onChange={(e) => setAmountInclTds(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">TDS</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={tds}
+                  onChange={(e) => setTds(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold mb-1">Amount</label>
+              <input
+                type="number"
+                disabled
+                value={computedTdsNet}
+                className="w-full px-3 py-2.5 border border-slate-200 rounded-[4px] text-sm bg-slate-100 text-slate-600"
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Type</label>
+              <select
+                value={paymentType}
+                onChange={(e) => setPaymentType(e.target.value)}
+                className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm bg-white"
+              >
+                <option value="Received">Received</option>
+                <option value="Refunded">Refunded</option>
+                <option value="Receive + TDS">Receive + TDS</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold mb-1">Amount</label>
+              <input
+                type="number"
+                min={0.01}
+                step="0.01"
+                required
+                placeholder="Amount"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+              />
+            </div>
+          </>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Select Date</label>
+            <input
+              type="datetime-local"
+              value={selectDate}
+              onChange={(e) => setSelectDate(e.target.value)}
+              className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Payment Mode / Link Invoice</label>
+            <div className="flex gap-2">
+              <select
+                value={paymentMode}
+                onChange={(e) => setPaymentMode(e.target.value)}
+                className="w-28 px-2 py-2.5 border border-slate-300 rounded-[4px] text-xs bg-white"
+              >
+                <option value="UPI">UPI</option>
+                <option value="CASH">CASH</option>
+                <option value="NEFT_RTGS">NEFT/RTGS</option>
+                <option value="CHEQUE">CHEQUE</option>
+              </select>
+              <select
+                value={invoiceId}
+                onChange={(e) => setInvoiceId(e.target.value)}
+                className="flex-1 px-2 py-2.5 border border-slate-300 rounded-[4px] text-xs bg-white"
+              >
+                <option value="">General Site Payment</option>
+                {unpaidSiteInvoices.map((inv) => (
+                  <option key={inv.id} value={inv.id}>
+                    {inv.invoiceNumber} (₹{inv.totalAmount})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Cheque no., UTR, transaction no., etc.</label>
+          <input
+            type="text"
+            placeholder="Cheque no., UTR, transaction no., etc."
+            value={referenceNo}
+            onChange={(e) => setReferenceNo(e.target.value)}
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Note</label>
+          <textarea
+            rows={3}
+            placeholder="Note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+          />
+        </div>
+      </form>
+    </ActionDialogShell>
+  );
+}
+
+/* ============================================================================
+ * ADD OTHER CHARGES MODAL (F9) — Wide Modal with Multi-Charge List
+ * ==========================================================================*/
+const CHARGE_TYPES = ['Other Charge', 'Security Deposit', 'Security Refund', 'Material Loss'];
+
+function AddOtherChargesModal({
+  sites,
+  preselectedSiteId,
+  onClose,
+  onRefreshData,
+  onQuickAddSite,
+  onSubmit,
+}) {
+  const [siteId, setSiteId] = useState(preselectedSiteId ? String(preselectedSiteId) : '');
+  const [chargeType, setChargeType] = useState('Other Charge');
+  const [chargeTitle, setChargeTitle] = useState('');
+  const [amount, setAmount] = useState('');
+  const [charges, setCharges] = useState([]);
+
+  const handleChargeTypeChange = (val) => {
+    setChargeType(val);
+    if (val) setChargeTitle(val);
+  };
+
+  const canAdd = Boolean(chargeTitle.trim() && Number(amount) > 0);
+
+  const handleAdd = () => {
+    if (!canAdd) return;
+    setCharges((prev) => [
+      ...prev,
+      {
+        uid: `${Date.now()}-${Math.random()}`,
+        chargeType: chargeType || 'Other Charge',
+        chargeTitle: chargeTitle.trim(),
+        amount: Number(amount),
+      },
+    ]);
+    setChargeTitle('');
+    setAmount('');
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!siteId) {
+      alert('Please select a Site.');
+      return;
+    }
+    let finalCharges = [...charges];
+    if (finalCharges.length === 0 && canAdd) {
+      finalCharges = [
+        {
+          chargeType: chargeType || 'Other Charge',
+          chargeTitle: chargeTitle.trim(),
+          amount: Number(amount),
+        },
+      ];
+    }
+    if (finalCharges.length === 0) {
+      alert('Please add at least one charge.');
+      return;
+    }
+    await onSubmit('/api/company/other-charges/batch', 'POST', {
+      siteId: Number(siteId),
+      charges: finalCharges.map((c) => ({
+        chargeType: c.chargeType,
+        chargeTitle: c.chargeTitle,
+        amount: c.amount,
+        gstPercent: 0,
+      })),
+    });
+  };
+
+  return (
+    <ActionDialogShell
+      title="Add Other Charges"
+      maxWidth="max-w-[950px]"
+      onClose={onClose}
+      footer={
+        <button
+          type="submit"
+          form="other-charges-form"
+          className="bg-[#314d67] hover:bg-[#24394d] text-white font-semibold text-sm px-6 py-2 rounded-[4px] cursor-pointer"
+        >
+          Submit
+        </button>
+      }
+    >
+      <form id="other-charges-form" onSubmit={handleSubmit} className="space-y-4">
+        <SiteSelectRow
+          label="Select a Site"
+          value={siteId}
+          onChange={setSiteId}
+          sites={sites}
+          onRefresh={onRefreshData}
+          onAddNewSite={onQuickAddSite}
+        />
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-4">
+            <label className="block text-xs font-semibold mb-1">Select Charge Type</label>
+            <select
+              value={chargeType}
+              onChange={(e) => handleChargeTypeChange(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+            >
+              {CHARGE_TYPES.map((ct) => (
+                <option key={ct} value={ct}>
+                  {ct}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="md:col-span-3">
+            <label className="block text-xs font-semibold mb-1">Charge Title *</label>
+            <input
+              type="text"
+              placeholder="Charge Title *"
+              value={chargeTitle}
+              onChange={(e) => setChargeTitle(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div className="md:col-span-3">
+            <label className="block text-xs font-semibold mb-1">Amount *</label>
+            <input
+              type="number"
+              min={1}
+              step="0.01"
+              placeholder="Amount *"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <button
+              type="button"
+              onClick={handleAdd}
+              disabled={!canAdd}
+              className={`w-full h-[38px] rounded-[4px] font-bold text-sm text-white transition ${
+                canAdd ? 'bg-[#37a239] hover:bg-[#2e8b30] cursor-pointer' : 'bg-[#6fbf73]/75 cursor-not-allowed'
+              }`}
+            >
+              ADD
+            </button>
+          </div>
+        </div>
+
+        <div className="min-h-[160px] max-h-[240px] overflow-y-auto border border-slate-200 rounded-[4px] bg-white">
+          {charges.length > 0 && (
+            <table className="w-full text-left border-collapse text-sm">
+              <thead className="bg-[#f9f9f9] text-[#1565c0] text-xs font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="px-3 py-2">#</th>
+                  <th className="px-3 py-2">Charge Type</th>
+                  <th className="px-3 py-2">Charge Title</th>
+                  <th className="px-3 py-2">Amount</th>
+                  <th className="px-3 py-2 text-right">Remove</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {charges.map((c, idx) => (
+                  <tr key={c.uid}>
+                    <td className="px-3 py-2 text-xs text-slate-500">{idx + 1}</td>
+                    <td className="px-3 py-2 text-xs font-semibold">{c.chargeType}</td>
+                    <td className="px-3 py-2 font-semibold">{c.chargeTitle}</td>
+                    <td className="px-3 py-2 font-bold">₹{Number(c.amount).toLocaleString('en-IN')}</td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setCharges((prev) => prev.filter((item) => item.uid !== c.uid))}
+                        className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </form>
+    </ActionDialogShell>
+  );
+}
+
+/* ============================================================================
+ * CREATE BILL MODAL (F10 — Create Invoice)
+ * ==========================================================================*/
+function CreateBillModal({
+  sites,
+  settings,
+  preselectedSiteId,
+  onClose,
+  onRefreshData,
+  onQuickAddSite,
+  onSubmit,
+}) {
+  const [siteId, setSiteId] = useState(preselectedSiteId ? String(preselectedSiteId) : '');
+  const [invoiceDate, setInvoiceDate] = useState(nowDateTimeLocal);
+  const [invoiceNo, setInvoiceNo] = useState('');
+  const [billDuration, setBillDuration] = useState('COMPLETE'); // 'COMPLETE' | 'DATE_RANGE'
+  const [startDate, setStartDate] = useState(monthStartDate);
+  const [endDate, setEndDate] = useState(todayDate);
+  const [baseAmount, setBaseAmount] = useState('');
+  const [discount, setDiscount] = useState('0');
+  const [gstPercent, setGstPercent] = useState(String(settings?.defaultGstPercent ?? 18));
+
+  const prefix = settings?.invoicePrefix || 'INV-';
+  const selectedSite = (sites || []).find((s) => String(s.id) === String(siteId));
+
+  useEffect(() => {
+    if (selectedSite && selectedSite.gstMode === 'NO_GST') {
+      setGstPercent('0');
+    } else if (selectedSite) {
+      setGstPercent(String(settings?.defaultGstPercent ?? 18));
+    }
+  }, [selectedSite, settings?.defaultGstPercent]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!siteId) {
+      alert('Please select a Site.');
+      return;
+    }
+    await onSubmit('/api/company/invoices', 'POST', {
+      siteId: Number(siteId),
+      customInvoiceNumber: invoiceNo.trim() || null,
+      billDurationMode: billDuration,
+      billingFrom: billDuration === 'DATE_RANGE' ? startDate : monthStartDate(),
+      billingTo: billDuration === 'DATE_RANGE' ? endDate : (invoiceDate ? invoiceDate.slice(0, 10) : todayDate()),
+      baseAmount: baseAmount ? Number(baseAmount) : null,
+      discountAmount: Number(discount || 0),
+      gstPercent: Number(gstPercent || 0),
+    });
+  };
+
+  return (
+    <ActionDialogShell
+      title="Create Bill"
+      maxWidth="max-w-[600px]"
+      onClose={onClose}
+      footer={
+        <button
+          type="submit"
+          form="create-bill-form"
+          className="bg-[#314d67] hover:bg-[#24394d] text-white font-semibold text-sm px-6 py-2 rounded-[4px] cursor-pointer"
+        >
+          Submit
+        </button>
+      }
+    >
+      <form id="create-bill-form" onSubmit={handleSubmit} className="space-y-4">
+        <SiteSelectRow
+          label="Select a Site"
+          value={siteId}
+          onChange={setSiteId}
+          sites={sites}
+          onRefresh={onRefreshData}
+          onAddNewSite={onQuickAddSite}
+        />
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Invoice date</label>
+          <input
+            type="datetime-local"
+            value={invoiceDate}
+            onChange={(e) => setInvoiceDate(e.target.value)}
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold mb-1">Invoice Number</label>
+          <input
+            type="text"
+            placeholder="Invoice Number (leave blank for auto)"
+            value={invoiceNo}
+            onChange={(e) => setInvoiceNo(e.target.value)}
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+          />
+          <div className="text-xs font-semibold text-[#2e7d32] mt-1">
+            Full Invoice no: {invoiceNo.trim() ? `${prefix}${invoiceNo.trim()}` : `${prefix}AUTO`}
+          </div>
+        </div>
+
+        <div>
+          <div className="text-xs font-semibold mb-1.5">Bill duration</div>
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-2 cursor-pointer text-sm">
+              <input
+                type="radio"
+                name="billDuration"
+                checked={billDuration === 'COMPLETE'}
+                onChange={() => setBillDuration('COMPLETE')}
+                className="accent-[#314d67]"
+              />
+              <span>Complete (from start to end)</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer text-sm">
+              <input
+                type="radio"
+                name="billDuration"
+                checked={billDuration === 'DATE_RANGE'}
+                onChange={() => setBillDuration('DATE_RANGE')}
+                className="accent-[#314d67]"
+              />
+              <span>Date Range</span>
+            </label>
+          </div>
+        </div>
+
+        {billDuration === 'DATE_RANGE' && (
+          <div className="space-y-3 pl-1 border-l-2 border-[#314d67]/20">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Select Start Date</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Select End Date</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Discount</label>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={discount}
+              onChange={(e) => setDiscount(e.target.value)}
+              className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Base Amount (optional auto)</label>
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              placeholder="Auto from challans"
+              value={baseAmount}
+              onChange={(e) => setBaseAmount(e.target.value)}
+              className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">GST %</label>
+            <input
+              type="number"
+              min={0}
+              step="0.5"
+              value={gstPercent}
+              onChange={(e) => setGstPercent(e.target.value)}
+              className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+        </div>
+      </form>
+    </ActionDialogShell>
+  );
+}
+
+/* ============================================================================
+ * DISPATCHER FOR ALL CORE ACTIONS MODALS
+ * ==========================================================================*/
+export function CoreActionDispatchModal({
+  modalType,
+  sites,
+  inventory,
+  invoices,
+  settings,
+  preselectedSiteId,
+  onClose,
+  onRefreshData,
+  onQuickAddSite,
+  onQuickAddItem,
+  onSubmit,
+}) {
+  if (
+    modalType === 'challan-issue' ||
+    modalType === 'challan-receive' ||
+    modalType === 'challan-excess' ||
+    modalType === 'challan-lost' ||
+    modalType === 'site-transfer'
+  ) {
+    return (
+      <MultiChallanModal
+        modalType={modalType}
+        sites={sites}
+        inventory={inventory}
+        preselectedSiteId={preselectedSiteId}
+        onClose={onClose}
+        onRefreshData={onRefreshData}
+        onQuickAddSite={onQuickAddSite}
+        onQuickAddItem={onQuickAddItem}
+        onSubmit={onSubmit}
+      />
+    );
+  }
+
+  if (modalType === 'payment') {
+    return (
+      <ReceivePaymentModal
+        sites={sites}
+        invoices={invoices}
+        preselectedSiteId={preselectedSiteId}
+        onClose={onClose}
+        onRefreshData={onRefreshData}
+        onQuickAddSite={onQuickAddSite}
+        onSubmit={onSubmit}
+      />
+    );
+  }
+
+  if (modalType === 'other-charge') {
+    return (
+      <AddOtherChargesModal
+        sites={sites}
+        preselectedSiteId={preselectedSiteId}
+        onClose={onClose}
+        onRefreshData={onRefreshData}
+        onQuickAddSite={onQuickAddSite}
+        onSubmit={onSubmit}
+      />
+    );
+  }
+
+  if (modalType === 'invoice') {
+    return (
+      <CreateBillModal
+        sites={sites}
+        settings={settings}
+        preselectedSiteId={preselectedSiteId}
+        onClose={onClose}
+        onRefreshData={onRefreshData}
+        onQuickAddSite={onQuickAddSite}
+        onSubmit={onSubmit}
+      />
+    );
+  }
+
+  return null;
+}

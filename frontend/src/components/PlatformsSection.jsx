@@ -1,0 +1,99 @@
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { Laptop, Smartphone, Tablet } from 'lucide-react';
+import { APP_STORE_URL, PLAY_STORE_URL } from '../constants/links';
+
+export default function PlatformsSection({
+  subtitle = "Work seamlessly across all platforms. Manage your business from your computer, mobile app, or tablet - we've got you covered wherever you are.",
+  variant = 'home',
+}) {
+  const cards = [
+    {
+      title: variant === 'pricing' ? 'Web Browser' : 'Laptop & Desktop',
+      description:
+        variant === 'pricing'
+          ? 'Access from any computer or laptop'
+          : 'Access from any computer or laptop with full functionality',
+      icon: Laptop,
+      color: '#1e3a8a',
+      bg: 'rgba(30, 58, 138, 0.1)',
+      to: '/dashboard/current-account',
+    },
+    {
+      title: 'Android App',
+      description:
+        variant === 'pricing'
+          ? 'Full-featured mobile app for Android'
+          : 'Full-featured mobile app for Android devices',
+      icon: Smartphone,
+      color: '#4CAF50',
+      bg: 'rgba(76, 175, 80, 0.12)',
+      href: PLAY_STORE_URL,
+    },
+    {
+      title: variant === 'pricing' ? 'iOS App' : 'iPhone App',
+      description: 'Native app for iPhone and iPad',
+      icon: Smartphone,
+      color: '#2196F3',
+      bg: 'rgba(33, 150, 243, 0.12)',
+      href: APP_STORE_URL,
+    },
+    {
+      title: 'Tablet Support',
+      description: 'Optimized for tablets and larger screens',
+      icon: Tablet,
+      color: '#FF9800',
+      bg: 'rgba(255, 152, 0, 0.12)',
+      to: '/products',
+    },
+  ];
+
+  return (
+    <section className="bg-white py-16">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+        <div className="text-center mb-10">
+          <h2 className="text-3xl md:text-[2.5rem] font-bold text-[#1e3a8a] mb-4">
+            Access From All Your Devices
+          </h2>
+          <p className="text-[#64748b] max-w-3xl mx-auto text-base md:text-[1.05rem] leading-relaxed">
+            {subtitle}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {cards.map((card) => {
+            const IconComp = card.icon;
+            const inner = (
+              <div className="p-6 h-full flex flex-col items-center text-center rounded-lg bg-white border border-black/8 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
+                <div
+                  className="w-16 h-16 rounded-full flex items-center justify-center mb-4"
+                  style={{ backgroundColor: card.bg }}
+                >
+                  <IconComp size={30} style={{ color: card.color }} />
+                </div>
+                <h3 className="text-lg font-bold text-[#1e3a8a] mb-2">{card.title}</h3>
+                <p className="text-sm text-[#64748b] leading-relaxed">{card.description}</p>
+              </div>
+            );
+
+            return card.href ? (
+              <a
+                key={card.title}
+                href={card.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block"
+              >
+                {inner}
+              </a>
+            ) : (
+              <Link key={card.title} to={card.to} className="block">
+                {inner}
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
