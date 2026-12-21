@@ -20,7 +20,7 @@
 
 # Local H2 database files & archives
 backend/data/
-data/
+/data/
 *.mv.db
 *.trace.db
 *.lock.db
