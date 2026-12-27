@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { BrandingProvider } from './context/BrandingContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
@@ -38,8 +39,9 @@ function MarketingLayout() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
+    <BrandingProvider>
+      <BrowserRouter>
+        <Routes>
         <Route element={<MarketingLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/products" element={<ProductsPage />} />
@@ -62,8 +64,9 @@ export default function App() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/admin" element={<AdminDashboardPage />} />
         <Route path="/dashboard/current-account" element={<DashboardPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </BrandingProvider>
   );
 }

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public final class Dtos {
 
@@ -42,10 +43,61 @@ public final class Dtos {
             String city,
             String state,
             String planType,
-            String companyStatus
+            String companyStatus,
+            Map<String, Boolean> allowedTasks,
+            boolean isStaffAccount,
+            String staffPermissionRole
     ) {}
 
     public record AuthResponse(String token, UserProfileDto user) {}
+
+    public record TaskDefinitionDto(String key, String label, String group, String description) {}
+
+    public record PublicBrandingDto(
+            String brandName,
+            String logoUrl,
+            String whatsappNumber,
+            String phoneDisplay,
+            String supportEmail,
+            String grievanceEmail,
+            String companyAddress,
+            String tagline,
+            String playStoreUrl,
+            String appStoreUrl
+    ) {}
+
+    public record BrandingDto(
+            String brandName,
+            String logoUrl,
+            String logoPublicId,
+            String whatsappNumber,
+            String phoneDisplay,
+            String supportEmail,
+            String grievanceEmail,
+            String companyAddress,
+            String tagline,
+            String playStoreUrl,
+            String appStoreUrl,
+            Map<String, Boolean> defaultCompanyPermissions,
+            Instant updatedAt
+    ) {}
+
+    public record UpdateBrandingRequest(
+            String brandName,
+            Boolean resetBrandName,
+            Boolean removeLogo,
+            String whatsappNumber,
+            String phoneDisplay,
+            String supportEmail,
+            String grievanceEmail,
+            String companyAddress,
+            String tagline,
+            String playStoreUrl,
+            String appStoreUrl,
+            Map<String, Boolean> defaultCompanyPermissions
+    ) {}
+
+    public record UpdateCompanyPermissionsRequest(Map<String, Boolean> permissions) {}
 
     public record CompanySummaryDto(
             Long id,
@@ -61,7 +113,52 @@ public final class Dtos {
             long siteCount,
             long inventoryCount,
             long invoiceCount,
+            Map<String, Boolean> permissions,
             Instant createdAt
+    ) {}
+
+    public record AuditLogDto(
+            Long id,
+            Long companyId,
+            String companyName,
+            String actorEmail,
+            String actorRole,
+            String action,
+            String category,
+            String status,
+            String summary,
+            String ipAddress,
+            String httpMethod,
+            String requestPath,
+            Instant createdAt
+    ) {}
+
+    public record CompanyDetailDto(
+            CompanySummaryDto company,
+            String address,
+            String logoUrl,
+            long partyCount,
+            long vendorCount,
+            long challanCount,
+            long paymentCount,
+            long saleInvoiceCount,
+            long staffCount,
+            int totalGodownStockQty,
+            int totalIssuedQty,
+            int totalLostQty,
+            BigDecimal totalBilled,
+            BigDecimal totalCollected,
+            BigDecimal totalPendingDue,
+            List<SiteDto> sites,
+            List<InventoryDto> inventory,
+            List<PartyDto> parties,
+            List<VendorDto> vendors,
+            List<ChallanDto> challans,
+            List<InvoiceDto> invoices,
+            List<PaymentDto> payments,
+            List<SaleInvoiceDto> saleInvoices,
+            List<StaffUserDto> staffUsers,
+            List<AuditLogDto> auditLogs
     ) {}
 
     public record AdminStatsDto(
@@ -457,8 +554,8 @@ public final class Dtos {
             String financialYear
     ) {}
 
-    public record StaffUserRequest(String fullName, String phone, String email, String permissionRole, String restrictedPermissionsJson) {}
-    public record StaffUserDto(Long id, String fullName, String phone, String email, String permissionRole, String restrictedPermissionsJson, boolean active, Instant createdAt) {}
+    public record StaffUserRequest(String fullName, String phone, String email, String password, String permissionRole, String restrictedPermissionsJson, Boolean active) {}
+    public record StaffUserDto(Long id, String fullName, String phone, String email, String permissionRole, String restrictedPermissionsJson, boolean active, boolean hasLogin, Instant createdAt) {}
 
     public record ImportDataRequest(String targetType, String financialYear, String csvText) {}
     public record ImportDataResultDto(int importedCount, String message) {}

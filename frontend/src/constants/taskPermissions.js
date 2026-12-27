@@ -1,0 +1,95 @@
+export const TASK_DEFINITIONS = [
+  { key: 'SITES_VIEW', label: 'View Sites', group: 'Sites & Parties', description: 'View active/closed sites and pending stock summary' },
+  { key: 'SITES_MANAGE', label: 'Add / Update Sites', group: 'Sites & Parties', description: 'Create sites and close/reopen site accounts' },
+  { key: 'PARTIES_VIEW', label: 'View Parties', group: 'Sites & Parties', description: 'View customer party directory' },
+  { key: 'PARTIES_MANAGE', label: 'Add / Edit / Delete Parties', group: 'Sites & Parties', description: 'Create, update, or delete parties' },
+  { key: 'QUOTATIONS_VIEW', label: 'View Quotations & Agreements', group: 'Sites & Parties', description: 'View quotations, table configs, and agreements' },
+  { key: 'QUOTATIONS_MANAGE', label: 'Manage Quotations & Agreements', group: 'Sites & Parties', description: 'Create, clone, convert, or delete quotations & agreements' },
+
+  { key: 'CHALLANS_VIEW', label: 'View Challans', group: 'Challans & Transfers', description: 'View delivery and receiving challan registers' },
+  { key: 'CHALLANS_ISSUE', label: 'Issue Items (F4)', group: 'Challans & Transfers', description: 'Create delivery challans to issue stock to sites' },
+  { key: 'CHALLANS_RECEIVE', label: 'Receive / Excess Items (F5)', group: 'Challans & Transfers', description: 'Record material returns and excess returns' },
+  { key: 'CHALLANS_LOST', label: 'Lost / Damaged Items (F6)', group: 'Challans & Transfers', description: 'Record lost or damaged items at sites' },
+  { key: 'SITE_TRANSFER', label: 'Site-to-Site Transfer', group: 'Challans & Transfers', description: 'Transfer rented stock between sites' },
+
+  { key: 'INVENTORY_VIEW', label: 'View Godown Stock & History', group: 'Inventory & Vendors', description: 'View godown items, item history, and stock transactions' },
+  { key: 'INVENTORY_MANAGE', label: 'Manage Categories, Items & Stock', group: 'Inventory & Vendors', description: 'Add/edit/delete categories, products, and stock entries' },
+  { key: 'VENDORS_MANAGE', label: 'Manage Vendors', group: 'Inventory & Vendors', description: 'View, add, edit, and delete material vendors' },
+
+  { key: 'INVOICES_VIEW', label: 'View Rental Invoices', group: 'Billing & Payments', description: 'View rental invoice register and usage bills' },
+  { key: 'INVOICES_CREATE', label: 'Create Rental & Bulk Invoices (F10)', group: 'Billing & Payments', description: 'Generate single or bulk rental invoices' },
+  { key: 'PAYMENTS_VIEW', label: 'View Payments & Ledger', group: 'Billing & Payments', description: 'View payment register and party-wise ledger' },
+  { key: 'PAYMENTS_RECEIVE', label: 'Receive Payments (F8)', group: 'Billing & Payments', description: 'Record payments and mark invoices paid' },
+  { key: 'OTHER_CHARGES', label: 'Add Other Charges (F9)', group: 'Billing & Payments', description: 'Add loading, transport, or security charges' },
+  { key: 'SALE_INVOICES', label: 'Manage Sale Invoices', group: 'Billing & Payments', description: 'View, create, mark paid, and delete sale invoices' },
+
+  { key: 'REPORTS_VIEW', label: 'View Reports & Registers', group: 'Reports & GST', description: 'View daily register, monthly billing, and rent charts' },
+  { key: 'GST_REPORTS', label: 'View GSTR-1 & GSTR-3B Reports', group: 'Reports & GST', description: 'Access GST filing reports' },
+
+  { key: 'SETTINGS_MANAGE', label: 'Business Profile & Settings', group: 'Settings & Users', description: 'Update company profile, logo/signature, and settings' },
+  { key: 'IMPORT_DATA', label: 'Import / Clear Data', group: 'Settings & Users', description: 'Bulk CSV import or clear workspace records' },
+  { key: 'USERS_MANAGE', label: 'Staff Users Management', group: 'Settings & Users', description: 'View, add, edit, and delete staff user accounts' },
+];
+
+export const SIDEBAR_TASK_MAP = {
+  sites: 'SITES_VIEW',
+  parties: 'PARTIES_VIEW',
+  quotations: 'QUOTATIONS_VIEW',
+  agreements: 'QUOTATIONS_VIEW',
+  'action-new-quotation': 'QUOTATIONS_MANAGE',
+  'action-add-site': 'SITES_MANAGE',
+  'action-add-party': 'PARTIES_MANAGE',
+  'action-issue': 'CHALLANS_ISSUE',
+  'action-receive': 'CHALLANS_RECEIVE',
+  'action-receive-excess': 'CHALLANS_RECEIVE',
+  'action-lost': 'CHALLANS_LOST',
+  'action-payment': 'PAYMENTS_RECEIVE',
+  'action-other-charge': 'OTHER_CHARGES',
+  'action-invoice': 'INVOICES_CREATE',
+  'action-bulk-invoice': 'INVOICES_CREATE',
+  'action-transfer': 'SITE_TRANSFER',
+  vendors: 'VENDORS_MANAGE',
+  'action-add-stock': 'INVENTORY_MANAGE',
+  'stock-transactions': 'INVENTORY_VIEW',
+  'godown-stock': 'INVENTORY_VIEW',
+  'party-pending-inv': 'SITES_VIEW',
+  'action-sale-invoice': 'SALE_INVOICES',
+  'sale-invoices': 'SALE_INVOICES',
+  'daily-register': 'REPORTS_VIEW',
+  'delivery-challans': 'CHALLANS_VIEW',
+  'receiving-challans': 'CHALLANS_VIEW',
+  'invoice-register': 'INVOICES_VIEW',
+  'payment-register': 'PAYMENTS_VIEW',
+  'party-ledger': 'PAYMENTS_VIEW',
+  'party-pending': 'SITES_VIEW',
+  'month-billing': 'REPORTS_VIEW',
+  'month-bills-payment': 'REPORTS_VIEW',
+  'estimated-rent': 'REPORTS_VIEW',
+  gstr1: 'GST_REPORTS',
+  gstr3b: 'GST_REPORTS',
+  'business-profile': 'SETTINGS_MANAGE',
+  'invoice-settings': 'SETTINGS_MANAGE',
+  'import-data': 'IMPORT_DATA',
+  'software-settings': 'SETTINGS_MANAGE',
+  'users-management': 'USERS_MANAGE',
+  'usage-bills': 'INVOICES_VIEW',
+};
+
+export function hasTaskPermission(user, taskKey) {
+  if (!taskKey) return true;
+  if (!user) return false;
+  if (user.role === 'ADMIN') return true;
+  if (!user.allowedTasks || typeof user.allowedTasks !== 'object') return true;
+  if (Object.prototype.hasOwnProperty.call(user.allowedTasks, taskKey)) {
+    return Boolean(user.allowedTasks[taskKey]);
+  }
+  return true;
+}
+
+export function buildAllTasksMap(value = true) {
+  const out = {};
+  for (const t of TASK_DEFINITIONS) {
+    out[t.key] = value;
+  }
+  return out;
+}

@@ -11,5 +11,7 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCase(String email);
     List<AppUser> findByRole(Role role);
+    Optional<AppUser> findByStaffUserId(Long staffUserId);
+    void deleteByStaffUserId(Long staffUserId);
     void deleteByCompanyId(Long companyId);
 }

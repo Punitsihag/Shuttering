@@ -19,7 +19,7 @@ export default function VideoTutorialsPage() {
   const activeVideo = VIDEO_TUTORIALS[activeIndex];
 
   useEffect(() => {
-    document.title = 'Scaffolding & Shuttering Video Tutorials | Scaffoldingapp.Com';
+    document.title = 'Scaffolding & Shuttering Video Tutorials | SKYWINN SCAFFOLDING AND SHUTTERING';
   }, []);
 
   useEffect(() => {

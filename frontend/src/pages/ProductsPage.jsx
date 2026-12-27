@@ -4,7 +4,7 @@ import { CheckCircle2, Laptop } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
 import { MobileAppMockup, WebAppMockup } from '../components/MockupVisuals';
 import { AppleIcon, PlayStoreIcon } from '../components/StoreIcons';
-import { APP_STORE_URL, PLAY_STORE_URL } from '../constants/links';
+import { useBranding } from '../context/BrandingContext';
 
 const WEB_BULLETS = [
   { label: 'Accessibility', detail: 'Access from any Windows, Mac, or Linux computer using a modern web browser.' },
@@ -23,9 +23,11 @@ const MOBILE_BULLETS = [
 ];
 
 export default function ProductsPage() {
+  const { brandName, playStoreUrl, appStoreUrl } = useBranding();
+
   useEffect(() => {
-    document.title = 'Products – Scaffolding & Shuttering Billing Software | Scaffoldingapp.Com';
-  }, []);
+    document.title = `Products – ${brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING'}`;
+  }, [brandName]);
 
   return (
     <div className="bg-[#f8fafc] min-h-[70vh]">
@@ -88,24 +90,28 @@ export default function ProductsPage() {
               ))}
             </ul>
             <div className="flex flex-wrap gap-3">
-              <a
-                href={PLAY_STORE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 bg-[#4CAF50] hover:bg-[#45a049] text-white font-bold px-6 py-2.5 rounded-md text-sm"
-              >
-                <PlayStoreIcon size={18} />
-                PLAY STORE
-              </a>
-              <a
-                href={APP_STORE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 border border-[#1e3a8a] text-[#1e3a8a] hover:bg-blue-50 font-bold px-6 py-2.5 rounded-md text-sm"
-              >
-                <AppleIcon size={18} color="#1e3a8a" />
-                APP STORE
-              </a>
+              {playStoreUrl && (
+                <a
+                  href={playStoreUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 bg-[#4CAF50] hover:bg-[#45a049] text-white font-bold px-6 py-2.5 rounded-md text-sm"
+                >
+                  <PlayStoreIcon size={18} />
+                  PLAY STORE
+                </a>
+              )}
+              {appStoreUrl && (
+                <a
+                  href={appStoreUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 border border-[#1e3a8a] text-[#1e3a8a] hover:bg-blue-50 font-bold px-6 py-2.5 rounded-md text-sm"
+                >
+                  <AppleIcon size={18} color="#1e3a8a" />
+                  APP STORE
+                </a>
+              )}
             </div>
           </div>
           <div className="order-1 md:order-2">

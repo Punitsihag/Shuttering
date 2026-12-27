@@ -16,7 +16,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { PHONE_DISPLAY, SUPPORT_EMAIL, WHATSAPP_DIRECT_URL } from '../../constants/links';
+import { useBranding } from '../../context/BrandingContext';
 
 const INDIAN_STATE_CODES = [
   'ANDHRA PRADESH (37)', 'ASSAM (18)', 'BIHAR (10)', 'CHHATTISGARH (22)', 'DELHI (07)',
@@ -102,6 +102,8 @@ export function BusinessProfileView({
   settings,
   setSettings,
   onSaveProfileAndSettings,
+  onUploadMedia,
+  onRemoveMedia,
   profileMsg,
   pwdForm,
   setPwdForm,
@@ -111,20 +113,32 @@ export function BusinessProfileView({
   onBack,
 }) {
   const s = settings || {};
+  const [mediaBusy, setMediaBusy] = useState('');
 
-  const handleImagePick = (field, e) => {
+  const handleImagePick = async (mediaField, e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string' && reader.result.length < 15000) {
-        setSettings((prev) => ({ ...prev, [field]: reader.result }));
-      } else {
-        setSettings((prev) => ({ ...prev, [field]: file.name }));
-      }
-    };
-    reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file || !onUploadMedia) return;
+    setMediaBusy(mediaField);
+    try {
+      await onUploadMedia(mediaField, file);
+    } finally {
+      setMediaBusy('');
+    }
   };
+
+  const handleImageRemove = async (mediaField) => {
+    if (!onRemoveMedia) return;
+    setMediaBusy(mediaField);
+    try {
+      await onRemoveMedia(mediaField);
+    } finally {
+      setMediaBusy('');
+    }
+  };
+
+  const isValidImageUrl = (val) =>
+    typeof val === 'string' && (val.startsWith('http://') || val.startsWith('https://') || val.startsWith('data:'));
 
   return (
     <div className="space-y-5">
@@ -146,41 +160,65 @@ export function BusinessProfileView({
           {/* 1. Media Upload Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-4 border-b border-slate-200">
             <div className="space-y-2">
-              <div className="text-xs font-bold uppercase text-slate-500">Business Logo:</div>
+              <div className="text-xs font-bold uppercase text-slate-500">Business Logo (Cloudinary):</div>
               <div className="flex items-center gap-4">
                 <div className="w-20 h-20 rounded border border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden">
-                  {s.logoDataUrl && s.logoDataUrl.startsWith('data:') ? (
+                  {isValidImageUrl(s.logoDataUrl) ? (
                     <img src={s.logoDataUrl} alt="Logo" className="w-full h-full object-contain" />
                   ) : (
                     <Camera size={24} className="text-slate-400" />
                   )}
                 </div>
-                <div>
-                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 rounded-[4px] text-xs font-bold cursor-pointer hover:bg-slate-50">
-                    <Camera size={14} /> Upload Logo
-                    <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => handleImagePick('logoDataUrl', e)} />
-                  </label>
-                  <div className="text-[11px] text-slate-500 mt-1">UPLOAD JPG OR PNG IMAGE.</div>
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 rounded-[4px] text-xs font-bold cursor-pointer hover:bg-slate-50">
+                      <Camera size={14} /> {mediaBusy === 'logo' ? 'Uploading...' : isValidImageUrl(s.logoDataUrl) ? 'Update Logo' : 'Upload Logo'}
+                      <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" disabled={mediaBusy === 'logo'} onChange={(e) => handleImagePick('logo', e)} />
+                    </label>
+                    {isValidImageUrl(s.logoDataUrl) && (
+                      <button
+                        type="button"
+                        disabled={mediaBusy === 'logo'}
+                        onClick={() => handleImageRemove('logo')}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[4px] bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold cursor-pointer"
+                      >
+                        <Trash2 size={13} /> Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-500">PNG, JPG, WEBP OR SVG (STORED IN CLOUDINARY).</div>
                 </div>
               </div>
             </div>
 
             <div className="space-y-2">
-              <div className="text-xs font-bold uppercase text-slate-500">Signature:</div>
+              <div className="text-xs font-bold uppercase text-slate-500">Signature (Cloudinary):</div>
               <div className="flex items-center gap-4">
                 <div className="w-20 h-20 rounded border border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden">
-                  {s.signatureDataUrl && s.signatureDataUrl.startsWith('data:') ? (
+                  {isValidImageUrl(s.signatureDataUrl) ? (
                     <img src={s.signatureDataUrl} alt="Signature" className="w-full h-full object-contain" />
                   ) : (
                     <Camera size={24} className="text-slate-400" />
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <label className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 rounded-[4px] text-xs font-bold cursor-pointer hover:bg-slate-50">
-                    <Camera size={14} /> Upload Signature
-                    <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => handleImagePick('signatureDataUrl', e)} />
-                  </label>
-                  <div className="text-[11px] text-slate-500">UPLOAD JPG OR PNG IMAGE.</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 rounded-[4px] text-xs font-bold cursor-pointer hover:bg-slate-50">
+                      <Camera size={14} /> {mediaBusy === 'signature' ? 'Uploading...' : isValidImageUrl(s.signatureDataUrl) ? 'Update Signature' : 'Upload Signature'}
+                      <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="hidden" disabled={mediaBusy === 'signature'} onChange={(e) => handleImagePick('signature', e)} />
+                    </label>
+                    {isValidImageUrl(s.signatureDataUrl) && (
+                      <button
+                        type="button"
+                        disabled={mediaBusy === 'signature'}
+                        onClick={() => handleImageRemove('signature')}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[4px] bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold cursor-pointer"
+                      >
+                        <Trash2 size={13} /> Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-slate-500">PNG, JPG, WEBP OR SVG (STORED IN CLOUDINARY).</div>
                   <label className="flex items-center gap-2 text-xs cursor-pointer">
                     <input
                       type="checkbox"
@@ -759,6 +797,7 @@ export function SettingsFormView({ mode, settings, setSettings, onSave, savedMsg
  * 3. IMPORT DATA (/management/import-data)
  * ==========================================================================*/
 export function ImportDataView({ result, onImport, onClearAll, onBack, onGoToSites }) {
+  const { whatsappDirectUrl, phoneDisplay, whatsappNumber } = useBranding();
   const [financialYear, setFinancialYear] = useState('2026-27');
   const [targetType, setTargetType] = useState('INVENTORY');
   const [fileName, setFileName] = useState('');
@@ -798,15 +837,17 @@ export function ImportDataView({ result, onImport, onClearAll, onBack, onGoToSit
       <BackHeader title="Import data" onBack={onBack} />
 
       {/* Light blue WhatsApp alert */}
-      <div className="p-3.5 rounded-[4px] bg-[#e5f6fd] border border-[#b3e5fc] text-[#014361] flex items-center gap-2.5 text-xs font-medium">
-        <MessageCircle size={18} className="text-[#25D366] shrink-0" />
-        <span>
-          For any type of support, please message us on WhatsApp at{' '}
-          <a href={WHATSAPP_DIRECT_URL} target="_blank" rel="noopener noreferrer" className="underline font-bold">
-            {PHONE_DISPLAY}
-          </a>.
-        </span>
-      </div>
+      {whatsappNumber && (
+        <div className="p-3.5 rounded-[4px] bg-[#e5f6fd] border border-[#b3e5fc] text-[#014361] flex items-center gap-2.5 text-xs font-medium">
+          <MessageCircle size={18} className="text-[#25D366] shrink-0" />
+          <span>
+            For any type of support, please message us on WhatsApp at{' '}
+            <a href={whatsappDirectUrl} target="_blank" rel="noopener noreferrer" className="underline font-bold">
+              {phoneDisplay || whatsappNumber}
+            </a>.
+          </span>
+        </div>
+      )}
 
       {result && (
         <div className="p-3 rounded bg-green-50 border border-green-200 text-green-800 text-sm">
@@ -933,13 +974,16 @@ export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onD
   const [form, setForm] = useState({
     fullName: '',
     phone: '',
+    email: '',
+    password: '',
     permissionRole: 'VIEWER',
     permissions: [],
+    active: true,
   });
 
   const openAdd = () => {
     setEditingUser(null);
-    setForm({ fullName: '', phone: '', permissionRole: 'VIEWER', permissions: [] });
+    setForm({ fullName: '', phone: '', email: '', password: '', permissionRole: 'VIEWER', permissions: [], active: true });
     setModalOpen(true);
   };
 
@@ -950,8 +994,11 @@ export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onD
     setForm({
       fullName: u.fullName || '',
       phone: u.phone || '',
+      email: u.email || '',
+      password: '',
       permissionRole: u.permissionRole || 'VIEWER',
       permissions: perms,
+      active: u.active !== false,
     });
     setModalOpen(true);
   };
@@ -970,16 +1017,22 @@ export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onD
     const payload = {
       fullName: form.fullName,
       phone: form.phone,
-      email: '',
+      email: form.email || '',
+      password: form.password || '',
       permissionRole: form.permissionRole,
       restrictedPermissionsJson: form.permissionRole === 'RESTRICTED' ? JSON.stringify(form.permissions) : '[]',
+      active: form.active,
     };
-    if (editingUser) {
-      await onUpdateStaff(editingUser.id, payload);
-    } else {
-      await onAddStaff(payload);
+    try {
+      if (editingUser) {
+        await onUpdateStaff(editingUser.id, payload);
+      } else {
+        await onAddStaff(payload);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      alert(err.message || 'Failed to save staff user.');
     }
-    setModalOpen(false);
   };
 
   const paginated = useMemo(
@@ -1024,6 +1077,16 @@ export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onD
                       <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
                         {s.permissionRole}
                       </span>
+                      {s.hasLogin && (
+                        <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-800">
+                          Login: {s.email}
+                        </span>
+                      )}
+                      {s.active === false && (
+                        <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">
+                          Inactive
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">{s.phone}</td>
                     <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
@@ -1111,6 +1174,31 @@ export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onD
                   className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
                 />
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Login Email (Optional)</label>
+                  <input
+                    type="email"
+                    placeholder="staff@company.com"
+                    value={form.email}
+                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    {editingUser?.hasLogin ? 'New Password (Optional)' : 'Login Password (min 6 chars)'}
+                  </label>
+                  <input
+                    type="password"
+                    minLength={form.password ? 6 : undefined}
+                    placeholder={editingUser?.hasLogin ? 'Leave blank to keep' : 'Set password for login'}
+                    value={form.password}
+                    onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+                  />
+                </div>
+              </div>
               <div>
                 <label className="block text-xs font-semibold mb-1">User Level</label>
                 <select
@@ -1165,13 +1253,16 @@ export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onD
  * 5. SOFTWARE USAGE BILLS (/management/profile/due_invoices) & CONTACT SUPPORT (/support/contact)
  * ==========================================================================*/
 export function UsageBillsAndSupportView({ mode, usageBills, onBack }) {
+  const { brandName, whatsappNumber, whatsappDirectUrl, phoneDisplay, telHref, supportEmail } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
+
   if (mode === 'usage-bills') {
     return (
       <div className="bg-white rounded-[4px] border border-[#e0e0e0] p-6 space-y-4">
         <BackHeader title="Software usage bills" onBack={onBack} />
 
         <div className="p-3.5 rounded-[4px] bg-[#e5f6fd] border border-[#b3e5fc] text-[#014361] text-xs font-medium">
-          Going forward, all invoices will be issued by TEJSE ONLINE SERVICES PRIVATE LIMITED. Applicable invoices will include 18% GST as per current tax rules.
+          Going forward, all invoices will be issued by {displayBrand}. Applicable invoices will include 18% GST as per current tax rules.
         </div>
 
         <div className="border border-[#e0e0e0] rounded-[4px] overflow-x-auto">
@@ -1215,29 +1306,35 @@ export function UsageBillsAndSupportView({ mode, usageBills, onBack }) {
         We would love to hear from you! If you have any questions, comments, or inquiries, please don&apos;t hesitate to get in touch with us. You can reach us using the contact details provided below, or by filling out the contact form. Our team will respond to your message as soon as possible.
       </p>
       <div className="divide-y divide-slate-200 border border-slate-200 rounded-[4px]">
-        <a
-          href={WHATSAPP_DIRECT_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-4 px-5 py-4 hover:bg-slate-50 transition"
-        >
-          <MessageCircle size={22} className="text-[#25D366] shrink-0" />
-          <span className="font-semibold text-sm">{PHONE_DISPLAY.replace(/\s+/g, '')}</span>
-        </a>
-        <a
-          href="tel:+917976757979"
-          className="flex items-center gap-4 px-5 py-4 hover:bg-slate-50 transition"
-        >
-          <Phone size={20} className="text-[#2c4762] shrink-0" />
-          <span className="font-semibold text-sm">{PHONE_DISPLAY.replace(/\s+/g, '')}</span>
-        </a>
-        <a
-          href={`mailto:${SUPPORT_EMAIL}`}
-          className="flex items-center gap-4 px-5 py-4 hover:bg-slate-50 transition"
-        >
-          <Mail size={20} className="text-[#2c4762] shrink-0" />
-          <span className="font-semibold text-sm">{SUPPORT_EMAIL}</span>
-        </a>
+        {whatsappNumber && (
+          <a
+            href={whatsappDirectUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-4 px-5 py-4 hover:bg-slate-50 transition"
+          >
+            <MessageCircle size={22} className="text-[#25D366] shrink-0" />
+            <span className="font-semibold text-sm">{(phoneDisplay || whatsappNumber).replace(/\s+/g, '')}</span>
+          </a>
+        )}
+        {phoneDisplay && (
+          <a
+            href={telHref}
+            className="flex items-center gap-4 px-5 py-4 hover:bg-slate-50 transition"
+          >
+            <Phone size={20} className="text-[#2c4762] shrink-0" />
+            <span className="font-semibold text-sm">{phoneDisplay.replace(/\s+/g, '')}</span>
+          </a>
+        )}
+        {supportEmail && (
+          <a
+            href={`mailto:${supportEmail}`}
+            className="flex items-center gap-4 px-5 py-4 hover:bg-slate-50 transition"
+          >
+            <Mail size={20} className="text-[#2c4762] shrink-0" />
+            <span className="font-semibold text-sm">{supportEmail}</span>
+          </a>
+        )}
       </div>
     </div>
   );

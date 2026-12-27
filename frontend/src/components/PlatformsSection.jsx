@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Laptop, Smartphone, Tablet } from 'lucide-react';
-import { APP_STORE_URL, PLAY_STORE_URL } from '../constants/links';
+import { useBranding } from '../context/BrandingContext';
 
 export default function PlatformsSection({
   subtitle = "Work seamlessly across all platforms. Manage your business from your computer, mobile app, or tablet - we've got you covered wherever you are.",
   variant = 'home',
 }) {
+  const { playStoreUrl, appStoreUrl } = useBranding();
   const cards = [
     {
       title: variant === 'pricing' ? 'Web Browser' : 'Laptop & Desktop',
@@ -28,7 +29,7 @@ export default function PlatformsSection({
       icon: Smartphone,
       color: '#4CAF50',
       bg: 'rgba(76, 175, 80, 0.12)',
-      href: PLAY_STORE_URL,
+      href: playStoreUrl || '#',
     },
     {
       title: variant === 'pricing' ? 'iOS App' : 'iPhone App',
@@ -36,7 +37,7 @@ export default function PlatformsSection({
       icon: Smartphone,
       color: '#2196F3',
       bg: 'rgba(33, 150, 243, 0.12)',
-      href: APP_STORE_URL,
+      href: appStoreUrl || '#',
     },
     {
       title: 'Tablet Support',

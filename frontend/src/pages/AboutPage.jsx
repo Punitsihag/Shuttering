@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import PageHeader from '../components/PageHeader';
 import { FOUNDERS } from '../data/about';
-import { COMPANY_ADDRESS, COMPANY_NAME } from '../constants/links';
+import { useBranding } from '../context/BrandingContext';
 
 function FounderCard({ founder }) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -30,14 +30,17 @@ function FounderCard({ founder }) {
 }
 
 export default function AboutPage() {
+  const { brandName, companyAddress } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
+
   useEffect(() => {
-    document.title = 'About Us – Scaffolding & Shuttering Billing Software | Scaffoldingapp.Com';
-  }, []);
+    document.title = `About Us – ${displayBrand}`;
+  }, [displayBrand]);
 
   return (
     <div className="bg-[#f8fafc] min-h-[70vh]">
       <PageHeader
-        title={COMPANY_NAME}
+        title={displayBrand}
         subtitle="Guided by experienced professionals from the scaffolding and shuttering industry, we have utilized over a decade of knowledge in this intricate field to make it our objective to streamline its billing system."
         tone="primary"
         minHeight="min-h-[34vh]"
@@ -48,7 +51,7 @@ export default function AboutPage() {
           <div className="bg-white p-6 md:p-8 rounded-lg border border-black/8">
             <h2 className="text-2xl font-bold text-[#1e3a8a] mb-3">Our Mission</h2>
             <p className="text-[#334155] leading-relaxed">
-              TEJSE, founded in 2020, has a mission to simplify the shuttering and scaffolding
+              {displayBrand} has a mission to simplify the shuttering and scaffolding
               billing system and make it 100% paperless. The traditional manual billing system used
               in this business is challenging and error-prone. Due to the complexity of manual
               mathematical calculations, errors are common, which can result in financial losses or
@@ -88,11 +91,13 @@ export default function AboutPage() {
             </div>
           </div>
 
-          <div className="bg-white p-6 md:p-8 rounded-lg border border-black/8">
-            <h2 className="text-2xl font-bold text-[#1e3a8a] mb-2">Registered Office</h2>
-            <p className="font-bold text-[#1e3a8a] mb-1">{COMPANY_NAME}</p>
-            <p className="text-[#334155]">{COMPANY_ADDRESS}</p>
-          </div>
+          {companyAddress && (
+            <div className="bg-white p-6 md:p-8 rounded-lg border border-black/8">
+              <h2 className="text-2xl font-bold text-[#1e3a8a] mb-2">Registered Office</h2>
+              <p className="font-bold text-[#1e3a8a] mb-1">{displayBrand}</p>
+              <p className="text-[#334155]">{companyAddress}</p>
+            </div>
+          )}
         </div>
 
         <h2 className="text-3xl font-bold text-[#1e3a8a] text-center mb-8">Founders</h2>

@@ -41,6 +41,9 @@ public class AppUser {
     @JoinColumn(name = "company_id")
     private ShutteringCompany company;
 
+    @Column(name = "staff_user_id")
+    private Long staffUserId;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

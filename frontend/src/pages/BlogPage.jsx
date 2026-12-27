@@ -9,7 +9,7 @@ export default function BlogPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    document.title = 'Scaffolding & Shuttering Business Blog | Scaffoldingapp.Com';
+    document.title = 'Scaffolding & Shuttering Business Blog | SKYWINN SCAFFOLDING AND SHUTTERING';
   }, []);
 
   const filteredPosts = useMemo(() => {

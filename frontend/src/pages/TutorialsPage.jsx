@@ -8,7 +8,7 @@ export default function TutorialsPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    document.title = 'Scaffolding & Shuttering Tutorials – Billing & Inventory | Scaffoldingapp.Com';
+    document.title = 'Scaffolding & Shuttering Tutorials | SKYWINN SCAFFOLDING AND SHUTTERING';
   }, []);
 
   const filteredTutorials = useMemo(() => {

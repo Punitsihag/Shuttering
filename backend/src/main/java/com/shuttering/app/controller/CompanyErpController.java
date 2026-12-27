@@ -5,6 +5,7 @@ import com.shuttering.app.entity.*;
 import com.shuttering.app.exception.ApiException;
 import com.shuttering.app.repository.*;
 import com.shuttering.app.service.AuthService;
+import com.shuttering.app.service.TaskPermissionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +42,7 @@ public class CompanyErpController {
     private final SaleInvoiceRepository saleInvoiceRepository;
     private final CompanySettingsRepository settingsRepository;
     private final AuthService authService;
+    private final TaskPermissionService taskPermissionService;
 
     // --- Profile ---
 
@@ -54,6 +56,7 @@ public class CompanyErpController {
     public ResponseEntity<UserProfileDto> updateProfile(
             @AuthenticationPrincipal AppUser user,
             @RequestBody UpdateCompanyProfileRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SETTINGS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (!isBlank(req.companyName())) company.setCompanyName(req.companyName().trim());
         if (!isBlank(req.ownerName())) {
@@ -79,6 +82,7 @@ public class CompanyErpController {
 
     @GetMapping("/parties")
     public ResponseEntity<List<PartyDto>> listParties(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PARTIES_VIEW);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(partyRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toPartyDto).toList());
     }
@@ -86,6 +90,7 @@ public class CompanyErpController {
     @PostMapping("/parties")
     @Transactional
     public ResponseEntity<PartyDto> createParty(@AuthenticationPrincipal AppUser user, @RequestBody PartyRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PARTIES_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || isBlank(req.name())) throw new ApiException(HttpStatus.BAD_REQUEST, "Party name is required.");
         int nextCode = (int) partyRepository.countByCompanyId(company.getId()) + 1;
@@ -115,6 +120,7 @@ public class CompanyErpController {
     @PutMapping("/parties/{id}")
     @Transactional
     public ResponseEntity<PartyDto> updateParty(@AuthenticationPrincipal AppUser user, @PathVariable Long id, @RequestBody PartyRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PARTIES_MANAGE);
         Long cid = requireCompany(user).getId();
         Party p = partyRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Party not found."));
@@ -134,6 +140,7 @@ public class CompanyErpController {
     @DeleteMapping("/parties/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteParty(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PARTIES_MANAGE);
         Long cid = requireCompany(user).getId();
         Party p = partyRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Party not found."));
@@ -145,6 +152,7 @@ public class CompanyErpController {
 
     @GetMapping("/vendors")
     public ResponseEntity<List<VendorDto>> listVendors(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.VENDORS_MANAGE);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(vendorRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toVendorDto).toList());
     }
@@ -152,6 +160,7 @@ public class CompanyErpController {
     @PostMapping("/vendors")
     @Transactional
     public ResponseEntity<VendorDto> createVendor(@AuthenticationPrincipal AppUser user, @RequestBody VendorRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.VENDORS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || isBlank(req.name())) throw new ApiException(HttpStatus.BAD_REQUEST, "Vendor name is required.");
         String regType = !isBlank(req.gstRegistrationType()) ? req.gstRegistrationType().trim() : "Unregistered (URP)";
@@ -179,6 +188,7 @@ public class CompanyErpController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody VendorRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.VENDORS_MANAGE);
         Long cid = requireCompany(user).getId();
         Vendor v = vendorRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vendor not found."));
@@ -207,6 +217,7 @@ public class CompanyErpController {
     @DeleteMapping("/vendors/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteVendor(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.VENDORS_MANAGE);
         Long cid = requireCompany(user).getId();
         Vendor v = vendorRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vendor not found."));
@@ -218,6 +229,7 @@ public class CompanyErpController {
 
     @GetMapping("/table-configurations")
     public ResponseEntity<List<QuotationTableConfigDto>> listTableConfigs(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_VIEW);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(quotationTableConfigRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toTableConfigDto).toList());
     }
@@ -227,6 +239,7 @@ public class CompanyErpController {
     public ResponseEntity<QuotationTableConfigDto> createTableConfig(
             @AuthenticationPrincipal AppUser user,
             @RequestBody QuotationTableConfigRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || isBlank(req.tableTypeName()) || isBlank(req.columnsJson())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Table type name and columns are required.");
@@ -243,6 +256,7 @@ public class CompanyErpController {
     @DeleteMapping("/table-configurations/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteTableConfig(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_MANAGE);
         Long cid = requireCompany(user).getId();
         QuotationTableConfig cfg = quotationTableConfigRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Table configuration not found."));
@@ -254,6 +268,7 @@ public class CompanyErpController {
 
     @GetMapping("/quotations")
     public ResponseEntity<List<QuotationDto>> listQuotations(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_VIEW);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(quotationRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toQuotationDto).toList());
     }
@@ -261,6 +276,7 @@ public class CompanyErpController {
     @PostMapping("/quotations")
     @Transactional
     public ResponseEntity<QuotationDto> createQuotation(@AuthenticationPrincipal AppUser user, @RequestBody QuotationRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || isBlank(req.partyName())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Party name is required.");
@@ -302,6 +318,7 @@ public class CompanyErpController {
     @PostMapping("/quotations/{id}/clone")
     @Transactional
     public ResponseEntity<QuotationDto> cloneQuotation(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         Quotation src = quotationRepository.findByIdAndCompanyId(id, company.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Quotation not found."));
@@ -336,6 +353,7 @@ public class CompanyErpController {
     @DeleteMapping("/quotations/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteQuotation(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_MANAGE);
         Long cid = requireCompany(user).getId();
         Quotation q = quotationRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Quotation not found."));
@@ -346,6 +364,7 @@ public class CompanyErpController {
     @PostMapping("/quotations/{id}/convert-agreement")
     @Transactional
     public ResponseEntity<AgreementDto> convertToAgreement(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         Quotation q = quotationRepository.findByIdAndCompanyId(id, company.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Quotation not found."));
@@ -370,6 +389,7 @@ public class CompanyErpController {
 
     @GetMapping("/agreements")
     public ResponseEntity<List<AgreementDto>> listAgreements(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_VIEW);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(agreementRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toAgreementDto).toList());
     }
@@ -377,6 +397,7 @@ public class CompanyErpController {
     @PostMapping("/agreements")
     @Transactional
     public ResponseEntity<AgreementDto> createAgreement(@AuthenticationPrincipal AppUser user, @RequestBody AgreementRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || isBlank(req.partyName())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Customer / Party is required.");
@@ -400,6 +421,7 @@ public class CompanyErpController {
     @DeleteMapping("/agreements/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteAgreement(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.QUOTATIONS_MANAGE);
         Long cid = requireCompany(user).getId();
         SiteAgreement ag = agreementRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Agreement not found."));
@@ -413,6 +435,7 @@ public class CompanyErpController {
     public ResponseEntity<List<SiteDto>> listSites(
             @AuthenticationPrincipal AppUser user,
             @RequestParam(required = false) String status) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITES_VIEW);
         Long companyId = requireCompany(user).getId();
         List<SiteAccount> list;
         if (status != null && !status.isBlank() && !status.equalsIgnoreCase("ALL")) {
@@ -427,6 +450,7 @@ public class CompanyErpController {
     @PostMapping("/sites")
     @Transactional
     public ResponseEntity<SiteDto> createSite(@AuthenticationPrincipal AppUser user, @RequestBody SiteRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITES_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || isBlank(req.partyName()) || isBlank(req.siteName())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Party and site/shipping address are required.");
@@ -464,6 +488,7 @@ public class CompanyErpController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody SiteStatusRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITES_MANAGE);
         Long companyId = requireCompany(user).getId();
         SiteAccount site = siteRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Site not found."));
@@ -475,6 +500,7 @@ public class CompanyErpController {
     public ResponseEntity<List<SitePendingItemSummaryDto>> listSitePendingItems(
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long siteId) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITES_VIEW);
         Long companyId = requireCompany(user).getId();
         siteRepository.findByIdAndCompanyId(siteId, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Site not found."));
@@ -509,6 +535,7 @@ public class CompanyErpController {
 
     @GetMapping("/item-categories")
     public ResponseEntity<List<ItemCategoryDto>> listItemCategories(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_VIEW);
         Long companyId = requireCompany(user).getId();
         return ResponseEntity.ok(itemCategoryRepository.findByCompanyIdOrderByNameAsc(companyId).stream().map(this::toCategoryDto).toList());
     }
@@ -518,6 +545,7 @@ public class CompanyErpController {
     public ResponseEntity<ItemCategoryDto> createItemCategory(
             @AuthenticationPrincipal AppUser user,
             @RequestBody ItemCategoryRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || isBlank(req.name())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Category name is required.");
@@ -541,6 +569,7 @@ public class CompanyErpController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody ItemCategoryRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         Long companyId = requireCompany(user).getId();
         ItemCategory cat = itemCategoryRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Category not found."));
@@ -568,6 +597,7 @@ public class CompanyErpController {
     @DeleteMapping("/item-categories/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteItemCategory(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         Long companyId = requireCompany(user).getId();
         ItemCategory cat = itemCategoryRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Category not found."));
@@ -588,6 +618,7 @@ public class CompanyErpController {
 
     @GetMapping("/inventory")
     public ResponseEntity<List<InventoryDto>> listInventory(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_VIEW);
         Long companyId = requireCompany(user).getId();
         return ResponseEntity.ok(inventoryRepository.findByCompanyIdOrderByIdAsc(companyId).stream().map(this::toInventoryDto).toList());
     }
@@ -595,6 +626,7 @@ public class CompanyErpController {
     @PostMapping("/inventory")
     @Transactional
     public ResponseEntity<InventoryDto> createInventoryItem(@AuthenticationPrincipal AppUser user, @RequestBody InventoryRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         ShutteringCompany company = requireCompany(user);
         InventoryItem item = buildAndSaveInventoryItem(company, req);
         return ResponseEntity.status(HttpStatus.CREATED).body(toInventoryDto(item));
@@ -605,6 +637,7 @@ public class CompanyErpController {
     public ResponseEntity<List<InventoryDto>> createInventoryBatch(
             @AuthenticationPrincipal AppUser user,
             @RequestBody InventoryBatchRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || isBlank(req.category()) || req.items() == null || req.items().isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Category and at least one item size are required.");
@@ -627,6 +660,7 @@ public class CompanyErpController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody InventoryRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         Long companyId = requireCompany(user).getId();
         InventoryItem item = inventoryRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Inventory item not found."));
@@ -653,6 +687,7 @@ public class CompanyErpController {
     @DeleteMapping("/inventory/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteInventoryItem(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         Long companyId = requireCompany(user).getId();
         InventoryItem item = inventoryRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Inventory item not found."));
@@ -667,6 +702,7 @@ public class CompanyErpController {
     public ResponseEntity<ItemHistoryResponseDto> getInventoryHistory(
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_VIEW);
         Long cid = requireCompany(user).getId();
         InventoryItem item = inventoryRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Inventory item not found."));
@@ -719,6 +755,7 @@ public class CompanyErpController {
 
     @GetMapping("/stock-transactions")
     public ResponseEntity<List<StockTransactionDto>> listStockTransactions(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_VIEW);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(stockTxRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toStockTxDto).toList());
     }
@@ -728,6 +765,7 @@ public class CompanyErpController {
     public ResponseEntity<StockTransactionDto> createStockTransaction(
             @AuthenticationPrincipal AppUser user,
             @RequestBody StockTransactionRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         int qty = req != null && req.quantity() != null ? req.quantity() : 0;
@@ -767,6 +805,7 @@ public class CompanyErpController {
     public ResponseEntity<List<StockTransactionDto>> createStockTransactionBatch(
             @AuthenticationPrincipal AppUser user,
             @RequestBody StockTransactionBatchRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         if (req == null || req.items() == null || req.items().isEmpty() || isBlank(req.type())) {
@@ -823,6 +862,7 @@ public class CompanyErpController {
     @DeleteMapping("/stock-transactions/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteStockTransaction(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         Long cid = requireCompany(user).getId();
         StockTransaction tx = stockTxRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Stock transaction not found."));
@@ -852,6 +892,7 @@ public class CompanyErpController {
     public ResponseEntity<List<ChallanDto>> listChallans(
             @AuthenticationPrincipal AppUser user,
             @RequestParam(required = false) String type) {
+        taskPermissionService.requireTask(user, TaskPermissionService.CHALLANS_VIEW);
         Long companyId = requireCompany(user).getId();
         return ResponseEntity.ok(
                 challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
@@ -881,6 +922,7 @@ public class CompanyErpController {
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Challan type must be ISSUE, RECEIVE, RECEIVE_EXCESS, or LOST.");
         }
+        requireChallanTask(user, type);
 
         String challanNumber = generateChallanNumber(company, type);
         Challan saved = applyChallanLine(
@@ -914,6 +956,7 @@ public class CompanyErpController {
         } catch (Exception ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Challan type must be ISSUE, RECEIVE, RECEIVE_EXCESS, or LOST.");
         }
+        requireChallanTask(user, baseType);
 
         String sharedChallanNo = generateChallanNumber(company, baseType);
         List<ChallanDto> saved = new ArrayList<>();
@@ -969,6 +1012,7 @@ public class CompanyErpController {
     public ResponseEntity<List<ChallanDto>> siteToSiteTransferBatch(
             @AuthenticationPrincipal AppUser user,
             @RequestBody SiteTransferBatchRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITE_TRANSFER);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         if (req == null || req.fromSiteId() == null || req.toSiteId() == null || req.items() == null || req.items().isEmpty()) {
@@ -1055,6 +1099,7 @@ public class CompanyErpController {
     public ResponseEntity<List<ChallanDto>> siteToSiteTransfer(
             @AuthenticationPrincipal AppUser user,
             @RequestBody SiteTransferRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITE_TRANSFER);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         if (req == null || req.fromSiteId() == null || req.toSiteId() == null || req.inventoryItemId() == null || req.quantity() <= 0) {
@@ -1114,6 +1159,7 @@ public class CompanyErpController {
 
     @GetMapping("/other-charges")
     public ResponseEntity<List<OtherChargeDto>> listOtherCharges(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PAYMENTS_VIEW);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(otherChargeRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toOtherChargeDto).toList());
     }
@@ -1121,6 +1167,7 @@ public class CompanyErpController {
     @PostMapping("/other-charges")
     @Transactional
     public ResponseEntity<OtherChargeDto> createOtherCharge(@AuthenticationPrincipal AppUser user, @RequestBody OtherChargeRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.OTHER_CHARGES);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         if (req == null || req.siteId() == null || req.amount() == null || req.amount().compareTo(BigDecimal.ZERO) <= 0) {
@@ -1147,6 +1194,7 @@ public class CompanyErpController {
     public ResponseEntity<List<OtherChargeDto>> createOtherChargesBatch(
             @AuthenticationPrincipal AppUser user,
             @RequestBody OtherChargeBatchRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.OTHER_CHARGES);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         if (req == null || req.siteId() == null || req.charges() == null || req.charges().isEmpty()) {
@@ -1179,6 +1227,7 @@ public class CompanyErpController {
 
     @GetMapping("/payments")
     public ResponseEntity<List<PaymentDto>> listPayments(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PAYMENTS_VIEW);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(paymentRecordRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toPaymentDto).toList());
     }
@@ -1186,6 +1235,7 @@ public class CompanyErpController {
     @PostMapping("/payments")
     @Transactional
     public ResponseEntity<PaymentDto> createPayment(@AuthenticationPrincipal AppUser user, @RequestBody PaymentRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PAYMENTS_RECEIVE);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         if (req == null || req.siteId() == null) {
@@ -1245,6 +1295,7 @@ public class CompanyErpController {
 
     @GetMapping("/invoices")
     public ResponseEntity<List<InvoiceDto>> listInvoices(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVOICES_VIEW);
         Long companyId = requireCompany(user).getId();
         return ResponseEntity.ok(invoiceRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream().map(this::toInvoiceDto).toList());
     }
@@ -1252,6 +1303,7 @@ public class CompanyErpController {
     @PostMapping("/invoices")
     @Transactional
     public ResponseEntity<InvoiceDto> createInvoice(@AuthenticationPrincipal AppUser user, @RequestBody InvoiceRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVOICES_CREATE);
         ShutteringCompany company = requireCompany(user);
         Long companyId = company.getId();
         if (req == null || req.siteId() == null) {
@@ -1287,6 +1339,7 @@ public class CompanyErpController {
     @PostMapping("/invoices/bulk")
     @Transactional
     public ResponseEntity<List<InvoiceDto>> createBulkInvoices(@AuthenticationPrincipal AppUser user, @RequestBody BulkInvoiceRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVOICES_CREATE);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         LocalDate from = req != null && req.billingFrom() != null ? req.billingFrom() : LocalDate.now().withDayOfMonth(1);
@@ -1325,6 +1378,7 @@ public class CompanyErpController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody InvoicePaymentRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PAYMENTS_RECEIVE);
         ShutteringCompany company = requireCompany(user);
         Long companyId = company.getId();
         RentalInvoice invoice = invoiceRepository.findByIdAndCompanyId(id, companyId)
@@ -1369,6 +1423,7 @@ public class CompanyErpController {
 
     @GetMapping("/sale-invoices")
     public ResponseEntity<List<SaleInvoiceDto>> listSaleInvoices(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SALE_INVOICES);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(saleInvoiceRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toSaleInvoiceDto).toList());
     }
@@ -1376,6 +1431,7 @@ public class CompanyErpController {
     @PostMapping("/sale-invoices")
     @Transactional
     public ResponseEntity<SaleInvoiceDto> createSaleInvoice(@AuthenticationPrincipal AppUser user, @RequestBody SaleInvoiceRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SALE_INVOICES);
         ShutteringCompany company = requireCompany(user);
         if (req == null || isBlank(req.partyName())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Party name is required.");
@@ -1455,6 +1511,7 @@ public class CompanyErpController {
     @PostMapping("/sale-invoices/{id}/mark-paid")
     @Transactional
     public ResponseEntity<SaleInvoiceDto> markSalePaid(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SALE_INVOICES);
         Long cid = requireCompany(user).getId();
         SaleInvoice s = saleInvoiceRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Sale invoice not found."));
@@ -1465,6 +1522,7 @@ public class CompanyErpController {
     @DeleteMapping("/sale-invoices/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteSaleInvoice(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SALE_INVOICES);
         Long cid = requireCompany(user).getId();
         SaleInvoice s = saleInvoiceRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Sale invoice not found."));
@@ -1914,6 +1972,16 @@ public class CompanyErpController {
                 s.getItemsJson(), s.getItemName(), s.getQuantity(), s.getUnitPrice(),
                 s.getGstPercent(), s.getTotalAmount(), s.getSaleDate(), s.getStatus(), s.getCreatedAt()
         );
+    }
+
+    private void requireChallanTask(AppUser user, ChallanType type) {
+        String key = switch (type) {
+            case ISSUE -> TaskPermissionService.CHALLANS_ISSUE;
+            case RECEIVE, RECEIVE_EXCESS -> TaskPermissionService.CHALLANS_RECEIVE;
+            case LOST -> TaskPermissionService.CHALLANS_LOST;
+            case TRANSFER_OUT, TRANSFER_IN -> TaskPermissionService.SITE_TRANSFER;
+        };
+        taskPermissionService.requireTask(user, key);
     }
 
     private static boolean isBlank(String s) {

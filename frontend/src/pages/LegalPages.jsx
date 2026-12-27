@@ -1,14 +1,7 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
-import {
-  COMPANY_ADDRESS,
-  COMPANY_NAME,
-  GRIEVANCE_EMAIL,
-  PHONE_DISPLAY,
-  SUPPORT_EMAIL,
-  WHATSAPP_DIRECT_URL,
-} from '../constants/links';
+import { useBranding } from '../context/BrandingContext';
 
 function LegalWrapper({ title, subtitle, pageTitle, children }) {
   useEffect(() => {
@@ -29,26 +22,28 @@ function LegalWrapper({ title, subtitle, pageTitle, children }) {
 }
 
 export function PrivacyPolicyPage() {
+  const { brandName, companyAddress, supportEmail } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
   return (
-    <LegalWrapper title="Privacy Policy" pageTitle="Privacy Policy | Scaffoldingapp.Com">
+    <LegalWrapper title="Privacy Policy" pageTitle={`Privacy Policy | ${displayBrand}`}>
       <h2 className="text-2xl font-bold text-[#1e3a8a]">Privacy Policy</h2>
       <p>
-        This privacy policy sets out how {COMPANY_NAME} uses and protects any information that you
-        give {COMPANY_NAME} when you use this website.
+        This privacy policy sets out how {displayBrand} uses and protects any information that you
+        give {displayBrand} when you use this website.
       </p>
       <p>
-        {COMPANY_NAME} is committed to ensuring that your privacy is protected. Should we ask you to
+        {displayBrand} is committed to ensuring that your privacy is protected. Should we ask you to
         provide certain information by which you can be identified when using this website, and then
         you can be assured that it will only be used in accordance with this privacy statement.
       </p>
       <p>
-        {COMPANY_NAME} may change this policy from time to time by updating this page. You should
+        {displayBrand} may change this policy from time to time by updating this page. You should
         check this page from time to time to ensure that you are happy with any changes.
       </p>
       <div>
         <h3 className="font-bold text-[#1e3a8a] mb-1">Registered Office</h3>
-        <p>{COMPANY_NAME}</p>
-        <p>{COMPANY_ADDRESS}</p>
+        <p>{displayBrand}</p>
+        <p>{companyAddress}</p>
       </div>
       <div>
         <h3 className="font-bold text-[#1e3a8a] mb-1">We may collect the following information:</h3>
@@ -128,8 +123,8 @@ export function PrivacyPolicyPage() {
           <li>
             if you have previously agreed to us using your personal information for direct marketing
             purposes, you may change your mind at any time by writing to or emailing us at{' '}
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-[#1e3a8a] underline">
-              {SUPPORT_EMAIL}
+            <a href={`mailto:${supportEmail}`} className="text-[#1e3a8a] underline">
+              {supportEmail}
             </a>
           </li>
         </ul>
@@ -163,8 +158,10 @@ export function PrivacyPolicyPage() {
 }
 
 export function TermsPage() {
+  const { brandName, companyAddress } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
   return (
-    <LegalWrapper title="Terms & Conditions" pageTitle="Terms & Conditions | Scaffoldingapp.Com">
+    <LegalWrapper title="Terms & Conditions" pageTitle={`Terms & Conditions | ${displayBrand}`}>
       <h2 className="text-2xl font-bold text-[#1e3a8a]">Terms &amp; Conditions</h2>
       <p>
         The Website Owner, including subsidiaries and affiliates (“Website” or “Website Owner” or
@@ -177,12 +174,12 @@ export function TermsPage() {
       <p>
         Welcome to our website. If you continue to browse and use this website you are agreeing to
         comply with and be bound by the following terms and conditions of use, which together with
-        our privacy policy govern {COMPANY_NAME}&apos;s relationship with you in relation to this
+        our privacy policy govern {displayBrand}&apos;s relationship with you in relation to this
         website.
       </p>
       <p>
-        The term &apos;{COMPANY_NAME}&apos; or &apos;us&apos; or &apos;we&apos; refers to the owner
-        of the website whose registered/operational office is {COMPANY_ADDRESS}. The term
+        The term &apos;{displayBrand}&apos; or &apos;us&apos; or &apos;we&apos; refers to the owner
+        of the website whose registered/operational office is {companyAddress}. The term
         &apos;you&apos; refers to the user or viewer of our website.
       </p>
       <h3 className="font-bold text-[#1e3a8a]">
@@ -196,7 +193,7 @@ export function TermsPage() {
         <li>All trademarks reproduced in this website which are not the property of, or licensed to, the operator are acknowledged on the website.</li>
         <li>Unauthorized use of this website may give rise to a claim for damages and/or be a criminal offense.</li>
         <li>From time to time this website may also include links to other websites for your convenience.</li>
-        <li>You may not create a link to this website from another website or document without {COMPANY_NAME}’s prior written consent.</li>
+        <li>You may not create a link to this website from another website or document without {displayBrand}’s prior written consent.</li>
         <li>Your use of this website and any dispute arising out of such use of the website is subject to the laws of India or other regulatory authority.</li>
         <li>We as a merchant shall be under no liability whatsoever in respect of any loss or damage arising directly or indirectly out of the decline of authorization for any Transaction.</li>
       </ul>
@@ -205,19 +202,23 @@ export function TermsPage() {
 }
 
 export function ShippingPolicyPage() {
+  const { brandName } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
   return (
-    <LegalWrapper title="Shipping Policy" pageTitle="Shipping Policy | Scaffoldingapp.Com">
-      <h2 className="text-2xl font-bold text-[#1e3a8a]">shipping Policy</h2>
+    <LegalWrapper title="Shipping Policy" pageTitle={`Shipping Policy | ${displayBrand}`}>
+      <h2 className="text-2xl font-bold text-[#1e3a8a]">Shipping Policy</h2>
       <p>Shipping is not applicable for business.</p>
     </LegalWrapper>
   );
 }
 
 export function RefundPolicyPage() {
+  const { brandName, whatsappDirectUrl, phoneDisplay } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
   return (
     <LegalWrapper
       title="Cancellation & Refund Policy"
-      pageTitle="Cancellation & Refund Policy | Scaffoldingapp.Com"
+      pageTitle={`Cancellation & Refund Policy | ${displayBrand}`}
     >
       <h2 className="text-2xl font-bold text-[#1e3a8a]">Cancellation &amp; Refund Policy</h2>
       <div>
@@ -226,13 +227,13 @@ export function RefundPolicyPage() {
           <strong>Cancellation by User:</strong> This is a postpaid service, users have the option to
           cancel their account at any time. To cancel your account, please contact us at WhatsApp
           number{' '}
-          <a href={WHATSAPP_DIRECT_URL} target="_blank" rel="noopener noreferrer" className="text-[#1e3a8a] underline">
-            +917976757979
+          <a href={whatsappDirectUrl} target="_blank" rel="noopener noreferrer" className="text-[#1e3a8a] underline">
+            {phoneDisplay}
           </a>
           . Upon cancellation, your account will be closed, and no further charges will be incurred.
         </p>
         <p>
-          <strong>Cancellation by {COMPANY_NAME}:</strong> We reserve the right to cancel or suspend
+          <strong>Cancellation by {displayBrand}:</strong> We reserve the right to cancel or suspend
           your account or service at our discretion, without prior notice, if we believe you have
           violated our terms of service or engaged in fraudulent activities.
         </p>
@@ -241,14 +242,14 @@ export function RefundPolicyPage() {
         <h3 className="text-lg font-bold text-[#1e3a8a] mb-2">Refund Policy</h3>
         <p className="mb-2">
           <strong>Eligibility for Refund:</strong> Refunds are issued solely at the discretion of{' '}
-          {COMPANY_NAME}. Refunds may be provided in cases of billing errors or if the service fails
+          {displayBrand}. Refunds may be provided in cases of billing errors or if the service fails
           to meet our stated guarantees. No refunds will be issued for charges already incurred
           during the billing period.
         </p>
         <p className="mb-2">
           <strong>Refund Process:</strong> To request a refund, please contact us at WhatsApp number{' '}
-          <a href={WHATSAPP_DIRECT_URL} target="_blank" rel="noopener noreferrer" className="text-[#1e3a8a] underline">
-            +917976757979
+          <a href={whatsappDirectUrl} target="_blank" rel="noopener noreferrer" className="text-[#1e3a8a] underline">
+            {phoneDisplay}
           </a>{' '}
           with your refund request and relevant details. Please allow 5-7 working days for the refund
           to reflect in your account.
@@ -267,7 +268,7 @@ export function RefundPolicyPage() {
         </p>
         <p>
           <strong>Chargebacks:</strong> Chargebacks initiated without prior communication with{' '}
-          {COMPANY_NAME} may result in the suspension or termination of your account or service.
+          {displayBrand} may result in the suspension or termination of your account or service.
         </p>
       </div>
     </LegalWrapper>
@@ -275,11 +276,13 @@ export function RefundPolicyPage() {
 }
 
 export function AccountDataDeletionPage() {
+  const { brandName, supportEmail, grievanceEmail, whatsappDirectUrl, phoneDisplay } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
   return (
     <LegalWrapper
       title="Account & Data deletion"
-      subtitle="How to request deletion of your Scaffoldingapp.Com account and associated data."
-      pageTitle="Account & Data deletion | Scaffoldingapp.Com"
+      subtitle={`How to request deletion of your ${displayBrand} account and associated data.`}
+      pageTitle={`Account & Data deletion | ${displayBrand}`}
     >
       <div>
         <h2 className="text-lg font-bold text-[#1e3a8a] mb-1">How to request deletion</h2>
@@ -289,14 +292,14 @@ export function AccountDataDeletionPage() {
         </p>
         <p>
           <strong>Email:</strong>{' '}
-          <a href={`mailto:${SUPPORT_EMAIL}`} className="text-[#1e3a8a] underline">
-            {SUPPORT_EMAIL}
+          <a href={`mailto:${supportEmail}`} className="text-[#1e3a8a] underline">
+            {supportEmail}
           </a>
         </p>
         <p className="mb-2">
           <strong>WhatsApp:</strong>{' '}
-          <a href={WHATSAPP_DIRECT_URL} target="_blank" rel="noopener noreferrer" className="text-[#1e3a8a] underline">
-            {PHONE_DISPLAY}
+          <a href={whatsappDirectUrl} target="_blank" rel="noopener noreferrer" className="text-[#1e3a8a] underline">
+            {phoneDisplay}
           </a>
         </p>
         <p>
@@ -331,13 +334,13 @@ export function AccountDataDeletionPage() {
         </p>
         <p>
           <strong>Grievance Officer:</strong>{' '}
-          <a href={`mailto:${GRIEVANCE_EMAIL}`} className="text-[#1e3a8a] underline">
-            {GRIEVANCE_EMAIL}
+          <a href={`mailto:${grievanceEmail}`} className="text-[#1e3a8a] underline">
+            {grievanceEmail}
           </a>
         </p>
       </div>
       <p className="text-sm text-slate-500">
-        This page applies to services operated by {COMPANY_NAME}. For more information, see our{' '}
+        This page applies to services operated by {displayBrand}. For more information, see our{' '}
         <Link to="/privacy-policy" className="text-[#1e3a8a] underline">
           Privacy Policy
         </Link>

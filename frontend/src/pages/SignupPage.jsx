@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiRequest, getStoredUser, saveAuthSession } from '../api/client';
+import { useBranding } from '../context/BrandingContext';
 
 export default function SignupPage() {
   const navigate = useNavigate();
+  const { brandName, effectiveLogoUrl } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
   const [form, setForm] = useState({
     companyName: '',
     ownerName: '',
@@ -20,11 +23,11 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    document.title = 'Company Sign Up – Scaffoldingapp.Com';
+    document.title = `Company Sign Up – ${displayBrand}`;
     const existing = getStoredUser();
     if (existing?.role === 'ADMIN') navigate('/admin', { replace: true });
     else if (existing?.role === 'COMPANY') navigate('/dashboard/current-account', { replace: true });
-  }, [navigate]);
+  }, [navigate, displayBrand]);
 
   const updateField = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
@@ -64,13 +67,17 @@ export default function SignupPage() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center px-4 py-10">
-      <Link to="/" className="mb-5 flex items-center gap-2">
-        <div className="w-10 h-10 rounded-lg bg-[#1e3a8a] flex items-center justify-center p-1.5">
-          <img src="/images/brand-logo.svg" alt="Scaffoldingapp.Com" className="w-full h-full object-contain" />
-        </div>
-        <span className="text-2xl font-bold text-[#1e3a8a]">
-          Scaffolding<span className="text-[#FF9800]">app</span>.Com
-        </span>
+      <Link to="/" className="mb-5 flex items-center gap-2.5 max-w-md">
+        {effectiveLogoUrl && (
+          <div className="w-11 h-11 rounded-lg bg-[#1e3a8a] flex items-center justify-center p-1.5 shrink-0">
+            <img src={effectiveLogoUrl} alt={displayBrand} className="w-full h-full object-contain" />
+          </div>
+        )}
+        {brandName && (
+          <span className="text-lg sm:text-xl font-bold text-[#1e3a8a] leading-tight">
+            {brandName}
+          </span>
+        )}
       </Link>
 
       <h1 className="text-2xl sm:text-3xl font-bold text-[#1e3a8a] mb-2 text-center">

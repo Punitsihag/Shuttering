@@ -15,13 +15,7 @@ import FeatureIcon from '../components/FeatureIcon';
 import PlatformsSection from '../components/PlatformsSection';
 import { AppleIcon, PlayStoreIcon } from '../components/StoreIcons';
 import { FEATURES_DATA } from '../data/features';
-import {
-  APP_STORE_URL,
-  PHONE_DISPLAY,
-  PLAY_STORE_URL,
-  WHATSAPP_DEMO_URL,
-  WHATSAPP_DIRECT_URL,
-} from '../constants/links';
+import { useBranding } from '../context/BrandingContext';
 
 const HERO_HIGHLIGHTS = [
   { title: 'Complete Solution', subtitle: 'End-to-end rental management software', icon: Package },
@@ -45,9 +39,18 @@ function renderFormattedText(text) {
 
 export default function HomePage() {
   const [liveCountLabel, setLiveCountLabel] = useState('6K+');
+  const {
+    brandName,
+    whatsappNumber,
+    whatsappDemoUrl,
+    whatsappDirectUrl,
+    phoneDisplay,
+    playStoreUrl,
+    appStoreUrl,
+  } = useBranding();
 
   useEffect(() => {
-    document.title = 'Scaffolding & Shuttering Rental Billing Software | India';
+    document.title = `${brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING'} | Rental & Billing Software`;
     fetch(apiUrl('/api/public/stats'))
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -56,7 +59,7 @@ export default function HomePage() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [brandName]);
 
   const trustStats = [
     { value: liveCountLabel, label: 'Active Users', icon: Users, color: '#1e3a8a', bg: 'rgba(30, 58, 138, 0.08)' },
@@ -80,27 +83,31 @@ export default function HomePage() {
               <PlayCircle size={18} />
               Watch demo videos
             </Link>
-            <a
-              href={WHATSAPP_DEMO_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 bg-white/95 hover:bg-white text-[#1e3a8a] font-bold text-[15px] px-4 py-2 rounded-[6px] border border-white/85 shadow-sm transition"
-            >
-              🚀 Book Free Demo
-            </a>
+            {whatsappNumber && (
+              <a
+                href={whatsappDemoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 bg-white/95 hover:bg-white text-[#1e3a8a] font-bold text-[15px] px-4 py-2 rounded-[6px] border border-white/85 shadow-sm transition"
+              >
+                🚀 Book Free Demo
+              </a>
+            )}
           </div>
 
-          <p className="text-[13.5px] text-white/90 mb-6">
-            Contact us:{' '}
-            <a
-              href={WHATSAPP_DIRECT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#25D366] font-bold underline"
-            >
-              WhatsApp {PHONE_DISPLAY}
-            </a>
-          </p>
+          {whatsappNumber && (
+            <p className="text-[13.5px] text-white/90 mb-6">
+              Contact us:{' '}
+              <a
+                href={whatsappDirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#25D366] font-bold underline"
+              >
+                WhatsApp {phoneDisplay || whatsappNumber}
+              </a>
+            </p>
+          )}
 
           <h1
             className="text-[28px] md:text-[48px] font-bold leading-[1.1] text-white mb-2.5"
@@ -146,24 +153,28 @@ export default function HomePage() {
             >
               Start Free Trial
             </Link>
-            <a
-              href={PLAY_STORE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full sm:w-auto min-w-[170px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-black font-semibold text-[15.2px] px-9 py-3.5 rounded-lg transition shadow-[0_4px_16px_rgba(0,0,0,0.1)]"
-            >
-              <PlayStoreIcon size={20} />
-              ANDROID APP
-            </a>
-            <a
-              href={APP_STORE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full sm:w-auto min-w-[170px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-black font-semibold text-[15.2px] px-9 py-3.5 rounded-lg transition shadow-[0_4px_16px_rgba(0,0,0,0.1)]"
-            >
-              <AppleIcon size={20} color="#000000" />
-              IPHONE APP
-            </a>
+            {playStoreUrl && (
+              <a
+                href={playStoreUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto min-w-[170px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-black font-semibold text-[15.2px] px-9 py-3.5 rounded-lg transition shadow-[0_4px_16px_rgba(0,0,0,0.1)]"
+              >
+                <PlayStoreIcon size={20} />
+                ANDROID APP
+              </a>
+            )}
+            {appStoreUrl && (
+              <a
+                href={appStoreUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto min-w-[170px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-black font-semibold text-[15.2px] px-9 py-3.5 rounded-lg transition shadow-[0_4px_16px_rgba(0,0,0,0.1)]"
+              >
+                <AppleIcon size={20} color="#000000" />
+                IPHONE APP
+              </a>
+            )}
           </div>
         </div>
       </section>

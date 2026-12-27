@@ -25,8 +25,12 @@ public class CompanySettings {
     // Business Profile
     @Column(length = 16000)
     private String logoDataUrl;
+    @Column(length = 500)
+    private String logoPublicId;
     @Column(length = 16000)
     private String signatureDataUrl;
+    @Column(length = 500)
+    private String signaturePublicId;
     private Boolean addSignatureOnPdf;
     private String orgRegNo;
     private String officeAddress1;

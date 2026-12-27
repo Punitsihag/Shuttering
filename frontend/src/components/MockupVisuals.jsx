@@ -27,7 +27,7 @@ export function WebAppMockup() {
     <div className="rounded-lg overflow-hidden border-[8px] border-slate-800 bg-slate-50 shadow-md">
       <div className="flex min-h-[250px]">
         <div className="w-32 bg-[#314d67] text-white p-3 text-[11px]">
-          <div className="font-bold mb-3">Scaffoldingapp</div>
+          <div className="font-bold mb-3">SKYWINN</div>
           {['Current Accounts', 'Godown Stock', 'Daily Register', 'Rental Stats', 'Bulk Billing'].map(
             (item, idx) => (
               <div

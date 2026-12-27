@@ -5,12 +5,14 @@ import PageHeader from '../components/PageHeader';
 import FeatureIcon from '../components/FeatureIcon';
 import PlatformsSection from '../components/PlatformsSection';
 import { FAIR_PRICING_PILLARS, PRICING_CHECKLIST, PRICING_PLANS } from '../data/pricing';
-import { WHATSAPP_PRICING_URL } from '../constants/links';
+import { useBranding } from '../context/BrandingContext';
 
 export default function PricingPage() {
+  const { brandName, whatsappPricingUrl } = useBranding();
+
   useEffect(() => {
-    document.title = 'Pricing – Scaffolding & Shuttering Billing Software | Scaffoldingapp.Com';
-  }, []);
+    document.title = `Pricing – ${brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING'}`;
+  }, [brandName]);
 
   return (
     <div>
@@ -22,7 +24,7 @@ export default function PricingPage() {
       >
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
           <a
-            href={WHATSAPP_PRICING_URL}
+            href={whatsappPricingUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 bg-[#25D366] hover:bg-[#128C7E] text-white font-bold px-6 py-3 rounded-md text-[15px]"
@@ -134,7 +136,7 @@ export default function PricingPage() {
                     </Link>
                   ) : (
                     <a
-                      href={WHATSAPP_PRICING_URL}
+                      href={whatsappPricingUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="w-full text-center bg-[#1e3a8a] hover:bg-[#172554] text-white font-bold py-3 rounded-md"
@@ -186,7 +188,7 @@ export default function PricingPage() {
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-6">
             <a
-              href={WHATSAPP_PRICING_URL}
+              href={whatsappPricingUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 bg-[#25D366] hover:bg-[#128C7E] text-white font-bold px-6 py-3 rounded-md"

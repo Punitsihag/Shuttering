@@ -18,7 +18,7 @@ export default function BlogDetailPage() {
   const relatedArticles = BLOG_POSTS.filter((p) => p.slug !== post.slug).slice(0, 3);
 
   useEffect(() => {
-    document.title = `${post.title} | Scaffoldingapp.Com`;
+    document.title = `${post.title} | SKYWINN SCAFFOLDING AND SHUTTERING`;
     window.scrollTo(0, 0);
   }, [post.title, slug]);
 
@@ -57,7 +57,7 @@ export default function BlogDetailPage() {
           </h1>
           <p className="text-[#334155] leading-relaxed mb-3">{post.excerpt}</p>
           <p className="text-xs font-semibold text-slate-500">
-            By Scaffoldingapp.Com • {post.date}
+            By SKYWINN SCAFFOLDING AND SHUTTERING • {post.date}
           </p>
 
           <hr className="my-6 border-slate-200" />

@@ -39,7 +39,7 @@ export default function TutorialDetailPage() {
     TUTORIAL_CATEGORY_STYLES[tutorial.category] || 'bg-[#eff6ff] text-[#1e3a8a]';
 
   useEffect(() => {
-    document.title = `${tutorial.title} | Scaffoldingapp.Com`;
+    document.title = `${tutorial.title} | SKYWINN SCAFFOLDING AND SHUTTERING`;
     window.scrollTo(0, 0);
   }, [tutorial.title, slug]);
 

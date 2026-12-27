@@ -47,6 +47,9 @@ public class ShutteringCompany {
     @Builder.Default
     private String planType = "FREE_TRIAL";
 
+    @Column(length = 4000)
+    private String permissionsJson;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

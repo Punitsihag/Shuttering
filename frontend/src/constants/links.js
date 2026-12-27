@@ -16,6 +16,6 @@ export const PLAY_STORE_URL =
 export const APP_STORE_URL =
   'https://apps.apple.com/in/app/shuttering-scaffolding-app/id6605935322';
 
-export const COMPANY_NAME = 'Tejse Online Services Private Limited';
+export const COMPANY_NAME = 'SKYWINN SCAFFOLDING AND SHUTTERING';
 export const COMPANY_ADDRESS =
   '4th Floor, 648/A, Om Chambers, Binnamangala, Indiranagar, Bengaluru - 560038';

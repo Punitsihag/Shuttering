@@ -13,6 +13,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiRequest, clearAuthSession, getStoredUser, saveAuthSession } from '../api/client';
+import { useBranding } from '../context/BrandingContext';
+import { SIDEBAR_TASK_MAP, hasTaskPermission } from '../constants/taskPermissions';
 import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
 import { CoreActionModal } from '../components/dashboard/CoreModals';
 import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
@@ -67,10 +69,11 @@ import {
   UsageBillsAndSupportView,
   UsersManagementView,
 } from '../components/dashboard/SettingsAndAdminViews';
-import { PHONE_DISPLAY, WHATSAPP_DIRECT_URL } from '../constants/links';
 
 export default function DashboardPage() {
   const navigate = useNavigate();
+  const { brandName, effectiveLogoUrl, whatsappNumber, whatsappDirectUrl, phoneDisplay } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
   const [user, setUser] = useState(() => getStoredUser());
   const [mobileMenu, setMobileMenu] = useState(false);
   const [activeView, setActiveView] = useState('sites');
@@ -154,6 +157,30 @@ export default function DashboardPage() {
     setLoading(true);
     setError('');
     try {
+      let activeUser = getStoredUser();
+      try {
+        const freshProfile = await apiRequest('/api/company/profile');
+        if (freshProfile) {
+          const token = localStorage.getItem('shuttering_jwt_token');
+          saveAuthSession({ token, user: freshProfile });
+          setUser(freshProfile);
+          activeUser = freshProfile;
+        }
+      } catch {
+        // Ignore profile refresh failure if offline
+      }
+
+      const safeGet = async (url, taskKey, fallback = []) => {
+        if (taskKey && !hasTaskPermission(activeUser, taskKey)) {
+          return fallback;
+        }
+        try {
+          return await apiRequest(url);
+        } catch {
+          return fallback;
+        }
+      };
+
       const [
         sitesRes,
         partiesRes,
@@ -173,23 +200,23 @@ export default function DashboardPage() {
         tableConfigsRes,
         catsRes,
       ] = await Promise.all([
-        apiRequest('/api/company/sites'),
-        apiRequest('/api/company/parties'),
-        apiRequest('/api/company/vendors'),
-        apiRequest('/api/company/quotations'),
-        apiRequest('/api/company/agreements'),
-        apiRequest('/api/company/inventory'),
-        apiRequest('/api/company/stock-transactions'),
-        apiRequest('/api/company/challans'),
-        apiRequest('/api/company/other-charges'),
-        apiRequest('/api/company/payments'),
-        apiRequest('/api/company/invoices'),
-        apiRequest('/api/company/sale-invoices'),
-        apiRequest('/api/company/settings'),
-        apiRequest('/api/company/staff-users'),
-        apiRequest('/api/company/usage-bills'),
-        apiRequest('/api/company/table-configurations'),
-        apiRequest('/api/company/item-categories'),
+        safeGet('/api/company/sites', 'SITES_VIEW', []),
+        safeGet('/api/company/parties', 'PARTIES_VIEW', []),
+        safeGet('/api/company/vendors', 'VENDORS_MANAGE', []),
+        safeGet('/api/company/quotations', 'QUOTATIONS_VIEW', []),
+        safeGet('/api/company/agreements', 'QUOTATIONS_VIEW', []),
+        safeGet('/api/company/inventory', 'INVENTORY_VIEW', []),
+        safeGet('/api/company/stock-transactions', 'INVENTORY_VIEW', []),
+        safeGet('/api/company/challans', 'CHALLANS_VIEW', []),
+        safeGet('/api/company/other-charges', 'PAYMENTS_VIEW', []),
+        safeGet('/api/company/payments', 'PAYMENTS_VIEW', []),
+        safeGet('/api/company/invoices', 'INVOICES_VIEW', []),
+        safeGet('/api/company/sale-invoices', 'SALE_INVOICES', []),
+        safeGet('/api/company/settings', null, null),
+        safeGet('/api/company/staff-users', 'USERS_MANAGE', []),
+        safeGet('/api/company/usage-bills', 'INVOICES_VIEW', []),
+        safeGet('/api/company/table-configurations', 'QUOTATIONS_VIEW', []),
+        safeGet('/api/company/item-categories', 'INVENTORY_VIEW', []),
       ]);
       setSites(sitesRes);
       setParties(partiesRes);
@@ -217,16 +244,25 @@ export default function DashboardPage() {
   }, []);
 
   const loadReports = useCallback(async () => {
+    const activeUser = getStoredUser();
+    const safeReport = async (url, taskKey, fallback) => {
+      if (taskKey && !hasTaskPermission(activeUser, taskKey)) return fallback;
+      try {
+        return await apiRequest(url);
+      } catch {
+        return fallback;
+      }
+    };
     try {
       const [dr, pp, sss, lsum, pl, mb, g1, g3] = await Promise.all([
-        apiRequest(`/api/company/reports/daily-register?date=${dailyDate}`),
-        apiRequest('/api/company/reports/party-wise-pending'),
-        apiRequest('/api/company/reports/sites-stock-summary'),
-        apiRequest('/api/company/reports/ledger-summary'),
-        apiRequest('/api/company/reports/party-wise-ledger'),
-        apiRequest('/api/company/reports/monthly-billing'),
-        apiRequest('/api/company/reports/gstr1'),
-        apiRequest('/api/company/reports/gstr3b'),
+        safeReport(`/api/company/reports/daily-register?date=${dailyDate}`, 'REPORTS_VIEW', []),
+        safeReport('/api/company/reports/party-wise-pending', 'SITES_VIEW', []),
+        safeReport('/api/company/reports/sites-stock-summary', 'SITES_VIEW', []),
+        safeReport('/api/company/reports/ledger-summary', 'PAYMENTS_VIEW', []),
+        safeReport('/api/company/reports/party-wise-ledger', 'PAYMENTS_VIEW', []),
+        safeReport('/api/company/reports/monthly-billing', 'REPORTS_VIEW', []),
+        safeReport('/api/company/reports/gstr1', 'GST_REPORTS', []),
+        safeReport('/api/company/reports/gstr3b', 'GST_REPORTS', null),
       ]);
       setDailyRegister(dr);
       setPartyPending(pp);
@@ -243,10 +279,10 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (user?.role === 'COMPANY') {
-      document.title = `Scaffoldingapp.Com – ${user.companyName || 'Dashboard'}`;
+      document.title = `${displayBrand} – ${user.companyName || 'Dashboard'}`;
       loadAll();
     }
-  }, [loadAll, user?.role, user?.companyName]);
+  }, [loadAll, user?.role, user?.companyName, displayBrand]);
 
   useEffect(() => {
     if (user?.role === 'COMPANY') {
@@ -254,8 +290,9 @@ export default function DashboardPage() {
     }
   }, [loadReports, user?.role, sites.length, challans.length, invoices.length, payments.length, saleInvoices.length]);
 
-  // Keyboard shortcuts matching screenshot labels
+  // Keyboard shortcuts matching screenshot labels (respecting Admin task permissions)
   useEffect(() => {
+    const can = (taskKey) => hasTaskPermission(user, taskKey);
     function onKeyDown(e) {
       if (e.ctrlKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -263,47 +300,52 @@ export default function DashboardPage() {
       } else if (e.ctrlKey && e.key.toLowerCase() === 'f' && activeView === 'sites') {
         e.preventDefault();
         siteSearchRef.current?.focus();
-      } else if (e.altKey && e.key === 'F2') {
+      } else if (e.altKey && e.key === 'F2' && can('SITES_VIEW')) {
         e.preventDefault();
         setActiveView('sites');
-      } else if (e.altKey && e.key === 'F3') {
+      } else if (e.altKey && e.key === 'F3' && can('PARTIES_VIEW')) {
         e.preventDefault();
         setActiveView('parties');
-      } else if (e.altKey && e.key.toLowerCase() === 'k') {
+      } else if (e.altKey && e.key.toLowerCase() === 'k' && can('INVENTORY_VIEW')) {
         e.preventDefault();
         setActiveView('godown-stock');
-      } else if (e.altKey && e.key.toLowerCase() === 'd') {
+      } else if (e.altKey && e.key.toLowerCase() === 'd' && can('REPORTS_VIEW')) {
         e.preventDefault();
         setActiveView('daily-register');
-      } else if (e.altKey && e.key.toLowerCase() === 'p') {
+      } else if (e.altKey && e.key.toLowerCase() === 'p' && can('SETTINGS_MANAGE')) {
         e.preventDefault();
         setActiveView('business-profile');
-      } else if (e.altKey && e.key.toLowerCase() === 's') {
+      } else if (e.altKey && e.key.toLowerCase() === 's' && can('SETTINGS_MANAGE')) {
         e.preventDefault();
         setActiveView('software-settings');
       } else if (!e.altKey && !e.ctrlKey) {
-        if (e.key === 'F2') { e.preventDefault(); setSpModal('open-site'); }
-        else if (e.key === 'F3') { e.preventDefault(); setEditingParty(null); setSpModal('add-party'); }
-        else if (e.key === 'F4') { e.preventDefault(); setModalType('challan-issue'); }
-        else if (e.key === 'F5') { e.preventDefault(); setModalType('challan-receive'); }
-        else if (e.key === 'F6') { e.preventDefault(); setModalType('challan-lost'); }
-        else if (e.key === 'F8') { e.preventDefault(); setModalType('payment'); }
-        else if (e.key === 'F9') { e.preventDefault(); setModalType('other-charge'); }
-        else if (e.key === 'F10') { e.preventDefault(); setModalType('invoice'); }
+        if (e.key === 'F2' && can('SITES_MANAGE')) { e.preventDefault(); setSpModal('open-site'); }
+        else if (e.key === 'F3' && can('PARTIES_MANAGE')) { e.preventDefault(); setEditingParty(null); setSpModal('add-party'); }
+        else if (e.key === 'F4' && can('CHALLANS_ISSUE')) { e.preventDefault(); setModalType('challan-issue'); }
+        else if (e.key === 'F5' && can('CHALLANS_RECEIVE')) { e.preventDefault(); setModalType('challan-receive'); }
+        else if (e.key === 'F6' && can('CHALLANS_LOST')) { e.preventDefault(); setModalType('challan-lost'); }
+        else if (e.key === 'F8' && can('PAYMENTS_RECEIVE')) { e.preventDefault(); setModalType('payment'); }
+        else if (e.key === 'F9' && can('OTHER_CHARGES')) { e.preventDefault(); setModalType('other-charge'); }
+        else if (e.key === 'F10' && can('INVOICES_CREATE')) { e.preventDefault(); setModalType('invoice'); }
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeView]);
+  }, [activeView, user]);
 
   const filteredSidebarGroups = useMemo(() => {
     const q = menuSearch.trim().toLowerCase();
-    if (!q) return SIDEBAR_GROUPS;
     return SIDEBAR_GROUPS.map((g) => ({
       ...g,
-      items: g.items.filter((i) => i.label.toLowerCase().includes(q)),
+      items: g.items.filter((i) => {
+        if (i.isLogout || i.externalRoute || i.id === 'contact-support') return true;
+        const requiredTask = SIDEBAR_TASK_MAP[i.id];
+        if (!hasTaskPermission(user, requiredTask)) return false;
+        if (!q) return true;
+        return i.label.toLowerCase().includes(q);
+      }),
     })).filter((g) => g.items.length > 0);
-  }, [menuSearch]);
+  }, [menuSearch, user]);
 
   if (!user) return <Navigate to="/login" replace />;
   if (user.role === 'ADMIN') return <Navigate to="/admin" replace />;
@@ -462,14 +504,18 @@ export default function DashboardPage() {
 
   const sidebarNav = (
     <div className="h-full bg-white border-r border-slate-200 flex flex-col">
-      {/* Brand Logo Block matching screenshot */}
-      <div className="h-14 px-4 border-b border-slate-200 flex items-center gap-2 shrink-0">
-        <div className="w-8 h-7 rounded bg-[#1e3a8a] p-1 flex items-center justify-center">
-          <img src="/images/brand-logo.svg" alt="Scaffoldingapp.Com" className="w-full h-full object-contain" />
-        </div>
-        <span className="font-bold text-[17px] text-[#1e3a8a] tracking-tight">
-          Scaffolding<span className="text-[#FF9800]">app</span>.Com
-        </span>
+      {/* Brand Logo Block */}
+      <div className="h-14 px-3 border-b border-slate-200 flex items-center gap-2 shrink-0">
+        {effectiveLogoUrl && (
+          <div className="w-8 h-7 rounded bg-[#1e3a8a] p-1 flex items-center justify-center shrink-0 overflow-hidden">
+            <img src={effectiveLogoUrl} alt={displayBrand} className="w-full h-full object-contain" />
+          </div>
+        )}
+        {brandName && (
+          <span className="font-bold text-[12px] text-[#1e3a8a] tracking-tight leading-tight line-clamp-2">
+            {brandName}
+          </span>
+        )}
       </div>
 
       {/* Search menu... */}
@@ -558,7 +604,7 @@ export default function DashboardPage() {
             </button>
             <div>
               <span className="inline-block bg-[#22c55e] text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">
-                OWNER
+                {user.isStaffAccount ? (user.staffPermissionRole || 'STAFF') : 'OWNER'}
               </span>
               <div className="text-[11px] text-[#16a34a] font-medium hidden sm:block">
                 Use Ctrl+K to select sidebar menu
@@ -567,15 +613,17 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex items-center gap-4 sm:gap-6">
-            <a
-              href={WHATSAPP_DIRECT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#16a34a] hover:underline"
-            >
-              <MessageCircle size={17} className="text-[#25D366]" />
-              {PHONE_DISPLAY.replace(/\s+/g, '')}
-            </a>
+            {whatsappNumber && (
+              <a
+                href={whatsappDirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#16a34a] hover:underline"
+              >
+                <MessageCircle size={17} className="text-[#25D366]" />
+                {(phoneDisplay || whatsappNumber).replace(/\s+/g, '')}
+              </a>
+            )}
 
             <div className="relative">
               <button
@@ -639,6 +687,13 @@ export default function DashboardPage() {
 
           {loading && !hasLoadedOnce ? (
             <div className="p-12 text-center text-slate-500 text-sm">Loading ERP workspace...</div>
+          ) : (SIDEBAR_TASK_MAP[activeView] && !hasTaskPermission(user, SIDEBAR_TASK_MAP[activeView])) ? (
+            <div className="bg-white rounded-lg border border-red-200 p-8 max-w-xl mx-auto text-center space-y-3">
+              <div className="text-lg font-bold text-red-700">Task Permission Denied</div>
+              <p className="text-sm text-slate-600">
+                Access to this section has been disabled by Admin for your account.
+              </p>
+            </div>
           ) : (
             <>
               {/* 1. SITES (Alt+F2) */}
@@ -906,6 +961,32 @@ export default function DashboardPage() {
                   settings={settings}
                   setSettings={setSettings}
                   onSaveProfileAndSettings={handleSaveProfile}
+                  onUploadMedia={async (field, file) => {
+                    try {
+                      const fd = new FormData();
+                      fd.append('field', field);
+                      fd.append('file', file);
+                      const updated = await apiRequest('/api/company/settings/media', {
+                        method: 'POST',
+                        body: fd,
+                      });
+                      setSettings(updated);
+                      setProfileMsg(`${field === 'logo' ? 'Logo' : 'Signature'} uploaded to Cloudinary.`);
+                    } catch (err) {
+                      alert(err.message || 'Failed to upload image.');
+                    }
+                  }}
+                  onRemoveMedia={async (field) => {
+                    try {
+                      const updated = await apiRequest(`/api/company/settings/media?field=${field}`, {
+                        method: 'DELETE',
+                      });
+                      setSettings(updated);
+                      setProfileMsg(`${field === 'logo' ? 'Logo' : 'Signature'} removed from Cloudinary.`);
+                    } catch (err) {
+                      alert(err.message || 'Failed to remove image.');
+                    }
+                  }}
                   profileMsg={profileMsg}
                   pwdForm={pwdForm}
                   setPwdForm={setPwdForm}

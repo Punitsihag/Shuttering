@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Menu, X } from 'lucide-react';
-import { WHATSAPP_DIRECT_URL } from '../constants/links';
 import { getStoredUser } from '../api/client';
+import { useBranding } from '../context/BrandingContext';
 
 const NAV_LINKS = [
   { label: 'HOME', path: '/' },
@@ -21,6 +21,7 @@ export default function Navbar() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const dropdownRef = useRef(null);
   const user = getStoredUser();
+  const { brandName, effectiveLogoUrl, whatsappDirectUrl, whatsappNumber } = useBranding();
 
   useEffect(() => {
     function handleOutside(e) {
@@ -47,15 +48,19 @@ export default function Navbar() {
     <header className="bg-[#1e3a8a] text-white border-b border-white/20">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-[58px] flex items-center justify-between">
         {/* Brand Logo */}
-        <Link to="/" className="flex items-center gap-2 no-underline shrink-0">
-          <img
-            src="/images/brand-logo.svg"
-            alt="Scaffolding & Shuttering App"
-            className="w-[44px] h-[35px] block"
-          />
-          <span className="text-[20px] sm:text-[25px] font-bold tracking-tight text-white leading-none">
-            Scaffolding<span className="text-[#FF9800]">app</span>.Com™
-          </span>
+        <Link to="/" className="flex items-center gap-2.5 no-underline shrink-0 min-w-0 max-w-[340px]">
+          {effectiveLogoUrl && (
+            <img
+              src={effectiveLogoUrl}
+              alt={brandName || 'Company Logo'}
+              className="w-[42px] h-[36px] object-contain rounded shrink-0"
+            />
+          )}
+          {brandName && (
+            <span className="text-[15px] sm:text-[18px] font-bold tracking-tight text-white leading-tight truncate">
+              {brandName}
+            </span>
+          )}
         </Link>
 
         {/* Desktop Navigation */}
@@ -124,14 +129,16 @@ export default function Navbar() {
             {user ? (user.role === 'ADMIN' ? 'ADMIN' : 'DASHBOARD') : 'LOGIN'}
           </Link>
 
-          <a
-            href={WHATSAPP_DIRECT_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ml-2.5 bg-[#66bb6a] hover:bg-[#57a95b] text-white font-bold text-[14px] px-5 py-2 rounded transition-colors"
-          >
-            CONTACT US
-          </a>
+          {whatsappNumber && (
+            <a
+              href={whatsappDirectUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ml-2.5 bg-[#66bb6a] hover:bg-[#57a95b] text-white font-bold text-[14px] px-5 py-2 rounded transition-colors"
+            >
+              CONTACT US
+            </a>
+          )}
         </div>
 
         {/* Mobile Hamburger */}
@@ -199,14 +206,16 @@ export default function Navbar() {
               >
                 {user ? (user.role === 'ADMIN' ? 'ADMIN PANEL' : 'DASHBOARD') : 'LOGIN'}
               </Link>
-              <a
-                href={WHATSAPP_DIRECT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full text-center bg-[#66bb6a] hover:bg-[#57a95b] text-white font-bold py-2.5 rounded text-sm"
-              >
-                Contact Us
-              </a>
+              {whatsappNumber && (
+                <a
+                  href={whatsappDirectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full text-center bg-[#66bb6a] hover:bg-[#57a95b] text-white font-bold py-2.5 rounded text-sm"
+                >
+                  Contact Us
+                </a>
+              )}
             </div>
           </div>
         </div>

@@ -1,26 +1,83 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
-import {
-  Building2,
-  KeyRound,
-  LogOut,
-  Search,
-  ShieldAlert,
-  Trash2,
-} from 'lucide-react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { CheckCircle2, Menu, RefreshCw, X, XCircle } from 'lucide-react';
 import { apiRequest, clearAuthSession, getStoredUser } from '../api/client';
+import { useBranding } from '../context/BrandingContext';
+import { buildAllTasksMap, TASK_DEFINITIONS } from '../constants/taskPermissions';
+import AdminSidebar from '../components/admin/AdminSidebar';
+import AdminOverviewView from '../components/admin/AdminOverviewView';
+import AdminCompaniesView from '../components/admin/AdminCompaniesView';
+import AdminCompanyDetailView from '../components/admin/AdminCompanyDetailView';
+import AdminAuditLogsView from '../components/admin/AdminAuditLogsView';
+import AdminPermissionsModal from '../components/admin/AdminPermissionsModal';
+import AdminBrandingView from '../components/admin/AdminBrandingView';
+import AdminSecurityView from '../components/admin/AdminSecurityView';
+
+const TAB_META = {
+  overview: {
+    title: 'Admin Overview',
+    subtitle: 'Platform metrics, active brand summary, and infrastructure health',
+  },
+  companies: {
+    title: 'Companies & Task Access',
+    subtitle: 'Manage registered shuttering companies, inspect details, and control permissions',
+  },
+  audit: {
+    title: 'Security & Audit Monitor',
+    subtitle: 'Track tenant activity, logins, failed attempts, and 403 permission blocks',
+  },
+  branding: {
+    title: 'Brand, Logo & Default Policy',
+    subtitle: 'Customize company name, Cloudinary logo, and default permissions for new signups',
+  },
+  security: {
+    title: 'Security & Password',
+    subtitle: 'Manage your Admin account credentials',
+  },
+};
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
   const user = getStoredUser();
+  const { brandName, effectiveLogoUrl, refreshBranding, setBrandingState } = useBranding();
+  const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
 
-  const [tab, setTab] = useState('companies'); // 'companies' | 'security'
+  const [tab, setTab] = useState('overview'); // 'overview' | 'companies' | 'audit' | 'branding' | 'security'
+  const [selectedCompanyId, setSelectedCompanyId] = useState(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [stats, setStats] = useState(null);
   const [companies, setCompanies] = useState([]);
-  const [search, setSearch] = useState('');
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [taskCatalog, setTaskCatalog] = useState(TASK_DEFINITIONS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState(null);
 
+  // Company Permission Modal State
+  const [permModalCompany, setPermModalCompany] = useState(null);
+  const [permDraft, setPermDraft] = useState({});
+  const [permSaving, setPermSaving] = useState(false);
+
+  // Branding & Cloudinary Logo State
+  const [brandForm, setBrandForm] = useState({
+    brandName: '',
+    whatsappNumber: '',
+    phoneDisplay: '',
+    supportEmail: '',
+    grievanceEmail: '',
+    companyAddress: '',
+    tagline: '',
+    playStoreUrl: '',
+    appStoreUrl: '',
+  });
+  const [brandLogoUrl, setBrandLogoUrl] = useState('');
+  const [brandLogoPublicId, setBrandLogoPublicId] = useState('');
+  const [defaultPermsDraft, setDefaultPermsDraft] = useState(() => buildAllTasksMap(true));
+  const [logoFile, setLogoFile] = useState(null);
+  const [brandSaving, setBrandSaving] = useState(false);
+  const [logoUploading, setLogoUploading] = useState(false);
+
+  // Password Change State
   const [pwdForm, setPwdForm] = useState({
     currentPassword: '',
     newPassword: '',
@@ -30,29 +87,82 @@ export default function AdminDashboardPage() {
   const [pwdError, setPwdError] = useState('');
   const [pwdSaving, setPwdSaving] = useState(false);
 
+  const showToast = useCallback((type, message) => {
+    setToast({ id: Date.now(), type, message });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const applyBrandingResponse = useCallback(
+    (b) => {
+      if (!b) return;
+      setBrandForm({
+        brandName: b.brandName ?? '',
+        whatsappNumber: b.whatsappNumber ?? '',
+        phoneDisplay: b.phoneDisplay ?? '',
+        supportEmail: b.supportEmail ?? '',
+        grievanceEmail: b.grievanceEmail ?? '',
+        companyAddress: b.companyAddress ?? '',
+        tagline: b.tagline ?? '',
+        playStoreUrl: b.playStoreUrl ?? '',
+        appStoreUrl: b.appStoreUrl ?? '',
+      });
+      setBrandLogoUrl(b.logoUrl || '');
+      setBrandLogoPublicId(b.logoPublicId || '');
+      if (b.defaultCompanyPermissions) {
+        setDefaultPermsDraft(b.defaultCompanyPermissions);
+      }
+      setBrandingState({
+        brandName: b.brandName ?? '',
+        logoUrl: b.logoUrl || '',
+        whatsappNumber: b.whatsappNumber ?? '',
+        phoneDisplay: b.phoneDisplay ?? '',
+        supportEmail: b.supportEmail ?? '',
+        grievanceEmail: b.grievanceEmail ?? '',
+        companyAddress: b.companyAddress ?? '',
+        tagline: b.tagline ?? '',
+        playStoreUrl: b.playStoreUrl ?? '',
+        appStoreUrl: b.appStoreUrl ?? '',
+      });
+    },
+    [setBrandingState]
+  );
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [statsRes, companiesRes] = await Promise.all([
+      const [statsRes, companiesRes, brandingRes, tasksRes, auditRes] = await Promise.all([
         apiRequest('/api/admin/stats'),
         apiRequest('/api/admin/companies'),
+        apiRequest('/api/admin/branding'),
+        apiRequest('/api/admin/tasks'),
+        apiRequest('/api/admin/audit-logs'),
       ]);
       setStats(statsRes);
       setCompanies(companiesRes);
+      applyBrandingResponse(brandingRes);
+      if (Array.isArray(tasksRes) && tasksRes.length > 0) {
+        setTaskCatalog(tasksRes);
+      }
+      setAuditLogs(Array.isArray(auditRes) ? auditRes : []);
     } catch (err) {
       setError(err.message || 'Failed to load admin data.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyBrandingResponse]);
 
   useEffect(() => {
-    document.title = 'Platform Admin Console | Scaffoldingapp.Com';
+    document.title = `Admin Console | ${displayBrand}`;
     if (user?.role === 'ADMIN') {
       loadData();
     }
-  }, [loadData, user?.role]);
+  }, [loadData, user?.role, displayBrand]);
 
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== 'ADMIN') return <Navigate to="/dashboard/current-account" replace />;
@@ -65,8 +175,9 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({ status: nextStatus }),
       });
       await loadData();
+      showToast('success', `${company.companyName} is now ${nextStatus}.`);
     } catch (err) {
-      alert(err.message);
+      showToast('error', err.message || 'Failed to update status.');
     }
   };
 
@@ -77,20 +188,120 @@ export default function AdminDashboardPage() {
         body: JSON.stringify({ planType }),
       });
       await loadData();
+      showToast('success', `Plan updated to ${planType}.`);
     } catch (err) {
-      alert(err.message);
+      showToast('error', err.message || 'Failed to update plan.');
     }
   };
 
   const handleDeleteCompany = async (company) => {
-    if (!window.confirm(`Delete "${company.companyName}" and all its sites, stock, and invoices?`)) {
-      return;
-    }
     try {
       await apiRequest(`/api/admin/companies/${company.id}`, { method: 'DELETE' });
       await loadData();
+      showToast('success', `Deleted "${company.companyName}".`);
     } catch (err) {
-      alert(err.message);
+      showToast('error', err.message || 'Failed to delete company.');
+    }
+  };
+
+  const openPermissionsModal = (company) => {
+    setPermModalCompany(company);
+    setPermDraft(company.permissions || buildAllTasksMap(true));
+  };
+
+  const handleSaveCompanyPermissions = async () => {
+    if (!permModalCompany) return;
+    setPermSaving(true);
+    try {
+      await apiRequest(`/api/admin/companies/${permModalCompany.id}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify({ permissions: permDraft }),
+      });
+      const targetName = permModalCompany.companyName;
+      setPermModalCompany(null);
+      await loadData();
+      showToast('success', `Task permissions updated for ${targetName}.`);
+    } catch (err) {
+      showToast('error', err.message || 'Failed to update permissions.');
+    } finally {
+      setPermSaving(false);
+    }
+  };
+
+  const handleSaveBranding = async (overrides = {}) => {
+    setBrandSaving(true);
+    try {
+      const payload = {
+        brandName: overrides.brandName !== undefined ? overrides.brandName : brandForm.brandName,
+        resetBrandName: Boolean(overrides.resetBrandName),
+        whatsappNumber: brandForm.whatsappNumber,
+        phoneDisplay: brandForm.phoneDisplay,
+        supportEmail: brandForm.supportEmail,
+        grievanceEmail: brandForm.grievanceEmail,
+        companyAddress: brandForm.companyAddress,
+        tagline: brandForm.tagline,
+        playStoreUrl: brandForm.playStoreUrl,
+        appStoreUrl: brandForm.appStoreUrl,
+        defaultCompanyPermissions: defaultPermsDraft,
+      };
+      const updated = await apiRequest('/api/admin/branding', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      applyBrandingResponse(updated);
+      await refreshBranding();
+      showToast(
+        'success',
+        overrides.resetBrandName
+          ? 'Brand name reset to default.'
+          : overrides.brandName === ''
+            ? 'Brand name removed.'
+            : 'Brand settings & default policy saved.'
+      );
+    } catch (err) {
+      showToast('error', err.message || 'Failed to save branding settings.');
+    } finally {
+      setBrandSaving(false);
+    }
+  };
+
+  const handleUploadLogo = async (e) => {
+    e.preventDefault();
+    if (!logoFile) {
+      showToast('error', 'Please choose an image file first.');
+      return;
+    }
+    setLogoUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', logoFile);
+      const updated = await apiRequest('/api/admin/branding/logo', {
+        method: 'POST',
+        body: formData,
+      });
+      applyBrandingResponse(updated);
+      await refreshBranding();
+      setLogoFile(null);
+      showToast('success', 'Logo uploaded to Cloudinary and updated across the site.');
+    } catch (err) {
+      showToast('error', err.message || 'Failed to upload logo to Cloudinary.');
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    setLogoUploading(true);
+    try {
+      const updated = await apiRequest('/api/admin/branding/logo', { method: 'DELETE' });
+      applyBrandingResponse(updated);
+      await refreshBranding();
+      setLogoFile(null);
+      showToast('success', 'Logo removed from Cloudinary and reset to default.');
+    } catch (err) {
+      showToast('error', err.message || 'Failed to remove logo.');
+    } finally {
+      setLogoUploading(false);
     }
   };
 
@@ -110,6 +321,7 @@ export default function AdminDashboardPage() {
       });
       setPwdMessage(res.message || 'Admin password updated successfully.');
       setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      showToast('success', 'Admin password updated.');
     } catch (err) {
       setPwdError(err.message || 'Failed to update password.');
     } finally {
@@ -122,289 +334,180 @@ export default function AdminDashboardPage() {
     navigate('/login');
   };
 
-  const filteredCompanies = companies.filter((c) => {
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      c.companyName.toLowerCase().includes(q) ||
-      c.ownerName.toLowerCase().includes(q) ||
-      c.email.toLowerCase().includes(q) ||
-      (c.city || '').toLowerCase().includes(q)
-    );
-  });
+  const meta = TAB_META[tab] || TAB_META.overview;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] flex flex-col">
-      {/* Admin Header */}
-      <header className="bg-[#1e3a8a] text-white border-b border-white/15">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img src="/images/brand-logo.svg" alt="Scaffoldingapp.Com" className="w-9 h-7" />
-            <div>
-              <div className="font-bold text-base leading-tight">Platform Admin Console</div>
-              <div className="text-xs text-white/75">{user.email} (Single Super Admin)</div>
+    <div className="min-h-screen bg-[#f1f5f9] flex">
+      <AdminSidebar
+        activeTab={tab}
+        onSelectTab={(nextTab) => {
+          setTab(nextTab);
+          setSelectedCompanyId(null);
+        }}
+        brandName={brandName}
+        effectiveLogoUrl={effectiveLogoUrl}
+        userEmail={user.email}
+        companiesCount={companies.length}
+        onLogout={handleLogout}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Contextual Top Header */}
+        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              aria-label="Open admin menu"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              <Menu size={20} />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-[#0f172a] leading-tight truncate">
+                {meta.title}
+              </h1>
+              <p className="text-[11px] text-slate-500 truncate hidden sm:block">
+                {meta.subtitle}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="text-xs sm:text-sm font-semibold text-white/90 hover:text-white px-3 py-1.5 rounded hover:bg-white/10"
-            >
-              Public Site
-            </Link>
+          <button
+            type="button"
+            onClick={loadData}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#0f172a] cursor-pointer disabled:opacity-60 shrink-0"
+          >
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+        </header>
+
+        {/* Workspace Content */}
+        <main className="p-4 sm:p-6 max-w-7xl w-full mx-auto flex-1 space-y-5">
+          {error && (
+            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-medium">
+              {error}
+            </div>
+          )}
+
+          {tab === 'overview' && (
+            <AdminOverviewView
+              stats={stats}
+              companies={companies}
+              taskCatalog={taskCatalog}
+              brandName={brandName}
+              effectiveLogoUrl={effectiveLogoUrl}
+              onNavigateTab={(t) => {
+                setSelectedCompanyId(null);
+                setTab(t);
+              }}
+              onInspectCompany={(cid) => {
+                setSelectedCompanyId(cid);
+                setTab('companies');
+              }}
+              onOpenPermissions={openPermissionsModal}
+            />
+          )}
+
+          {tab === 'companies' && (
+            selectedCompanyId ? (
+              <AdminCompanyDetailView
+                companyId={selectedCompanyId}
+                taskCatalog={taskCatalog}
+                onBack={() => setSelectedCompanyId(null)}
+                onOpenPermissions={openPermissionsModal}
+                onToggleStatus={handleToggleStatus}
+                onChangePlan={handleChangePlan}
+              />
+            ) : (
+              <AdminCompaniesView
+                companies={companies}
+                loading={loading}
+                taskCatalog={taskCatalog}
+                onInspectCompany={(cid) => setSelectedCompanyId(cid)}
+                onToggleStatus={handleToggleStatus}
+                onChangePlan={handleChangePlan}
+                onOpenPermissions={openPermissionsModal}
+                onDeleteCompany={handleDeleteCompany}
+              />
+            )
+          )}
+
+          {tab === 'audit' && (
+            <AdminAuditLogsView logs={auditLogs} loading={loading} />
+          )}
+
+          {tab === 'branding' && (
+            <AdminBrandingView
+              brandForm={brandForm}
+              setBrandForm={setBrandForm}
+              brandLogoUrl={brandLogoUrl}
+              brandLogoPublicId={brandLogoPublicId}
+              defaultPermsDraft={defaultPermsDraft}
+              setDefaultPermsDraft={setDefaultPermsDraft}
+              taskCatalog={taskCatalog}
+              logoFile={logoFile}
+              setLogoFile={setLogoFile}
+              brandSaving={brandSaving}
+              logoUploading={logoUploading}
+              onSaveBranding={handleSaveBranding}
+              onUploadLogo={handleUploadLogo}
+              onRemoveLogo={handleRemoveLogo}
+            />
+          )}
+
+          {tab === 'security' && (
+            <AdminSecurityView
+              userEmail={user.email}
+              pwdForm={pwdForm}
+              setPwdForm={setPwdForm}
+              pwdMessage={pwdMessage}
+              pwdError={pwdError}
+              pwdSaving={pwdSaving}
+              onSubmit={handlePasswordChange}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Company Per-Task Permissions Modal */}
+      <AdminPermissionsModal
+        company={permModalCompany}
+        tasks={taskCatalog}
+        permissions={permDraft}
+        onChangePermissions={setPermDraft}
+        saving={permSaving}
+        onSave={handleSaveCompanyPermissions}
+        onClose={() => setPermModalCompany(null)}
+      />
+
+      {/* Non-intrusive Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm">
+          <div
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold ${
+              toast.type === 'error'
+                ? 'bg-red-50 border-red-200 text-red-800'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            }`}
+          >
+            {toast.type === 'error' ? <XCircle size={16} /> : <CheckCircle2 size={16} />}
+            <span>{toast.message}</span>
             <button
               type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-bold px-3.5 py-1.5 rounded cursor-pointer"
+              aria-label="Dismiss notification"
+              onClick={() => setToast(null)}
+              className="ml-1 opacity-70 hover:opacity-100 cursor-pointer"
             >
-              <LogOut size={15} />
-              Logout
+              <X size={14} />
             </button>
           </div>
         </div>
-      </header>
-
-      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-8">
-        {/* Tabs */}
-        <div className="flex gap-2 mb-6 border-b border-slate-200 pb-3">
-          <button
-            type="button"
-            onClick={() => setTab('companies')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-bold cursor-pointer ${
-              tab === 'companies'
-                ? 'bg-[#1e3a8a] text-white'
-                : 'bg-white text-[#223354] border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <Building2 size={16} />
-            Shuttering Companies ({companies.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('security')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-bold cursor-pointer ${
-              tab === 'security'
-                ? 'bg-[#1e3a8a] text-white'
-                : 'bg-white text-[#223354] border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <KeyRound size={16} />
-            Change Admin Password
-          </button>
-        </div>
-
-        {error && (
-          <div className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-            {error}
-          </div>
-        )}
-
-        {tab === 'companies' && (
-          <>
-            {/* Stats */}
-            {stats && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
-                {[
-                  { label: 'Companies', value: stats.totalCompanies },
-                  { label: 'Active', value: stats.activeCompanies },
-                  { label: 'Suspended', value: stats.suspendedCompanies },
-                  { label: 'Total Sites', value: stats.totalSites },
-                  { label: 'Stock Items', value: stats.totalInventoryItems },
-                  { label: 'Challans', value: stats.totalChallans },
-                  { label: 'Invoices', value: stats.totalInvoices },
-                ].map((s) => (
-                  <div key={s.label} className="bg-white p-4 rounded-lg border border-slate-200">
-                    <div className="text-xs text-slate-500 font-semibold">{s.label}</div>
-                    <div className="text-2xl font-bold text-[#1e3a8a] mt-1">{s.value}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Search */}
-            <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-              <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-bold text-[#1e3a8a]">
-                  Registered Shuttering Companies
-                </h2>
-                <div className="relative w-full sm:w-72">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    placeholder="Search company, owner, email..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded focus:outline-none focus:border-[#1e3a8a]"
-                  />
-                </div>
-              </div>
-
-              {loading ? (
-                <div className="p-8 text-center text-slate-500 text-sm">Loading companies...</div>
-              ) : filteredCompanies.length === 0 ? (
-                <div className="p-8 text-center text-slate-500 text-sm">
-                  No shuttering companies registered yet. New companies can sign up at /signup.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-sm">
-                    <thead className="bg-slate-50 text-slate-600 text-xs uppercase">
-                      <tr>
-                        <th className="p-3.5 border-b">Company &amp; Owner</th>
-                        <th className="p-3.5 border-b">Contact</th>
-                        <th className="p-3.5 border-b">GSTIN / City</th>
-                        <th className="p-3.5 border-b">Usage</th>
-                        <th className="p-3.5 border-b">Plan</th>
-                        <th className="p-3.5 border-b">Status</th>
-                        <th className="p-3.5 border-b text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredCompanies.map((c) => (
-                        <tr key={c.id} className="hover:bg-slate-50">
-                          <td className="p-3.5">
-                            <div className="font-bold text-[#1e3a8a]">{c.companyName}</div>
-                            <div className="text-xs text-slate-500">{c.ownerName}</div>
-                          </td>
-                          <td className="p-3.5">
-                            <div>{c.email}</div>
-                            <div className="text-xs text-slate-500">{c.phone}</div>
-                          </td>
-                          <td className="p-3.5">
-                            <div className="font-mono text-xs">{c.gstin || '—'}</div>
-                            <div className="text-xs text-slate-500">
-                              {[c.city, c.state].filter(Boolean).join(', ') || '—'}
-                            </div>
-                          </td>
-                          <td className="p-3.5 text-xs text-slate-600">
-                            <div>Sites: {c.siteCount}</div>
-                            <div>Stock: {c.inventoryCount} | Bills: {c.invoiceCount}</div>
-                          </td>
-                          <td className="p-3.5">
-                            <select
-                              value={c.planType}
-                              onChange={(e) => handleChangePlan(c.id, e.target.value)}
-                              className="px-2 py-1 border border-slate-300 rounded text-xs font-semibold bg-white"
-                            >
-                              <option value="FREE_TRIAL">FREE_TRIAL</option>
-                              <option value="USAGE_BASED">USAGE_BASED</option>
-                              <option value="ONE_TIME_RENEWAL">ONE_TIME_RENEWAL</option>
-                            </select>
-                          </td>
-                          <td className="p-3.5">
-                            <span
-                              className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                                c.status === 'ACTIVE'
-                                  ? 'bg-green-100 text-green-800'
-                                  : 'bg-red-100 text-red-800'
-                              }`}
-                            >
-                              {c.status}
-                            </span>
-                          </td>
-                          <td className="p-3.5 text-right space-x-2 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleStatus(c)}
-                              className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer ${
-                                c.status === 'ACTIVE'
-                                  ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
-                                  : 'bg-green-100 text-green-800 hover:bg-green-200'
-                              }`}
-                            >
-                              {c.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteCompany(c)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 hover:bg-red-100 text-xs font-bold cursor-pointer"
-                            >
-                              <Trash2 size={13} />
-                              Delete
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
-        {tab === 'security' && (
-          <div className="max-w-md bg-white rounded-lg border border-slate-200 p-6">
-            <div className="flex items-center gap-2 text-[#1e3a8a] mb-2">
-              <ShieldAlert size={20} />
-              <h2 className="text-lg font-bold">Change Admin Password</h2>
-            </div>
-            <p className="text-xs text-slate-500 mb-5">
-              Account: <strong>{user.email}</strong> (Single Admin)
-            </p>
-
-            {pwdMessage && (
-              <div className="mb-4 p-3 rounded bg-green-50 border border-green-200 text-green-800 text-sm">
-                {pwdMessage}
-              </div>
-            )}
-            {pwdError && (
-              <div className="mb-4 p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm">
-                {pwdError}
-              </div>
-            )}
-
-            <form onSubmit={handlePasswordChange} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-[#223354] mb-1">
-                  Current Password *
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={pwdForm.currentPassword}
-                  onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded text-sm focus:outline-none focus:border-[#1e3a8a]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-[#223354] mb-1">
-                  New Password (min 8 chars) *
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={pwdForm.newPassword}
-                  onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded text-sm focus:outline-none focus:border-[#1e3a8a]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-[#223354] mb-1">
-                  Confirm New Password *
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={pwdForm.confirmPassword}
-                  onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded text-sm focus:outline-none focus:border-[#1e3a8a]"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={pwdSaving}
-                className="w-full bg-[#1e3a8a] hover:bg-[#172554] text-white font-bold py-2.5 rounded text-sm cursor-pointer disabled:opacity-60"
-              >
-                {pwdSaving ? 'UPDATING...' : 'UPDATE ADMIN PASSWORD'}
-              </button>
-            </form>
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

@@ -4,12 +4,17 @@ import com.shuttering.app.dto.Dtos.*;
 import com.shuttering.app.entity.*;
 import com.shuttering.app.exception.ApiException;
 import com.shuttering.app.repository.*;
+import com.shuttering.app.service.CloudinaryService;
+import com.shuttering.app.service.TaskPermissionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -40,6 +45,10 @@ public class CompanyReportsController {
     private final QuotationRepository quotationRepository;
     private final QuotationTableConfigRepository quotationTableConfigRepository;
     private final SiteAgreementRepository agreementRepository;
+    private final AppUserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final CloudinaryService cloudinaryService;
+    private final TaskPermissionService taskPermissionService;
 
     // --- Daily Register (Alt+D) ---
 
@@ -47,6 +56,7 @@ public class CompanyReportsController {
     public ResponseEntity<List<DailyRegisterEntryDto>> getDailyRegister(
             @AuthenticationPrincipal AppUser user,
             @RequestParam(required = false) LocalDate date) {
+        taskPermissionService.requireTask(user, TaskPermissionService.REPORTS_VIEW);
         Long cid = requireCompany(user).getId();
         LocalDate target = date != null ? date : LocalDate.now();
         List<DailyRegisterEntryDto> entries = new ArrayList<>();
@@ -126,6 +136,7 @@ public class CompanyReportsController {
 
     @GetMapping("/reports/party-wise-pending")
     public ResponseEntity<List<PartyPendingSummaryDto>> getPartyWisePending(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITES_VIEW);
         Long cid = requireCompany(user).getId();
         List<SiteAccount> sites = siteRepository.findByCompanyIdOrderByUpdatedAtDesc(cid);
         List<Challan> challans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(cid);
@@ -181,6 +192,7 @@ public class CompanyReportsController {
 
     @GetMapping("/reports/sites-stock-summary")
     public ResponseEntity<List<SiteStockSummaryRowDto>> getSitesStockSummary(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITES_VIEW);
         Long cid = requireCompany(user).getId();
         List<SiteAccount> sites = siteRepository.findByCompanyIdOrderByUpdatedAtDesc(cid);
         List<Challan> challans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(cid);
@@ -223,6 +235,7 @@ public class CompanyReportsController {
 
     @GetMapping("/reports/party-wise-ledger")
     public ResponseEntity<List<PartyLedgerDto>> getPartyWiseLedger(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PAYMENTS_VIEW);
         Long cid = requireCompany(user).getId();
         List<SiteAccount> sites = siteRepository.findByCompanyIdOrderByUpdatedAtDesc(cid);
         List<RentalInvoice> invoices = invoiceRepository.findByCompanyIdOrderByCreatedAtDesc(cid);
@@ -271,6 +284,7 @@ public class CompanyReportsController {
 
     @GetMapping("/reports/monthly-billing")
     public ResponseEntity<List<MonthlyBillingDto>> getMonthlyBilling(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.REPORTS_VIEW);
         Long cid = requireCompany(user).getId();
         List<RentalInvoice> invoices = invoiceRepository.findByCompanyIdOrderByCreatedAtDesc(cid);
         List<PaymentRecord> payments = paymentRecordRepository.findByCompanyIdOrderByCreatedAtDesc(cid);
@@ -318,6 +332,7 @@ public class CompanyReportsController {
 
     @GetMapping("/reports/ledger-summary")
     public ResponseEntity<List<SiteLedgerSummaryRowDto>> getLedgerSummary(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PAYMENTS_VIEW);
         Long cid = requireCompany(user).getId();
         List<SiteAccount> sites = siteRepository.findByCompanyIdOrderByUpdatedAtDesc(cid);
         List<RentalInvoice> invoices = invoiceRepository.findByCompanyIdOrderByCreatedAtDesc(cid);
@@ -355,6 +370,7 @@ public class CompanyReportsController {
             @AuthenticationPrincipal AppUser user,
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to) {
+        taskPermissionService.requireTask(user, TaskPermissionService.REPORTS_VIEW);
         Long cid = requireCompany(user).getId();
         LocalDate start = from != null ? from : LocalDate.now().minusMonths(6);
         LocalDate end = to != null ? to : LocalDate.now();
@@ -385,6 +401,7 @@ public class CompanyReportsController {
             @AuthenticationPrincipal AppUser user,
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to) {
+        taskPermissionService.requireTask(user, TaskPermissionService.REPORTS_VIEW);
         Long cid = requireCompany(user).getId();
         LocalDate start = from != null ? from : LocalDate.of(LocalDate.now().getMonthValue() >= 4 ? LocalDate.now().getYear() : LocalDate.now().getYear() - 1, 4, 1);
         LocalDate end = to != null ? to : LocalDate.now();
@@ -437,6 +454,7 @@ public class CompanyReportsController {
             @AuthenticationPrincipal AppUser user,
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to) {
+        taskPermissionService.requireTask(user, TaskPermissionService.REPORTS_VIEW);
         Long cid = requireCompany(user).getId();
         LocalDate start = from != null ? from : LocalDate.now().minusMonths(6).withDayOfMonth(1);
         LocalDate end = to != null ? to : LocalDate.now();
@@ -511,6 +529,7 @@ public class CompanyReportsController {
 
     @GetMapping("/reports/gstr1")
     public ResponseEntity<List<GstReportRowDto>> getGstr1(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.GST_REPORTS);
         ShutteringCompany company = requireCompany(user);
         CompanySettings settings = getOrInitSettings(company);
         List<GstReportRowDto> rows = new ArrayList<>();
@@ -555,6 +574,7 @@ public class CompanyReportsController {
 
     @GetMapping("/reports/gstr3b")
     public ResponseEntity<Gstr3bSummaryDto> getGstr3b(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.GST_REPORTS);
         List<GstReportRowDto> rows = getGstr1(user).getBody();
         if (rows == null) rows = List.of();
         BigDecimal taxable = rows.stream().map(GstReportRowDto::taxableValue).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -576,6 +596,7 @@ public class CompanyReportsController {
     public ResponseEntity<CompanySettingsDto> updateSettings(
             @AuthenticationPrincipal AppUser user,
             @RequestBody CompanySettingsDto req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SETTINGS_MANAGE);
         CompanySettings s = getOrInitSettings(requireCompany(user));
         if (req.logoDataUrl() != null) s.setLogoDataUrl(req.logoDataUrl());
         if (req.signatureDataUrl() != null) s.setSignatureDataUrl(req.signatureDataUrl());
@@ -654,10 +675,64 @@ public class CompanyReportsController {
         return ResponseEntity.ok(toSettingsDto(settingsRepository.save(s)));
     }
 
+    @PostMapping(value = "/settings/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Transactional
+    public ResponseEntity<CompanySettingsDto> uploadSettingsMedia(
+            @AuthenticationPrincipal AppUser user,
+            @RequestParam("field") String field,
+            @RequestParam("file") MultipartFile file) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SETTINGS_MANAGE);
+        ShutteringCompany company = requireCompany(user);
+        CompanySettings s = getOrInitSettings(company);
+        String key = field != null ? field.trim().toLowerCase() : "";
+        if (!"logo".equals(key) && !"signature".equals(key)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Field must be 'logo' or 'signature'.");
+        }
+        String previousPublicId = "logo".equals(key) ? s.getLogoPublicId() : s.getSignaturePublicId();
+        CloudinaryService.CloudinaryUploadResult uploaded = cloudinaryService.uploadImage(
+                file, "skywinn/companies/" + company.getId());
+        if ("logo".equals(key)) {
+            s.setLogoDataUrl(uploaded.secureUrl());
+            s.setLogoPublicId(uploaded.publicId());
+        } else {
+            s.setSignatureDataUrl(uploaded.secureUrl());
+            s.setSignaturePublicId(uploaded.publicId());
+        }
+        s = settingsRepository.save(s);
+        if (previousPublicId != null && !previousPublicId.isBlank()
+                && !previousPublicId.equals(uploaded.publicId())) {
+            cloudinaryService.deleteImage(previousPublicId);
+        }
+        return ResponseEntity.ok(toSettingsDto(s));
+    }
+
+    @DeleteMapping("/settings/media")
+    @Transactional
+    public ResponseEntity<CompanySettingsDto> removeSettingsMedia(
+            @AuthenticationPrincipal AppUser user,
+            @RequestParam("field") String field) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SETTINGS_MANAGE);
+        CompanySettings s = getOrInitSettings(requireCompany(user));
+        String key = field != null ? field.trim().toLowerCase() : "";
+        if ("logo".equals(key)) {
+            cloudinaryService.deleteImage(s.getLogoPublicId());
+            s.setLogoDataUrl("");
+            s.setLogoPublicId("");
+        } else if ("signature".equals(key)) {
+            cloudinaryService.deleteImage(s.getSignaturePublicId());
+            s.setSignatureDataUrl("");
+            s.setSignaturePublicId("");
+        } else {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Field must be 'logo' or 'signature'.");
+        }
+        return ResponseEntity.ok(toSettingsDto(settingsRepository.save(s)));
+    }
+
     // --- Staff Users Management ---
 
     @GetMapping("/staff-users")
     public ResponseEntity<List<StaffUserDto>> listStaffUsers(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.USERS_MANAGE);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(staffUserRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toStaffDto).toList());
     }
@@ -665,20 +740,48 @@ public class CompanyReportsController {
     @PostMapping("/staff-users")
     @Transactional
     public ResponseEntity<StaffUserDto> createStaffUser(@AuthenticationPrincipal AppUser user, @RequestBody StaffUserRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.USERS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || req.fullName() == null || req.fullName().isBlank() || req.phone() == null || req.phone().isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Staff name and phone are required.");
         }
+        String email = req.email() != null ? req.email().trim().toLowerCase() : "";
+        String password = req.password() != null ? req.password() : "";
+        if (!password.isEmpty() && email.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Email is required when setting a staff login password.");
+        }
+        if (!email.isEmpty() && password.length() < 6) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Staff password must be at least 6 characters.");
+        }
+        if (!email.isEmpty() && userRepository.existsByEmailIgnoreCase(email)) {
+            throw new ApiException(HttpStatus.CONFLICT, "An account with this email already exists.");
+        }
+
         StaffUser staff = StaffUser.builder()
                 .company(company)
                 .fullName(req.fullName().trim())
                 .phone(req.phone().trim())
-                .email(req.email() != null ? req.email().trim() : "")
+                .email(email)
                 .permissionRole(req.permissionRole() != null ? req.permissionRole().trim().toUpperCase() : "EDITOR")
                 .restrictedPermissionsJson(req.restrictedPermissionsJson())
-                .active(true)
+                .active(req.active() == null || req.active())
                 .build();
-        return ResponseEntity.status(HttpStatus.CREATED).body(toStaffDto(staffUserRepository.save(staff)));
+        staff = staffUserRepository.save(staff);
+
+        if (!email.isEmpty() && !password.isEmpty()) {
+            AppUser staffLogin = AppUser.builder()
+                    .email(email)
+                    .passwordHash(passwordEncoder.encode(password))
+                    .fullName(staff.getFullName())
+                    .phone(staff.getPhone())
+                    .role(Role.COMPANY)
+                    .active(staff.isActive())
+                    .company(company)
+                    .staffUserId(staff.getId())
+                    .build();
+            userRepository.save(staffLogin);
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(toStaffDto(staff));
     }
 
     @PutMapping("/staff-users/{id}")
@@ -687,25 +790,74 @@ public class CompanyReportsController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody StaffUserRequest req) {
-        Long cid = requireCompany(user).getId();
+        taskPermissionService.requireTask(user, TaskPermissionService.USERS_MANAGE);
+        ShutteringCompany company = requireCompany(user);
+        Long cid = company.getId();
         StaffUser s = staffUserRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Staff user not found."));
         if (req.fullName() != null && !req.fullName().isBlank()) s.setFullName(req.fullName().trim());
         if (req.phone() != null && !req.phone().isBlank()) s.setPhone(req.phone().trim());
-        if (req.email() != null) s.setEmail(req.email().trim());
+        if (req.email() != null) s.setEmail(req.email().trim().toLowerCase());
         if (req.permissionRole() != null && !req.permissionRole().isBlank()) {
             s.setPermissionRole(req.permissionRole().trim().toUpperCase());
         }
         if (req.restrictedPermissionsJson() != null) s.setRestrictedPermissionsJson(req.restrictedPermissionsJson());
-        return ResponseEntity.ok(toStaffDto(staffUserRepository.save(s)));
+        if (req.active() != null) s.setActive(req.active());
+        s = staffUserRepository.save(s);
+
+        Optional<AppUser> existingLogin = userRepository.findByStaffUserId(s.getId());
+        String newPwd = req.password() != null ? req.password() : "";
+        String email = s.getEmail() != null ? s.getEmail().trim().toLowerCase() : "";
+
+        if (existingLogin.isPresent()) {
+            AppUser login = existingLogin.get();
+            if (!email.isEmpty() && !email.equalsIgnoreCase(login.getEmail())) {
+                if (userRepository.existsByEmailIgnoreCase(email)) {
+                    throw new ApiException(HttpStatus.CONFLICT, "An account with this email already exists.");
+                }
+                login.setEmail(email);
+            }
+            login.setFullName(s.getFullName());
+            login.setPhone(s.getPhone());
+            login.setActive(s.isActive());
+            if (!newPwd.isEmpty()) {
+                if (newPwd.length() < 6) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "Staff password must be at least 6 characters.");
+                }
+                login.setPasswordHash(passwordEncoder.encode(newPwd));
+            }
+            userRepository.save(login);
+        } else if (!email.isEmpty() && !newPwd.isEmpty()) {
+            if (newPwd.length() < 6) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Staff password must be at least 6 characters.");
+            }
+            if (userRepository.existsByEmailIgnoreCase(email)) {
+                throw new ApiException(HttpStatus.CONFLICT, "An account with this email already exists.");
+            }
+            AppUser login = AppUser.builder()
+                    .email(email)
+                    .passwordHash(passwordEncoder.encode(newPwd))
+                    .fullName(s.getFullName())
+                    .phone(s.getPhone())
+                    .role(Role.COMPANY)
+                    .active(s.isActive())
+                    .company(company)
+                    .staffUserId(s.getId())
+                    .build();
+            userRepository.save(login);
+        }
+
+        return ResponseEntity.ok(toStaffDto(s));
     }
 
     @DeleteMapping("/staff-users/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteStaffUser(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.USERS_MANAGE);
         Long cid = requireCompany(user).getId();
         StaffUser s = staffUserRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Staff user not found."));
+        userRepository.deleteByStaffUserId(s.getId());
         staffUserRepository.delete(s);
         return ResponseEntity.ok(Map.of("message", "Staff user removed."));
     }
@@ -717,6 +869,7 @@ public class CompanyReportsController {
     public ResponseEntity<ImportDataResultDto> importData(
             @AuthenticationPrincipal AppUser user,
             @RequestBody ImportDataRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.IMPORT_DATA);
         ShutteringCompany company = requireCompany(user);
         if (req == null || req.targetType() == null || req.csvText() == null || req.csvText().isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Target type and CSV data are required.");
@@ -763,6 +916,7 @@ public class CompanyReportsController {
     @PostMapping("/import-data/clear-all")
     @Transactional
     public ResponseEntity<Map<String, String>> clearAllCompanyData(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.IMPORT_DATA);
         Long cid = requireCompany(user).getId();
         paymentRecordRepository.deleteByCompanyId(cid);
         otherChargeRepository.deleteByCompanyId(cid);
@@ -785,6 +939,7 @@ public class CompanyReportsController {
 
     @GetMapping("/usage-bills")
     public ResponseEntity<List<UsageBillDto>> getUsageBills(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVOICES_VIEW);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         long activeSites = siteRepository.countByCompanyId(cid);
@@ -905,7 +1060,8 @@ public class CompanyReportsController {
     }
 
     private StaffUserDto toStaffDto(StaffUser s) {
-        return new StaffUserDto(s.getId(), s.getFullName(), s.getPhone(), s.getEmail(), s.getPermissionRole(), s.getRestrictedPermissionsJson(), s.isActive(), s.getCreatedAt());
+        boolean hasLogin = userRepository.findByStaffUserId(s.getId()).isPresent();
+        return new StaffUserDto(s.getId(), s.getFullName(), s.getPhone(), s.getEmail(), s.getPermissionRole(), s.getRestrictedPermissionsJson(), s.isActive(), hasLogin, s.getCreatedAt());
     }
 
     private static int parseIntSafe(String s, int def) {
