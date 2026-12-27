@@ -50,13 +50,16 @@ export default function PlatformsSection({
   ];
 
   return (
-    <section className="bg-white py-16">
+    <section className="bg-white py-16 border-y border-slate-100">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="text-center mb-10">
-          <h2 className="text-3xl md:text-[2.5rem] font-bold text-[#1e3a8a] mb-4">
+          <span className="inline-block px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold uppercase tracking-wider mb-3">
+            Cross-Platform ERP
+          </span>
+          <h2 className="text-3xl md:text-[2.35rem] font-extrabold text-[#0f172a] tracking-tight mb-3">
             Access From All Your Devices
           </h2>
-          <p className="text-[#64748b] max-w-3xl mx-auto text-base md:text-[1.05rem] leading-relaxed">
+          <p className="text-slate-600 max-w-3xl mx-auto text-base md:text-[1.02rem] leading-relaxed">
             {subtitle}
           </p>
         </div>
@@ -65,15 +68,15 @@ export default function PlatformsSection({
           {cards.map((card) => {
             const IconComp = card.icon;
             const inner = (
-              <div className="p-6 h-full flex flex-col items-center text-center rounded-lg bg-white border border-black/8 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
+              <div className="p-6 h-full flex flex-col items-center text-center rounded-xl bg-white border border-slate-200 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg hover:border-[#1e3a8a]/30">
                 <div
-                  className="w-16 h-16 rounded-full flex items-center justify-center mb-4"
+                  className="w-16 h-16 rounded-2xl flex items-center justify-center mb-4"
                   style={{ backgroundColor: card.bg }}
                 >
                   <IconComp size={30} style={{ color: card.color }} />
                 </div>
-                <h3 className="text-lg font-bold text-[#1e3a8a] mb-2">{card.title}</h3>
-                <p className="text-sm text-[#64748b] leading-relaxed">{card.description}</p>
+                <h3 className="text-lg font-bold text-[#0f172a] mb-2">{card.title}</h3>
+                <p className="text-sm text-slate-600 leading-relaxed">{card.description}</p>
               </div>
             );
 

@@ -13,27 +13,27 @@ export default function PageHeader({
     <section
       className={`relative overflow-hidden ${minHeight} flex items-center py-12 md:py-16 ${
         isPrimary
-          ? 'bg-[#1e3a8a] text-white'
-          : 'bg-gradient-to-br from-[#f8fafc] to-white text-[#1e3a8a] border-b border-black/5'
+          ? 'industrial-hero text-white'
+          : 'bg-gradient-to-br from-[#f8fafc] to-white text-[#0f172a] border-b border-slate-200'
       }`}
     >
       <div
-        className={`absolute inset-0 pointer-events-none opacity-40 ${
-          isPrimary ? 'hero-dot-pattern' : 'light-dot-pattern'
+        className={`absolute inset-0 pointer-events-none ${
+          isPrimary ? 'blueprint-grid opacity-70' : 'light-dot-pattern opacity-60'
         }`}
       />
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 text-center w-full">
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 text-center w-full animate-fade-up">
         <h1
-          className={`text-3xl md:text-[2.75rem] font-extrabold leading-tight ${
+          className={`text-3xl md:text-[2.75rem] font-extrabold leading-tight tracking-tight ${
             subtitle ? 'mb-4' : ''
-          } ${isPrimary ? 'text-white' : 'text-[#1e3a8a]'}`}
+          } ${isPrimary ? 'text-white' : 'text-[#0f172a]'}`}
         >
           {title}
         </h1>
         {subtitle && (
           <p
-            className={`text-base md:text-lg max-w-3xl mx-auto leading-relaxed font-light ${
-              isPrimary ? 'text-white/90' : 'text-[#475569] font-normal'
+            className={`text-base md:text-lg max-w-3xl mx-auto leading-relaxed ${
+              isPrimary ? 'text-slate-200 font-normal' : 'text-slate-600 font-normal'
             }`}
           >
             {subtitle}

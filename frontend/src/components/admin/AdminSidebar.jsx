@@ -103,12 +103,12 @@ export default function AdminSidebar({
                     }}
                     className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
                       active
-                        ? 'bg-[#1e3a8a] text-white shadow-sm'
+                        ? 'bg-[#1e3a8a] text-white shadow-sm border-l-2 border-[#f59e0b]'
                         : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon size={16} className="shrink-0" />
+                      <Icon size={16} className={`shrink-0 ${active ? 'text-[#f59e0b]' : ''}`} />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.showCount && (
@@ -138,21 +138,19 @@ export default function AdminSidebar({
           <ExternalLink size={13} />
         </Link>
 
-        <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold text-white truncate">{userEmail}</div>
-            <div className="text-[10px] text-slate-400">Role: ADMIN</div>
-          </div>
-          <button
-            type="button"
-            onClick={onLogout}
-            title="Logout"
-            aria-label="Logout"
-            className="p-1.5 rounded-md text-slate-400 hover:text-red-400 hover:bg-slate-800 transition cursor-pointer shrink-0"
-          >
-            <LogOut size={15} />
-          </button>
+        <div className="px-3 py-2 rounded-lg bg-slate-900/90 border border-slate-800">
+          <div className="text-[11px] font-bold text-white truncate">{userEmail}</div>
+          <div className="text-[10px] text-slate-400">Role: ADMIN</div>
         </div>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-bold text-red-400 bg-red-950/30 border border-red-900/40 hover:bg-red-950/60 hover:text-red-300 transition cursor-pointer"
+        >
+          <span>Logout</span>
+          <LogOut size={14} />
+        </button>
       </div>
     </div>
   );

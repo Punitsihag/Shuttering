@@ -45,19 +45,21 @@ export default function Navbar() {
   const dashboardPath = user?.role === 'ADMIN' ? '/admin' : '/dashboard/current-account';
 
   return (
-    <header className="bg-[#1e3a8a] text-white border-b border-white/20">
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-[58px] flex items-center justify-between">
+    <header className="sticky top-0 z-40 bg-[#0f172a]/95 backdrop-blur-md text-white border-b border-white/10 shadow-sm">
+      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         {/* Brand Logo */}
         <Link to="/" className="flex items-center gap-2.5 no-underline shrink-0 min-w-0 max-w-[340px]">
           {effectiveLogoUrl && (
-            <img
-              src={effectiveLogoUrl}
-              alt={brandName || 'Company Logo'}
-              className="w-[42px] h-[36px] object-contain rounded shrink-0"
-            />
+            <div className="w-10 h-9 rounded-lg bg-[#1e3a8a] border border-white/15 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+              <img
+                src={effectiveLogoUrl}
+                alt={brandName || 'Company Logo'}
+                className="w-full h-full object-contain"
+              />
+            </div>
           )}
           {brandName && (
-            <span className="text-[15px] sm:text-[18px] font-bold tracking-tight text-white leading-tight truncate">
+            <span className="text-[14px] sm:text-[17px] font-extrabold tracking-tight text-white leading-tight truncate">
               {brandName}
             </span>
           )}
@@ -72,14 +74,14 @@ export default function Navbar() {
                   <button
                     type="button"
                     onClick={() => setTutorialOpen((prev) => !prev)}
-                    className={`flex items-center gap-1 px-2.5 py-1.5 text-[14px] font-semibold border-b-2 transition-colors cursor-pointer ${
+                    className={`flex items-center gap-1 px-3 py-1.5 text-[13px] font-semibold rounded-md border-b-2 transition-colors cursor-pointer ${
                       isTutorialActive
-                        ? 'border-white text-white'
-                        : 'border-transparent text-white/95 hover:bg-white/10'
+                        ? 'border-[#f59e0b] text-white bg-white/10'
+                        : 'border-transparent text-slate-200 hover:text-white hover:bg-white/10'
                     }`}
                   >
                     {item.label}
-                    <ChevronDown size={16} />
+                    <ChevronDown size={15} />
                   </button>
                   {tutorialOpen && (
                     <div className="absolute left-0 mt-1 w-48 bg-white text-[#223354] rounded-md shadow-lg border border-black/10 py-1 z-50">
@@ -110,10 +112,10 @@ export default function Navbar() {
                 <Link
                   key={item.label}
                   to={item.path}
-                  className={`px-2.5 py-1.5 text-[14px] font-semibold border-b-2 transition-colors ${
+                  className={`px-3 py-1.5 text-[13px] font-semibold rounded-md border-b-2 transition-colors ${
                     isActive(item.path)
-                      ? 'border-white text-white'
-                      : 'border-transparent text-white/95 hover:bg-white/10'
+                      ? 'border-[#f59e0b] text-white bg-white/10'
+                      : 'border-transparent text-slate-200 hover:text-white hover:bg-white/10'
                   }`}
                 >
                   {item.label}
@@ -124,7 +126,7 @@ export default function Navbar() {
 
           <Link
             to={user ? dashboardPath : '/login'}
-            className="ml-8 bg-[#4CAF50] hover:bg-[#45a049] text-white font-bold text-[14px] px-5 py-2 rounded transition-colors"
+            className="ml-6 bg-[#f59e0b] hover:bg-[#d97706] text-[#0f172a] font-extrabold text-[13px] px-4 py-2 rounded-lg transition-colors shadow-sm"
           >
             {user ? (user.role === 'ADMIN' ? 'ADMIN' : 'DASHBOARD') : 'LOGIN'}
           </Link>
@@ -134,7 +136,7 @@ export default function Navbar() {
               href={whatsappDirectUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="ml-2.5 bg-[#66bb6a] hover:bg-[#57a95b] text-white font-bold text-[14px] px-5 py-2 rounded transition-colors"
+              className="ml-2.5 bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-[13px] px-4 py-2 rounded-lg transition-colors"
             >
               CONTACT US
             </a>

@@ -2,10 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  Boxes,
+  Building2,
   ChevronDown,
   Copy,
   Download,
+  FileText,
   Filter,
+  IndianRupee,
   Menu,
   MessageCircle,
   Plus,
@@ -347,6 +351,21 @@ export default function DashboardPage() {
     })).filter((g) => g.items.length > 0);
   }, [menuSearch, user]);
 
+  const dashboardKpis = useMemo(() => {
+    const openSites = sites.filter((s) => s.status === 'CURRENT').length;
+    const totalPendingDue = sites.reduce((sum, s) => sum + Number(s.balanceDue || 0), 0);
+    const availableStock = inventory.reduce((sum, item) => sum + Number(item.availableQty || 0), 0);
+    const issuedStock = inventory.reduce((sum, item) => sum + Number(item.issuedQty || 0), 0);
+    return {
+      openSites,
+      totalSites: sites.length,
+      totalPendingDue,
+      availableStock,
+      issuedStock,
+      invoiceCount: invoices.length,
+    };
+  }, [sites, inventory, invoices]);
+
   if (!user) return <Navigate to="/login" replace />;
   if (user.role === 'ADMIN') return <Navigate to="/admin" replace />;
 
@@ -503,63 +522,73 @@ export default function DashboardPage() {
   };
 
   const sidebarNav = (
-    <div className="h-full bg-white border-r border-slate-200 flex flex-col">
+    <div className="h-full bg-[#0f172a] text-slate-200 border-r border-slate-800 flex flex-col select-none">
       {/* Brand Logo Block */}
-      <div className="h-14 px-3 border-b border-slate-200 flex items-center gap-2 shrink-0">
+      <div className="h-14 px-3.5 border-b border-slate-800 flex items-center gap-2.5 shrink-0">
         {effectiveLogoUrl && (
-          <div className="w-8 h-7 rounded bg-[#1e3a8a] p-1 flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-8 h-8 rounded-lg bg-[#1e3a8a] border border-white/15 p-1 flex items-center justify-center shrink-0 overflow-hidden">
             <img src={effectiveLogoUrl} alt={displayBrand} className="w-full h-full object-contain" />
           </div>
         )}
         {brandName && (
-          <span className="font-bold text-[12px] text-[#1e3a8a] tracking-tight leading-tight line-clamp-2">
+          <span className="font-bold text-[12px] text-white tracking-tight leading-tight line-clamp-2">
             {brandName}
           </span>
         )}
       </div>
 
       {/* Search menu... */}
-      <div className="p-2.5 border-b border-slate-100 shrink-0">
+      <div className="p-2.5 border-b border-slate-800/80 shrink-0">
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             ref={menuSearchRef}
             type="text"
-            placeholder="Search menu..."
+            placeholder="Search menu... (Ctrl+K)"
             value={menuSearch}
             onChange={(e) => setMenuSearch(e.target.value)}
-            className="w-full pl-8 pr-2.5 py-1.5 text-xs border border-slate-300 rounded focus:outline-none focus:border-[#1e3a8a]"
+            className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-900/90 text-slate-200 placeholder-slate-400 border border-slate-700 rounded-lg focus:outline-none focus:border-[#f59e0b] transition"
           />
         </div>
       </div>
 
       {/* Scrollable Groups */}
-      <div className="flex-1 overflow-y-auto px-2 py-2 space-y-4">
+      <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
         {filteredSidebarGroups.map((group) => (
           <div key={group.group}>
-            <div className="px-2.5 mb-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+            <div className="px-2.5 mb-1.5 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
               {group.group}
             </div>
             <div className="space-y-0.5">
               {group.items.map((item) => {
                 const IconComp = item.icon;
                 const isActive = !item.modal && activeView === item.id;
+                const labelTone = item.isLogout
+                  ? 'text-red-400 hover:bg-red-950/40 hover:text-red-300 font-semibold'
+                  : item.accentColor
+                  ? 'text-amber-300 hover:bg-slate-800/80 font-semibold'
+                  : isActive
+                  ? 'bg-[#1e3a8a] text-white font-semibold border-l-2 border-[#f59e0b] shadow-sm'
+                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white font-medium';
+                const iconColor = item.isLogout
+                  ? '#f87171'
+                  : item.accentColor
+                  ? '#fbbf24'
+                  : isActive
+                  ? '#f59e0b'
+                  : '#94a3b8';
+
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => handleSidebarClick(item)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-[13px] text-left transition cursor-pointer ${
-                      isActive
-                        ? 'bg-slate-100 text-[#1e3a8a] font-semibold'
-                        : 'text-[#334155] hover:bg-slate-50 font-normal'
-                    }`}
-                    style={item.accentColor ? { color: item.accentColor, fontWeight: 600 } : undefined}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] text-left transition cursor-pointer ${labelTone}`}
                   >
                     <IconComp
-                      size={16}
+                      size={15}
                       className="shrink-0"
-                      style={{ color: item.accentColor || '#314d67' }}
+                      style={{ color: iconColor }}
                     />
                     <span className="truncate">{item.label}</span>
                   </button>
@@ -592,35 +621,36 @@ export default function DashboardPage() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top White Bar matching screenshot */}
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between sticky top-0 z-30">
+        {/* Top Bar */}
+        <header className="bg-white/95 backdrop-blur border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenu(true)}
-              className="md:hidden p-1.5 rounded text-[#1e3a8a] hover:bg-slate-100 cursor-pointer"
+              className="md:hidden p-1.5 rounded-lg text-[#0f172a] hover:bg-slate-100 cursor-pointer"
             >
               <Menu size={20} />
             </button>
-            <div>
-              <span className="inline-block bg-[#22c55e] text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 bg-[#0f172a] text-[#fbbf24] text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-wide">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 {user.isStaffAccount ? (user.staffPermissionRole || 'STAFF') : 'OWNER'}
               </span>
-              <div className="text-[11px] text-[#16a34a] font-medium hidden sm:block">
-                Use Ctrl+K to select sidebar menu
-              </div>
+              <span className="text-[11px] text-slate-500 font-medium hidden sm:inline-flex items-center gap-1">
+                Press <kbd className="px-1.5 py-0.5 text-[10px] font-bold bg-slate-100 border border-slate-200 rounded text-[#0f172a]">Ctrl+K</kbd> to jump
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 sm:gap-6">
+          <div className="flex items-center gap-4 sm:gap-5">
             {whatsappNumber && (
               <a
                 href={whatsappDirectUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#16a34a] hover:underline"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition"
               >
-                <MessageCircle size={17} className="text-[#25D366]" />
+                <MessageCircle size={15} className="text-[#25D366]" />
                 {(phoneDisplay || whatsappNumber).replace(/\s+/g, '')}
               </a>
             )}
@@ -629,27 +659,27 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setCompanyDropdown((p) => !p)}
-                className="flex items-center gap-2.5 text-left cursor-pointer"
+                className="flex items-center gap-2.5 text-left px-2 py-1 rounded-xl hover:bg-slate-100 transition cursor-pointer"
               >
-                <div className="w-8 h-8 rounded-full bg-[#1e3a8a] text-white font-bold text-sm flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-full bg-[#1e3a8a] text-white font-bold text-sm flex items-center justify-center shrink-0 ring-2 ring-[#f59e0b]/40">
                   {avatarInitial}
                 </div>
                 <div className="hidden sm:block leading-tight">
-                  <div className="text-xs font-bold text-[#223354]">{companyDisplay}</div>
+                  <div className="text-xs font-bold text-[#0f172a]">{companyDisplay}</div>
                   <div className="text-[11px] text-slate-500">{user.city || user.email}</div>
                 </div>
                 <ChevronDown size={15} className="text-slate-500" />
               </button>
 
               {companyDropdown && (
-                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border border-slate-200 py-1 z-50 text-xs">
+                <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs">
                   <button
                     type="button"
                     onClick={() => {
                       setCompanyDropdown(false);
                       setActiveView('business-profile');
                     }}
-                    className="w-full text-left px-4 py-2 hover:bg-slate-100 font-semibold cursor-pointer"
+                    className="w-full text-left px-4 py-2 hover:bg-slate-50 font-semibold text-[#0f172a] cursor-pointer"
                   >
                     Business Profile (Alt+P)
                   </button>
@@ -659,7 +689,7 @@ export default function DashboardPage() {
                       setCompanyDropdown(false);
                       setActiveView('software-settings');
                     }}
-                    className="w-full text-left px-4 py-2 hover:bg-slate-100 font-semibold cursor-pointer"
+                    className="w-full text-left px-4 py-2 hover:bg-slate-50 font-semibold text-[#0f172a] cursor-pointer"
                   >
                     Software Settings (Alt+S)
                   </button>
@@ -680,8 +710,90 @@ export default function DashboardPage() {
         {/* Main Workspace Body */}
         <main className="p-4 sm:p-6 flex-1">
           {error && (
-            <div className="mb-4 p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm">
+            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
               {error}
+            </div>
+          )}
+
+          {hasLoadedOnce && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+              <button
+                type="button"
+                onClick={() => hasTaskPermission(user, 'SITES_MANAGE') && setActiveView('sites')}
+                className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm hover:border-[#1e3a8a]/40 hover:shadow transition text-left cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Open Sites</span>
+                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-[#1e3a8a] flex items-center justify-center">
+                    <Building2 size={15} />
+                  </div>
+                </div>
+                <div className="mt-1.5 text-xl font-extrabold text-[#0f172a]">
+                  {hasTaskPermission(user, 'SITES_MANAGE') ? dashboardKpis.openSites : '—'}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  {hasTaskPermission(user, 'SITES_MANAGE') ? `${dashboardKpis.totalSites} total sites` : 'Restricted'}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => hasTaskPermission(user, 'REPORTS_VIEW') && setActiveView('party-ledger')}
+                className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm hover:border-[#f59e0b]/60 hover:shadow transition text-left cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pending Party Due</span>
+                  <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                    <IndianRupee size={15} />
+                  </div>
+                </div>
+                <div className="mt-1.5 text-xl font-extrabold text-[#0f172a]">
+                  {hasTaskPermission(user, 'SITES_MANAGE')
+                    ? `₹${dashboardKpis.totalPendingDue.toLocaleString('en-IN')}`
+                    : '—'}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Across registered sites</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => hasTaskPermission(user, 'INVENTORY_MANAGE') && setActiveView('godown-stock')}
+                className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm hover:border-emerald-400/60 hover:shadow transition text-left cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Godown Stock</span>
+                  <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                    <Boxes size={15} />
+                  </div>
+                </div>
+                <div className="mt-1.5 text-xl font-extrabold text-[#0f172a]">
+                  {hasTaskPermission(user, 'INVENTORY_MANAGE') ? dashboardKpis.availableStock.toLocaleString('en-IN') : '—'}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  {hasTaskPermission(user, 'INVENTORY_MANAGE')
+                    ? `${dashboardKpis.issuedStock.toLocaleString('en-IN')} currently on rent`
+                    : 'Restricted'}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => hasTaskPermission(user, 'REPORTS_VIEW') && setActiveView('invoice-register')}
+                className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm hover:border-[#1e3a8a]/40 hover:shadow transition text-left cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Rental Invoices</span>
+                  <div className="w-7 h-7 rounded-lg bg-slate-100 text-[#0f172a] flex items-center justify-center">
+                    <FileText size={15} />
+                  </div>
+                </div>
+                <div className="mt-1.5 text-xl font-extrabold text-[#0f172a]">
+                  {hasTaskPermission(user, 'INVOICES_MANAGE') || hasTaskPermission(user, 'REPORTS_VIEW')
+                    ? dashboardKpis.invoiceCount
+                    : '—'}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Billed &amp; recorded</div>
+              </button>
             </div>
           )}
 

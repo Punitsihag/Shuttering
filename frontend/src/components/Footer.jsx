@@ -33,28 +33,30 @@ export default function Footer() {
   } = useBranding();
   const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
   return (
-    <footer className="bg-[#1e3a8a] text-white pt-10 pb-7 md:pt-14 md:pb-9">
+    <footer className="bg-[#0f172a] text-slate-200 pt-12 pb-8 border-t border-white/10">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-8">
           {/* Column 1 */}
           <div className="md:col-span-4">
             <div className="flex items-center gap-3 mb-4">
               {effectiveLogoUrl && (
-                <img
-                  src={effectiveLogoUrl}
-                  alt={displayBrand}
-                  className="w-[48px] h-[36px] object-contain rounded shrink-0"
-                />
+                <div className="w-11 h-9 rounded-lg bg-[#1e3a8a] border border-white/15 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                  <img
+                    src={effectiveLogoUrl}
+                    alt={displayBrand}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
               )}
               {brandName && (
-                <span className="text-lg font-bold text-white leading-snug">{brandName}</span>
+                <span className="text-base font-extrabold text-white leading-snug">{brandName}</span>
               )}
             </div>
-            <p className="text-sm text-white/85 leading-relaxed mb-4">
+            <p className="text-sm text-slate-300 leading-relaxed mb-4">
               {tagline || 'Complete scaffolding & shuttering rental billing, inventory, GST & challan management software built for businesses across India.'}
             </p>
-            <p className="text-sm text-white/85 font-bold">© 2026 {displayBrand}</p>
-            <p className="text-sm text-white/80">All rights reserved.</p>
+            <p className="text-xs text-[#f59e0b] font-bold tracking-wide uppercase">© 2026 {displayBrand}</p>
+            <p className="text-xs text-slate-400 mt-0.5">All rights reserved.</p>
           </div>
 
           {/* Column 2: Quick Links */}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Menu, RefreshCw, X, XCircle } from 'lucide-react';
+import { CheckCircle2, LogOut, Menu, RefreshCw, X, XCircle } from 'lucide-react';
 import { apiRequest, clearAuthSession, getStoredUser } from '../api/client';
 import { useBranding } from '../context/BrandingContext';
 import { buildAllTasksMap, TASK_DEFINITIONS } from '../constants/taskPermissions';
@@ -375,15 +375,25 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={loadData}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#0f172a] cursor-pointer disabled:opacity-60 shrink-0"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={loadData}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#0f172a] cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-bold text-red-700 cursor-pointer transition"
+            >
+              <LogOut size={13} />
+              Logout
+            </button>
+          </div>
         </header>
 
         {/* Workspace Content */}
