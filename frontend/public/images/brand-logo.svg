@@ -1,5 +1,6 @@
 <img
-  src="https://res.cloudinary.com/gtpjyvws/image/upload/copy_of_skywinn.svg"
-  alt="Shuttering Logo"
-  className="h-12 w-auto object-contain"
+  src="/images/skywinn-logo.webp"
+  alt="SKYWINN Scaffolding Logo"
+  className="h-14 w-auto object-contain"
+  loading="eager"
 />
