@@ -478,6 +478,7 @@ export function GodownStockView({
   onOpenAddSizes,
   onEditItem,
   onDeleteItem,
+  onDeleteAllItems,
   onViewHistory,
 }) {
   const [search, setSearch] = useState('');
@@ -607,6 +608,18 @@ export function GodownStockView({
             onChange={(e) => setSearch(e.target.value)}
             className="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-[4px] w-44 sm:w-52 focus:outline-none focus:border-[#2c4762]"
           />
+
+          {onDeleteAllItems && (
+            <button
+              type="button"
+              disabled={(inventory || []).length === 0}
+              onClick={onDeleteAllItems}
+              className="h-[40px] px-3.5 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Trash2 size={14} />
+              Delete All
+            </button>
+          )}
 
           <button
             type="button"

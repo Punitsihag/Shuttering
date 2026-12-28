@@ -873,6 +873,27 @@ export default function MasterDataView({ user, onBack }) {
     }
   };
 
+  const handleClearSection = async () => {
+    const secMeta = SECTIONS.find((s) => s.id === activeSection);
+    if (!window.confirm(`Delete ALL entries in "${secMeta?.label}" for ${formatMonthLabel(month)}? This cannot be undone.`)) return;
+    try {
+      await apiRequest(`/api/company/master-sheet/section?month=${encodeURIComponent(month)}&section=${encodeURIComponent(activeSection)}`, { method: 'DELETE' });
+      await loadData(month);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleDeleteMonth = async () => {
+    if (!window.confirm(`Delete ALL master data across EVERY section for ${formatMonthLabel(month)}? This cannot be undone.`)) return;
+    try {
+      await apiRequest(`/api/company/master-sheet/month?month=${encodeURIComponent(month)}`, { method: 'DELETE' });
+      await loadData(month);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
   const handleExportPdf = () => {
     const secMeta = SECTIONS.find((s) => s.id === activeSection);
     const isProdLike = activeSection === 'PRODUCTION_REPORT' || activeSection === 'LOADING_UNLOADING';
@@ -962,6 +983,22 @@ export default function MasterDataView({ user, onBack }) {
             className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold cursor-pointer"
           >
             <RefreshCw size={13} /> Import Nov Excel
+          </button>
+          <button
+            type="button"
+            onClick={handleClearSection}
+            disabled={sectionRows.length === 0}
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 text-xs font-bold cursor-pointer"
+          >
+            <Trash2 size={13} /> Delete All (Tab)
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteMonth}
+            disabled={entries.length === 0}
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+          >
+            <Trash2 size={13} /> Delete Month
           </button>
           <button
             type="button"

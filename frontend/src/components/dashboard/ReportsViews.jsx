@@ -603,6 +603,7 @@ export function ChallanRegisterView({
   onUpdateChallanLine,
   onDeleteChallanLine,
   onDeleteChallanGroup,
+  onDeleteAllChallans,
 }) {
   const [gstFilter, setGstFilter] = useState('All'); // GST | Non GST | All
   const [fy, setFy] = useState('2026-27');
@@ -712,6 +713,18 @@ export function ChallanRegisterView({
           >
             PDF
           </button>
+
+          {onDeleteAllChallans && (
+            <button
+              type="button"
+              disabled={grouped.length === 0}
+              onClick={onDeleteAllChallans}
+              className="h-[40px] px-4 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 size={15} />
+              Delete All
+            </button>
+          )}
 
           <button
             type="button"

@@ -50,6 +50,7 @@ export function SitesView({
   onOpenNewSite,
   onEditSite,
   onDeleteSite,
+  onDeleteAllSites,
   onQuickAction,
   onChangeStatus,
 }) {
@@ -209,6 +210,18 @@ export function SitesView({
             }}
             className="px-[14px] py-[8.5px] text-[15px] bg-white border border-slate-300 rounded-[4px] w-48 sm:w-56 focus:outline-none focus:border-[#314d67]"
           />
+
+          {onDeleteAllSites && (
+            <button
+              type="button"
+              disabled={(sites || []).length === 0}
+              onClick={onDeleteAllSites}
+              className="h-[41.5px] px-4 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 font-bold text-[13px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Trash2 size={15} />
+              DELETE ALL
+            </button>
+          )}
 
           <button
             type="button"
@@ -553,6 +566,7 @@ export function PartiesView({
   onOpenAddParty,
   onEditParty,
   onDeleteParty,
+  onDeleteAllParties,
 }) {
   const [search, setSearch] = useState('');
   const [rowsPerPage, setRowsPerPage] = useState(50);
@@ -599,6 +613,17 @@ export function PartiesView({
             }}
             className="px-[14px] py-[8.5px] text-[15px] bg-white border border-slate-300 rounded-[4px] w-48 sm:w-56 focus:outline-none focus:border-[#314d67]"
           />
+          {onDeleteAllParties && (
+            <button
+              type="button"
+              disabled={(parties || []).length === 0}
+              onClick={onDeleteAllParties}
+              className="h-[41.5px] px-4 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 font-bold text-[13px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Trash2 size={15} />
+              DELETE ALL
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenAddParty}

@@ -888,6 +888,17 @@ export default function DashboardPage() {
                       handleModalSubmit(`/api/company/sites/${s.id}`, 'DELETE', {});
                     }
                   } : undefined}
+                  onDeleteAllSites={hasTaskPermission(user, 'SITES_MANAGE') ? async () => {
+                    if (!window.confirm('Delete ALL unlinked sites? Sites with challans, invoices, or payments will be skipped safely.')) return;
+                    try {
+                      const res = await apiRequest('/api/company/sites/clear', { method: 'DELETE' });
+                      if (res?.message) alert(res.message);
+                      await loadAll();
+                      await loadReports();
+                    } catch (err) {
+                      alert(err.message);
+                    }
+                  } : undefined}
                   onQuickAction={(siteId, type) => {
                     setPreselectedSiteId(siteId);
                     setModalType(type);
@@ -914,6 +925,16 @@ export default function DashboardPage() {
                       handleModalSubmit(`/api/company/parties/${id}`, 'DELETE', {});
                     }
                   }}
+                  onDeleteAllParties={hasTaskPermission(user, 'PARTIES_MANAGE') ? async () => {
+                    if (!window.confirm('Delete ALL parties? This cannot be undone.')) return;
+                    try {
+                      const res = await apiRequest('/api/company/parties/clear', { method: 'DELETE' });
+                      if (res?.message) alert(res.message);
+                      await loadAll();
+                    } catch (err) {
+                      alert(err.message);
+                    }
+                  } : undefined}
                 />
               )}
 
@@ -1017,6 +1038,17 @@ export default function DashboardPage() {
                     setInvModal('edit-item');
                   }}
                   onDeleteItem={(id) => handleModalSubmit(`/api/company/inventory/${id}`, 'DELETE', {})}
+                  onDeleteAllItems={hasTaskPermission(user, 'INVENTORY_MANAGE') ? async () => {
+                    if (!window.confirm('Delete ALL unissued & unlinked inventory items? Items linked to challans or currently issued will be skipped safely.')) return;
+                    try {
+                      const res = await apiRequest('/api/company/inventory/clear', { method: 'DELETE' });
+                      if (res?.message) alert(res.message);
+                      await loadAll();
+                      await loadReports();
+                    } catch (err) {
+                      alert(err.message);
+                    }
+                  } : undefined}
                   onViewHistory={openItemHistory}
                 />
               )}
@@ -1122,6 +1154,23 @@ export default function DashboardPage() {
                               `/api/company/challans/group?challanNumber=${encodeURIComponent(challanNumber)}&siteId=${siteId}`,
                               { method: 'DELETE' }
                             );
+                            await loadAll();
+                            await loadReports();
+                          } catch (err) {
+                            alert(err.message);
+                          }
+                        }
+                      : undefined
+                  }
+                  onDeleteAllChallans={
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                      ? async () => {
+                          const mode = activeView === 'delivery-challans' ? 'OUT' : 'IN';
+                          const label = mode === 'OUT' ? 'Delivery (Issue)' : 'Receiving';
+                          if (!window.confirm(`Delete ALL ${label} challans and restore their stock? This cannot be undone.`)) return;
+                          try {
+                            const res = await apiRequest(`/api/company/challans/clear?mode=${mode}`, { method: 'DELETE' });
+                            if (res?.message) alert(res.message);
                             await loadAll();
                             await loadReports();
                           } catch (err) {
