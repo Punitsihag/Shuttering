@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  Bell,
   Boxes,
   Building2,
   ChevronDown,
@@ -20,6 +21,7 @@ import { apiRequest, clearAuthSession, getStoredUser, saveAuthSession } from '..
 import { useBranding } from '../context/BrandingContext';
 import { SIDEBAR_TASK_MAP, hasTaskPermission } from '../constants/taskPermissions';
 import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
+import DashboardHomeView from '../components/dashboard/DashboardHomeView';
 import { CoreActionModal } from '../components/dashboard/CoreModals';
 import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
 import { BulkInvoicesView } from '../components/dashboard/BulkInvoicesView';
@@ -84,7 +86,7 @@ export default function DashboardPage() {
   const displayBrand = brandName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
   const [user, setUser] = useState(() => getStoredUser());
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [activeView, setActiveView] = useState('sites');
+  const [activeView, setActiveView] = useState('dashboard');
   const [menuSearch, setMenuSearch] = useState('');
   const [companyDropdown, setCompanyDropdown] = useState(false);
 
@@ -526,41 +528,29 @@ export default function DashboardPage() {
   };
 
   const sidebarNav = (
-    <div className="h-full bg-[#0f172a] text-slate-200 border-r border-slate-800 flex flex-col select-none">
+    <div className="h-full bg-[#082447] text-slate-200 border-r border-white/10 flex flex-col select-none">
       {/* Brand Logo Block */}
-      <div className="h-14 px-3.5 border-b border-slate-800 flex items-center gap-2.5 shrink-0">
+      <button
+        type="button"
+        onClick={() => setActiveView('dashboard')}
+        className="h-16 px-4 border-b border-white/10 flex items-center gap-3 shrink-0 text-left cursor-pointer hover:bg-white/5 transition"
+      >
         {effectiveLogoUrl && (
-          <div className="w-9 h-9 rounded-lg bg-white border border-white/20 shadow-sm p-1 flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-10 h-10 rounded-lg bg-white shadow-sm p-1 flex items-center justify-center shrink-0 overflow-hidden">
             <img src={effectiveLogoUrl} alt={displayBrand} className="w-full h-full object-contain" />
           </div>
         )}
-        {brandName && (
-          <span className="font-bold text-[12px] text-white tracking-tight leading-tight line-clamp-2">
-            {brandName}
-          </span>
-        )}
-      </div>
-
-      {/* Search menu... */}
-      <div className="p-2.5 border-b border-slate-800/80 shrink-0">
-        <div className="relative">
-          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            ref={menuSearchRef}
-            type="text"
-            placeholder="Search menu... (Ctrl+K)"
-            value={menuSearch}
-            onChange={(e) => setMenuSearch(e.target.value)}
-            className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-900/90 text-slate-200 placeholder-slate-400 border border-slate-700 rounded-lg focus:outline-none focus:border-[#f59e0b] transition"
-          />
+        <div className="min-w-0 leading-tight">
+          <div className="font-extrabold text-[15px] text-white tracking-wide truncate">SKYWINN</div>
+          <div className="text-[11px] font-medium text-sky-200/80 truncate">Rental App</div>
         </div>
-      </div>
+      </button>
 
       {/* Scrollable Groups */}
       <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
         {filteredSidebarGroups.map((group) => (
           <div key={group.group}>
-            <div className="px-2.5 mb-1.5 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+            <div className="px-3 mb-1.5 text-[10px] font-bold tracking-wider text-sky-200/50 uppercase">
               {group.group}
             </div>
             <div className="space-y-0.5">
@@ -568,29 +558,25 @@ export default function DashboardPage() {
                 const IconComp = item.icon;
                 const isActive = !item.modal && activeView === item.id;
                 const labelTone = item.isLogout
-                  ? 'text-red-400 hover:bg-red-950/40 hover:text-red-300 font-semibold'
-                  : item.accentColor
-                  ? 'text-amber-300 hover:bg-slate-800/80 font-semibold'
+                  ? 'text-red-300 hover:bg-red-950/40 hover:text-red-200 font-semibold'
                   : isActive
-                  ? 'bg-[#1e3a8a] text-white font-semibold border-l-2 border-[#f59e0b] shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white font-medium';
+                  ? 'bg-[#1261d4] text-white font-semibold shadow-sm'
+                  : 'text-slate-200/90 hover:bg-white/10 hover:text-white font-medium';
                 const iconColor = item.isLogout
-                  ? '#f87171'
-                  : item.accentColor
-                  ? '#fbbf24'
+                  ? '#fca5a5'
                   : isActive
-                  ? '#f59e0b'
-                  : '#94a3b8';
+                  ? '#ffffff'
+                  : '#93c5fd';
 
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => handleSidebarClick(item)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] text-left transition cursor-pointer ${labelTone}`}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[12.5px] text-left transition cursor-pointer ${labelTone}`}
                   >
                     <IconComp
-                      size={15}
+                      size={16}
                       className="shrink-0"
                       style={{ color: iconColor }}
                     />
@@ -602,14 +588,28 @@ export default function DashboardPage() {
           </div>
         ))}
       </div>
+
+      {/* Bottom Brand Footer */}
+      <div className="px-4 py-3 border-t border-white/10 flex items-center gap-2.5 shrink-0">
+        {effectiveLogoUrl && (
+          <div className="w-8 h-8 rounded-md bg-white p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+            <img src={effectiveLogoUrl} alt={displayBrand} className="w-full h-full object-contain" />
+          </div>
+        )}
+        <div className="leading-tight min-w-0">
+          <div className="text-[12px] font-extrabold text-white tracking-wide truncate">SKYWINN</div>
+          <div className="text-[10px] text-sky-200/70 truncate">Scaffolding &amp; Shuttering</div>
+        </div>
+      </div>
     </div>
   );
 
   const companyDisplay = [user.companyName, user.state].filter(Boolean).join(' - ') || 'My Company';
-  const avatarInitial = (user.companyName || user.fullName || 'C').charAt(0).toUpperCase();
+  const avatarInitial = (user.fullName || user.companyName || 'C').charAt(0).toUpperCase();
+  const notifCount = Math.min(99, sites.filter((s) => Number(s.balanceDue || 0) > 0).length);
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] flex">
+    <div className="min-h-screen bg-[#f3f6fb] flex">
       {/* Desktop Sidebar */}
       <aside className="hidden md:block w-60 shrink-0">
         <div className="w-60 h-screen sticky top-0">{sidebarNav}</div>
@@ -625,54 +625,72 @@ export default function DashboardPage() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar */}
-        <header className="bg-white/95 backdrop-blur border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center gap-3">
+        {/* Top Navy Bar matching reference screenshot */}
+        <header className="bg-[#0b2c59] text-white px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sticky top-0 z-30 shadow-sm">
+          <div className="flex items-center gap-3 flex-1 max-w-xl">
             <button
               type="button"
               onClick={() => setMobileMenu(true)}
-              className="md:hidden p-1.5 rounded-lg text-[#0f172a] hover:bg-slate-100 cursor-pointer"
+              className="md:hidden p-1.5 rounded-lg text-white hover:bg-white/10 cursor-pointer"
             >
               <Menu size={20} />
             </button>
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 bg-[#0f172a] text-[#fbbf24] text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-wide">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                {user.isStaffAccount ? (user.staffPermissionRole || 'STAFF') : 'OWNER'}
-              </span>
-              <span className="text-[11px] text-slate-500 font-medium hidden sm:inline-flex items-center gap-1">
-                Press <kbd className="px-1.5 py-0.5 text-[10px] font-bold bg-slate-100 border border-slate-200 rounded text-[#0f172a]">Ctrl+K</kbd> to jump
-              </span>
+            <div className="relative flex-1 max-w-md">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                ref={menuSearchRef}
+                type="text"
+                placeholder="Search menu, items, reports... (Ctrl+K)"
+                value={menuSearch}
+                onChange={(e) => setMenuSearch(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-white text-[#0d2c54] placeholder-slate-400 rounded-full focus:outline-none focus:ring-2 focus:ring-sky-400 transition shadow-inner"
+              />
             </div>
           </div>
 
-          <div className="flex items-center gap-4 sm:gap-5">
+          <div className="flex items-center gap-3 sm:gap-4">
             {whatsappNumber && (
               <a
                 href={whatsappDirectUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition"
+                className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition"
               >
-                <MessageCircle size={15} className="text-[#25D366]" />
+                <MessageCircle size={14} className="text-[#4ade80]" />
                 {(phoneDisplay || whatsappNumber).replace(/\s+/g, '')}
               </a>
             )}
+
+            <button
+              type="button"
+              title="Sites with pending balance"
+              onClick={() => hasTaskPermission(user, 'SITES_VIEW') && setActiveView('sites')}
+              className="relative p-2 rounded-full hover:bg-white/10 text-white transition cursor-pointer"
+            >
+              <Bell size={18} />
+              {notifCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                  {notifCount}
+                </span>
+              )}
+            </button>
 
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setCompanyDropdown((p) => !p)}
-                className="flex items-center gap-2.5 text-left px-2 py-1 rounded-xl hover:bg-slate-100 transition cursor-pointer"
+                className="flex items-center gap-2.5 text-left px-2 py-1 rounded-xl hover:bg-white/10 transition cursor-pointer"
               >
-                <div className="w-8 h-8 rounded-full bg-[#1e3a8a] text-white font-bold text-sm flex items-center justify-center shrink-0 ring-2 ring-[#f59e0b]/40">
+                <div className="w-9 h-9 rounded-full bg-[#1261d4] text-white font-bold text-sm flex items-center justify-center shrink-0 ring-2 ring-white/30">
                   {avatarInitial}
                 </div>
                 <div className="hidden sm:block leading-tight">
-                  <div className="text-xs font-bold text-[#0f172a]">{companyDisplay}</div>
-                  <div className="text-[11px] text-slate-500">{user.city || user.email}</div>
+                  <div className="text-xs font-bold text-white">{user.fullName || companyDisplay}</div>
+                  <div className="text-[11px] text-sky-200/80">
+                    {user.isStaffAccount ? (user.staffPermissionRole || 'Staff') : 'Owner · Operations'}
+                  </div>
                 </div>
-                <ChevronDown size={15} className="text-slate-500" />
+                <ChevronDown size={15} className="text-sky-200" />
               </button>
 
               {companyDropdown && (
@@ -719,7 +737,7 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {hasLoadedOnce && (
+          {hasLoadedOnce && activeView !== 'dashboard' && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
               <button
                 type="button"
@@ -812,6 +830,31 @@ export default function DashboardPage() {
             </div>
           ) : (
             <>
+              {/* 0. DASHBOARD OVERVIEW */}
+              {activeView === 'dashboard' && (
+                <DashboardHomeView
+                  user={user}
+                  brandName={brandName}
+                  inventory={inventory}
+                  challans={challans}
+                  sites={sites}
+                  parties={parties}
+                  invoices={invoices}
+                  onNavigate={(view) => setActiveView(view)}
+                  onOpenModal={(target) => {
+                    setPreselectedSiteId('');
+                    if (target === 'add-stock') {
+                      setPreselectedItemId('');
+                      setInvModal('stock-qty');
+                    } else if (target === 'open-site') {
+                      setSpModal('open-site');
+                    } else {
+                      setModalType(target);
+                    }
+                  }}
+                />
+              )}
+
               {/* 1. SITES (Alt+F2) */}
               {activeView === 'sites' && (
                 <SitesView
@@ -1346,6 +1389,7 @@ export default function DashboardPage() {
             modalType={modalType}
             sites={sites}
             inventory={inventory}
+            challans={challans}
             invoices={invoices}
             settings={settings}
             preselectedSiteId={preselectedSiteId}
