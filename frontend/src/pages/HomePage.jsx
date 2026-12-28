@@ -7,7 +7,6 @@ import {
   Headphones,
   MonitorSmartphone,
   Package,
-  PlayCircle,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -42,7 +41,6 @@ export default function HomePage() {
   const {
     brandName,
     whatsappNumber,
-    whatsappDemoUrl,
     whatsappDirectUrl,
     phoneDisplay,
     playStoreUrl,
@@ -82,20 +80,19 @@ export default function HomePage() {
           {/* Top Pill Row */}
           <div className="flex flex-wrap items-center justify-center gap-3 mb-4">
             <Link
-              to="/video-tutorials?video=business-profile"
-              className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur text-white font-bold text-sm px-4 py-2 rounded-lg border border-white/20 transition"
+              to="/login"
+              className="inline-flex items-center gap-2 bg-[#f59e0b] hover:bg-[#d97706] text-[#0f172a] font-extrabold text-sm px-5 py-2 rounded-lg shadow transition"
             >
-              <PlayCircle size={17} className="text-[#f59e0b]" />
-              Watch demo videos
+              Open Dashboard
             </Link>
             {whatsappNumber && (
               <a
-                href={whatsappDemoUrl}
+                href={whatsappDirectUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur text-white font-bold text-sm px-4 py-2 rounded-lg border border-white/20 transition"
               >
-                🚀 Book Free Demo
+                Contact Support
               </a>
             )}
           </div>

@@ -935,7 +935,9 @@ public class CompanyErpController {
         }
         requireChallanTask(user, type);
 
-        String challanNumber = generateChallanNumber(company, type);
+        String challanNumber = !isBlank(req.challanNumber())
+                ? req.challanNumber().trim()
+                : generateChallanNumber(company, type);
         Challan saved = applyChallanLine(
                 company, site, item, type, req.quantity(), 0,
                 req.ratePerDay(), req.transportCharge(), req.damagedCharge(), req.advanceOrDeposit(),
@@ -973,7 +975,9 @@ public class CompanyErpController {
         }
         requireChallanTask(user, baseType);
 
-        String sharedChallanNo = generateChallanNumber(company, baseType);
+        String sharedChallanNo = !isBlank(req.challanNumber())
+                ? req.challanNumber().trim()
+                : generateChallanNumber(company, baseType);
         List<ChallanDto> saved = new ArrayList<>();
         BigDecimal advanceOrDeposit = req.advanceOrDeposit() != null ? req.advanceOrDeposit() : BigDecimal.ZERO;
         BigDecimal cartage = req.transportCharge() != null ? req.transportCharge() : BigDecimal.ZERO;
@@ -1577,14 +1581,27 @@ public class CompanyErpController {
 
     private String generateChallanNumber(ShutteringCompany company, ChallanType type) {
         CompanySettings settings = getOrInitSettings(company);
-        long count = challanRepository.countByCompanyId(company.getId()) + 1;
         String prefix = switch (type) {
-            case ISSUE -> settings.getChallanPrefix();
-            case RECEIVE, RECEIVE_EXCESS -> settings.getReceivingPrefix();
+            case ISSUE -> !isBlank(settings.getChallanPrefix()) ? settings.getChallanPrefix().trim() : "IH-";
+            case RECEIVE, RECEIVE_EXCESS -> !isBlank(settings.getReceivingPrefix()) ? settings.getReceivingPrefix().trim() : "RH-";
             case LOST -> "LC-";
             case TRANSFER_OUT, TRANSFER_IN -> "TR-";
         };
-        return prefix + String.format("%04d", count);
+        if ("DC".equalsIgnoreCase(prefix)) prefix = "IH-";
+        if ("RC".equalsIgnoreCase(prefix)) prefix = "RH-";
+        int digits = (settings.getChallanDigits() != null && settings.getChallanDigits() > 0) ? settings.getChallanDigits() : 3;
+        java.util.Set<String> existing = challanRepository.findByCompanyIdOrderByCreatedAtDesc(company.getId()).stream()
+                .map(Challan::getChallanNumber)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toSet());
+        int seq = 1;
+        while (true) {
+            String candidate = prefix + String.format("%0" + digits + "d", seq);
+            if (!existing.contains(candidate)) {
+                return candidate;
+            }
+            seq++;
+        }
     }
 
     private Challan applyChallanLine(

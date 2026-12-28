@@ -45,7 +45,7 @@ public class CompanySettings {
     private String godownState;
 
     @Builder.Default
-    private String hsnCode = "730800";
+    private String hsnCode = "730890";
     @Builder.Default
     private String sacCode = "995457";
     private Boolean applySacOnRental;
@@ -59,9 +59,9 @@ public class CompanySettings {
 
     // Invoice & Challan Settings
     @Builder.Default
-    private String challanPrefix = "DC";
+    private String challanPrefix = "IH-";
     @Builder.Default
-    private String receivingPrefix = "RC";
+    private String receivingPrefix = "RH-";
     private Integer challanDigits;
     private String challanFormat;
     @Column(length = 1000)

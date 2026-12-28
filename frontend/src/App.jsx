@@ -5,9 +5,6 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
 import ProductsPage from './pages/ProductsPage';
-import VideoTutorialsPage from './pages/VideoTutorialsPage';
-import TutorialsPage from './pages/TutorialsPage';
-import TutorialDetailPage from './pages/TutorialDetailPage';
 import BlogPage from './pages/BlogPage';
 import BlogDetailPage from './pages/BlogDetailPage';
 import AboutPage from './pages/AboutPage';
@@ -45,9 +42,6 @@ export default function App() {
         <Route element={<MarketingLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/products" element={<ProductsPage />} />
-          <Route path="/video-tutorials" element={<VideoTutorialsPage />} />
-          <Route path="/tutorials" element={<TutorialsPage />} />
-          <Route path="/tutorials/:slug" element={<TutorialDetailPage />} />
           <Route path="/blog" element={<BlogPage />} />
           <Route path="/blog/:slug" element={<BlogDetailPage />} />
           <Route path="/about" element={<AboutPage />} />

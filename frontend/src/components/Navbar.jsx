@@ -1,13 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronRight, Menu, X } from 'lucide-react';
+import { ChevronRight, Menu, X } from 'lucide-react';
 import { getStoredUser } from '../api/client';
 import { useBranding } from '../context/BrandingContext';
 
 const NAV_LINKS = [
   { label: 'HOME', path: '/' },
   { label: 'PRODUCTS', path: '/products' },
-  { label: 'TUTORIAL', path: '/tutorials', isTutorial: true },
   { label: 'BLOG', path: '/blog' },
   { label: 'ABOUT', path: '/about' },
   { label: 'CONTACT', path: '/contact' },
@@ -17,30 +16,14 @@ const NAV_LINKS = [
 export default function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const dropdownRef = useRef(null);
   const user = getStoredUser();
   const { brandName, effectiveLogoUrl, whatsappDirectUrl, whatsappNumber } = useBranding();
-
-  useEffect(() => {
-    function handleOutside(e) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setTutorialOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
 
   const isActive = (path) => {
     if (path === '/') return location.pathname === '/';
     return location.pathname.startsWith(path);
   };
-
-  const isTutorialActive =
-    location.pathname.startsWith('/tutorials') ||
-    location.pathname.startsWith('/video-tutorials');
 
   const dashboardPath = user?.role === 'ADMIN' ? '/admin' : '/dashboard/current-account';
 
@@ -68,60 +51,19 @@ export default function Navbar() {
         {/* Desktop Navigation */}
         <div className="hidden lg:flex items-center">
           <nav className="flex items-center gap-1">
-            {NAV_LINKS.map((item) =>
-              item.isTutorial ? (
-                <div key={item.label} className="relative" ref={dropdownRef}>
-                  <button
-                    type="button"
-                    onClick={() => setTutorialOpen((prev) => !prev)}
-                    className={`flex items-center gap-1 px-3 py-1.5 text-[13px] font-semibold rounded-md border-b-2 transition-colors cursor-pointer ${
-                      isTutorialActive
-                        ? 'border-[#f59e0b] text-white bg-white/10'
-                        : 'border-transparent text-slate-200 hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {item.label}
-                    <ChevronDown size={15} />
-                  </button>
-                  {tutorialOpen && (
-                    <div className="absolute left-0 mt-1 w-48 bg-white text-[#223354] rounded-md shadow-lg border border-black/10 py-1 z-50">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTutorialOpen(false);
-                          navigate('/video-tutorials?video=business-profile');
-                        }}
-                        className="w-full text-left px-4 py-2 text-sm font-medium hover:bg-slate-100 cursor-pointer"
-                      >
-                        Demo Videos
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTutorialOpen(false);
-                          navigate('/tutorials');
-                        }}
-                        className="w-full text-left px-4 py-2 text-sm font-medium hover:bg-slate-100 cursor-pointer"
-                      >
-                        Step-by-Step Guide
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <Link
-                  key={item.label}
-                  to={item.path}
-                  className={`px-3 py-1.5 text-[13px] font-semibold rounded-md border-b-2 transition-colors ${
-                    isActive(item.path)
-                      ? 'border-[#f59e0b] text-white bg-white/10'
-                      : 'border-transparent text-slate-200 hover:text-white hover:bg-white/10'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              )
-            )}
+            {NAV_LINKS.map((item) => (
+              <Link
+                key={item.label}
+                to={item.path}
+                className={`px-3 py-1.5 text-[13px] font-semibold rounded-md border-b-2 transition-colors ${
+                  isActive(item.path)
+                    ? 'border-[#f59e0b] text-white bg-white/10'
+                    : 'border-transparent text-slate-200 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {item.label}
+              </Link>
+            ))}
           </nav>
 
           <Link
@@ -180,8 +122,6 @@ export default function Navbar() {
               {[
                 { label: 'HOME', to: '/' },
                 { label: 'PRODUCTS', to: '/products' },
-                { label: 'Demo Videos', to: '/video-tutorials?video=business-profile' },
-                { label: 'Step-by-Step Guide', to: '/tutorials' },
                 { label: 'BLOG', to: '/blog' },
                 { label: 'ABOUT', to: '/about' },
                 { label: 'CONTACT', to: '/contact' },

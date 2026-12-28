@@ -8,7 +8,6 @@ const QUICK_LINKS = [
   { label: 'About Us', to: '/about' },
   { label: 'Pricing', to: '/pricing' },
   { label: 'Contact Us', to: '/contact' },
-  { label: 'Tutorials', to: '/tutorials' },
 ];
 
 const LEGAL_LINKS = [

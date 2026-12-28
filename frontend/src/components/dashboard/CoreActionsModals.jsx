@@ -99,10 +99,35 @@ function SiteSelectRow({
  * - challan-lost     -> LOST OR DAMAGE
  * - site-transfer    -> SITE TRANSFER
  * ==========================================================================*/
+function suggestNextChallanNo(modalType, challans, settings) {
+  let prefix = 'IH-';
+  if (modalType === 'challan-receive' || modalType === 'challan-excess') {
+    const raw = (settings?.receivingPrefix || '').trim();
+    prefix = !raw || raw.toUpperCase() === 'RC' ? 'RH-' : raw;
+  } else if (modalType === 'challan-lost') {
+    prefix = 'LC-';
+  } else if (modalType === 'site-transfer') {
+    prefix = 'TR-';
+  } else {
+    const raw = (settings?.challanPrefix || '').trim();
+    prefix = !raw || raw.toUpperCase() === 'DC' ? 'IH-' : raw;
+  }
+  const existing = new Set((challans || []).map((c) => String(c.challanNumber || '').trim()).filter(Boolean));
+  let seq = 1;
+  while (seq < 100000) {
+    const cand = `${prefix}${String(seq).padStart(3, '0')}`;
+    if (!existing.has(cand)) return cand;
+    seq += 1;
+  }
+  return `${prefix}001`;
+}
+
 function MultiChallanModal({
   modalType,
   sites,
   inventory,
+  challans,
+  settings,
   preselectedSiteId,
   onClose,
   onRefreshData,
@@ -156,6 +181,9 @@ function MultiChallanModal({
 
   const [siteId, setSiteId] = useState(preselectedSiteId ? String(preselectedSiteId) : '');
   const [toSiteId, setToSiteId] = useState('');
+  const [challanNumber, setChallanNumber] = useState(() =>
+    isTransfer ? '' : suggestNextChallanNo(modalType, challans, settings)
+  );
   const [draftItemId, setDraftItemId] = useState('');
   const [draftQty, setDraftQty] = useState('');
   const [draftExtra, setDraftExtra] = useState(''); // Rate, Excess Quantity, or Total Cost
@@ -167,7 +195,7 @@ function MultiChallanModal({
   const [transporterName, setTransporterName] = useState('');
   const [driverMobile, setDriverMobile] = useState('');
   const [ewayBillNo, setEwayBillNo] = useState('');
-  const [hsnCode, setHsnCode] = useState('730890');
+  const [hsnCode, setHsnCode] = useState(settings?.hsnCode || '730890');
   const [cartage, setCartage] = useState('');
   const [timeSlot, setTimeSlot] = useState(config.defaultTime);
   const [submitting, setSubmitting] = useState(false);
@@ -311,6 +339,7 @@ function MultiChallanModal({
         await onSubmit('/api/company/challans/batch', 'POST', {
           siteId: Number(siteId),
           type: config.type,
+          challanNumber: challanNumber.trim() || undefined,
           items: finalRows.map((r) => ({
             inventoryItemId: r.inventoryItemId,
             quantity: r.quantity,
@@ -380,6 +409,46 @@ function MultiChallanModal({
             onAddNewSite={onQuickAddSite}
             showRefresh={!isExcess}
           />
+        )}
+
+        {/* Prominent Manual Challan No. / HSN Code / Cartage Strip */}
+        {!isTransfer && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-[6px] p-3">
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">
+                Challan No. ({isReceive || isExcess ? 'e.g. RH-001' : isLost ? 'e.g. LC-001' : 'e.g. IH-001'})
+              </label>
+              <input
+                type="text"
+                placeholder={isReceive || isExcess ? 'RH-001' : isLost ? 'LC-001' : 'IH-001'}
+                value={challanNumber}
+                onChange={(e) => setChallanNumber(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-mono font-bold text-[#0d2c54] bg-white focus:outline-none focus:border-[#1261d4]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">HSN Code</label>
+              <input
+                type="text"
+                placeholder="730890"
+                value={hsnCode}
+                onChange={(e) => setHsnCode(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Cartage (₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Enter cartage / freight"
+                value={cartage}
+                onChange={(e) => setCartage(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
+              />
+            </div>
+          </div>
         )}
 
         {/* Receiving Challan helper link */}
@@ -551,28 +620,6 @@ function MultiChallanModal({
               placeholder="e.g. 9914676930"
               value={driverMobile}
               onChange={(e) => setDriverMobile(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">Cartage (₹)</label>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              placeholder="Cartage / Freight"
-              value={cartage}
-              onChange={(e) => setCartage(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">HSN Code</label>
-            <input
-              type="text"
-              placeholder="730890"
-              value={hsnCode}
-              onChange={(e) => setHsnCode(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
             />
           </div>
@@ -1239,6 +1286,7 @@ export function CoreActionDispatchModal({
   modalType,
   sites,
   inventory,
+  challans,
   invoices,
   settings,
   preselectedSiteId,
@@ -1260,6 +1308,8 @@ export function CoreActionDispatchModal({
         modalType={modalType}
         sites={sites}
         inventory={inventory}
+        challans={challans}
+        settings={settings}
         preselectedSiteId={preselectedSiteId}
         onClose={onClose}
         onRefreshData={onRefreshData}

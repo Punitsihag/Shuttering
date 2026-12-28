@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Clock } from 'lucide-react';
 import { BLOG_POSTS } from '../data/blogPosts';
-import { TUTORIALS } from '../data/tutorials';
 import { AppleIcon, PlayStoreIcon } from '../components/StoreIcons';
 import { APP_STORE_URL, PLAY_STORE_URL } from '../constants/links';
 
@@ -10,10 +9,6 @@ export default function BlogDetailPage() {
   const { slug } = useParams();
   const idx = BLOG_POSTS.findIndex((p) => p.slug === slug);
   const post = idx >= 0 ? BLOG_POSTS[idx] : BLOG_POSTS[0];
-
-  const relatedTutorials = (post.relatedTutorialSlugs || [])
-    .map((tSlug) => TUTORIALS.find((t) => t.slug === tSlug))
-    .filter(Boolean);
 
   const relatedArticles = BLOG_POSTS.filter((p) => p.slug !== post.slug).slice(0, 3);
 
@@ -94,30 +89,10 @@ export default function BlogDetailPage() {
           </div>
         </article>
 
-        {relatedTutorials.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-xl font-bold text-[#1e3a8a] mb-4">
-              Learn How to Do It: Step-by-Step Tutorials
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {relatedTutorials.map((tut) => (
-                <Link
-                  key={tut.slug}
-                  to={`/tutorials/${tut.slug}`}
-                  className="p-4 rounded-lg bg-white border border-black/8 hover:shadow-md transition block"
-                >
-                  <div className="text-sm font-bold text-[#1e3a8a] mb-1">{tut.title}</div>
-                  <div className="text-xs text-[#475569]">{tut.description}</div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-
         <div className="p-8 rounded-lg bg-[#1e3a8a] text-white text-center mb-8">
           <h2 className="text-2xl font-bold mb-2">Ready to Transform Your Business?</h2>
           <p className="text-sm text-white/90 mb-5">
-            Start your 1-month free trial or explore our step-by-step guides and mobile apps.
+            Get started with SKYWINN Scaffolding &amp; Shuttering ERP for your rental operations.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link
@@ -125,12 +100,6 @@ export default function BlogDetailPage() {
               className="bg-[#4CAF50] hover:bg-[#45a049] text-white font-bold px-5 py-2.5 rounded text-sm"
             >
               Start Free Trial
-            </Link>
-            <Link
-              to="/tutorials"
-              className="border border-white text-white hover:bg-white/10 font-bold px-5 py-2.5 rounded text-sm"
-            >
-              View Tutorials
             </Link>
             <a
               href={PLAY_STORE_URL}
