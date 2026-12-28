@@ -1,10 +1,5 @@
-<svg xmlns="https://res.cloudinary.com/gtpjyvws/image/upload/copy_of_skywinn.svg" viewBox="0 0 88 70" fill="none">
-  <image
-    href="https://res.cloudinary.com/gtpjyvws/image/upload/copy_of_skywinn.svg"
-    x="0"
-    y="0"
-    width="88"
-    height="70"
-    preserveAspectRatio="xMidYMid meet"
-  />
-</svg>
+<img
+  src="https://res.cloudinary.com/gtpjyvws/image/upload/copy_of_skywinn.svg"
+  alt="Shuttering Logo"
+  className="h-12 w-auto object-contain"
+/>
