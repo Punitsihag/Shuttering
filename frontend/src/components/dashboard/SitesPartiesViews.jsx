@@ -48,6 +48,8 @@ export function SitesView({
   setSiteSearch,
   siteSearchRef,
   onOpenNewSite,
+  onEditSite,
+  onDeleteSite,
   onQuickAction,
   onChangeStatus,
 }) {
@@ -468,6 +470,26 @@ export function SitesView({
                         <option value="CLOSED">Closed</option>
                         <option value="DEFAULTER">Defaulter</option>
                       </select>
+                      {onEditSite && (
+                        <button
+                          type="button"
+                          title="Edit Site"
+                          onClick={() => onEditSite(s)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 text-[#0d2c54] text-xs font-bold cursor-pointer hover:bg-slate-200"
+                        >
+                          <Edit2 size={12} /> Edit
+                        </button>
+                      )}
+                      {onDeleteSite && (
+                        <button
+                          type="button"
+                          title="Delete Site"
+                          onClick={() => onDeleteSite(s)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
+                        >
+                          <Trash2 size={12} /> Delete
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))

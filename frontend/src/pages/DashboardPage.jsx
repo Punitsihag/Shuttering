@@ -136,6 +136,7 @@ export default function DashboardPage() {
   const [siteSearch, setSiteSearch] = useState('');
   const [quotationSubMode, setQuotationSubMode] = useState('list');
   const [editingParty, setEditingParty] = useState(null);
+  const [editingSite, setEditingSite] = useState(null);
   const [spModal, setSpModal] = useState(null);
   const [invModal, setInvModal] = useState(null);
   const [editingVendor, setEditingVendor] = useState(null);
@@ -441,6 +442,7 @@ export default function DashboardPage() {
       setSpModal(null);
       setInvModal(null);
       setEditingParty(null);
+      setEditingSite(null);
       setEditingVendor(null);
       setEditingCategory(null);
       setSizingCategory(null);
@@ -864,8 +866,20 @@ export default function DashboardPage() {
                   siteSearch={siteSearch}
                   setSiteSearch={setSiteSearch}
                   siteSearchRef={siteSearchRef}
-                  onOpenNewSite={() => setSpModal('open-site')}
-                  onQuickAction={(type, siteId) => {
+                  onOpenNewSite={() => {
+                    setEditingSite(null);
+                    setSpModal('open-site');
+                  }}
+                  onEditSite={hasTaskPermission(user, 'SITES_MANAGE') ? (s) => {
+                    setEditingSite(s);
+                    setSpModal('open-site');
+                  } : undefined}
+                  onDeleteSite={hasTaskPermission(user, 'SITES_MANAGE') ? (s) => {
+                    if (window.confirm(`Delete site "${s.siteName}" (${s.partyName})?`)) {
+                      handleModalSubmit(`/api/company/sites/${s.id}`, 'DELETE', {});
+                    }
+                  } : undefined}
+                  onQuickAction={(siteId, type) => {
                     setPreselectedSiteId(siteId);
                     setModalType(type);
                   }}
@@ -886,7 +900,11 @@ export default function DashboardPage() {
                     setEditingParty(p);
                     setSpModal('add-party');
                   }}
-                  onDeleteParty={(id) => handleModalSubmit(`/api/company/parties/${id}`, 'DELETE', {})}
+                  onDeleteParty={(id) => {
+                    if (window.confirm('Delete this party?')) {
+                      handleModalSubmit(`/api/company/parties/${id}`, 'DELETE', {});
+                    }
+                  }}
                 />
               )}
 
@@ -1065,6 +1083,44 @@ export default function DashboardPage() {
                   user={user}
                   onBack={() => setActiveView('sites')}
                   onAddChallan={() => setModalType(activeView === 'delivery-challans' ? 'challan-issue' : 'challan-receive')}
+                  onUpdateChallanLine={
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                      ? async (id, payload) => {
+                          await apiRequest(`/api/company/challans/${id}`, {
+                            method: 'PUT',
+                            body: JSON.stringify(payload),
+                          });
+                          await loadAll();
+                          await loadReports();
+                        }
+                      : undefined
+                  }
+                  onDeleteChallanLine={
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                      ? async (id) => {
+                          await apiRequest(`/api/company/challans/${id}`, { method: 'DELETE' });
+                          await loadAll();
+                          await loadReports();
+                        }
+                      : undefined
+                  }
+                  onDeleteChallanGroup={
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                      ? async (challanNumber, siteId) => {
+                          if (!window.confirm(`Delete challan ${challanNumber} and restore its stock?`)) return;
+                          try {
+                            await apiRequest(
+                              `/api/company/challans/group?challanNumber=${encodeURIComponent(challanNumber)}&siteId=${siteId}`,
+                              { method: 'DELETE' }
+                            );
+                            await loadAll();
+                            await loadReports();
+                          } catch (err) {
+                            alert(err.message);
+                          }
+                        }
+                      : undefined
+                  }
                 />
               )}
 
@@ -1332,10 +1388,14 @@ export default function DashboardPage() {
 
       {spModal === 'open-site' && (
         <OpenNewSiteModal
-          key="open-site"
+          key={`open-site-${editingSite?.id || 'new'}`}
+          initialSite={editingSite}
           parties={parties}
           agreements={agreements}
-          onClose={() => setSpModal(null)}
+          onClose={() => {
+            setSpModal(null);
+            setEditingSite(null);
+          }}
           onSubmit={handleModalSubmit}
           onOpenNewParty={() => {
             setEditingParty(null);

@@ -40,19 +40,27 @@ function NavyModal({ title, onClose, maxWidth = 'max-w-lg', children }) {
   );
 }
 
-export function OpenNewSiteModal({ parties, agreements, onClose, onSubmit, onOpenNewParty }) {
+export function OpenNewSiteModal({ initialSite, parties, agreements, onClose, onSubmit, onOpenNewParty }) {
+  const isEdit = Boolean(initialSite?.id);
   const [partySearch, setPartySearch] = useState('');
-  const [selectedPartyId, setSelectedPartyId] = useState(parties[0]?.id ? String(parties[0].id) : '');
+  const [selectedPartyId, setSelectedPartyId] = useState(() => {
+    if (initialSite?.partyId) return String(initialSite.partyId);
+    if (initialSite?.partyName) {
+      const match = (parties || []).find((p) => p.name === initialSite.partyName);
+      if (match) return String(match.id);
+    }
+    return parties[0]?.id ? String(parties[0].id) : '';
+  });
   const [form, setForm] = useState({
-    siteName: '',
-    addressLine2: '',
-    openingBalance: '',
-    rentalType: 'Per Pc Only',
-    agreementId: '',
-    accountType: 'RENT_OUT',
-    recurringBills: true,
-    gstMode: 'NO_GST',
-    additionalInfo: '',
+    siteName: initialSite?.siteName || '',
+    addressLine2: initialSite?.addressLine2 || '',
+    openingBalance: initialSite?.openingBalance !== undefined && initialSite?.openingBalance !== null ? String(initialSite.openingBalance) : '',
+    rentalType: initialSite?.rentalType || 'Per Pc Only',
+    agreementId: initialSite?.agreementId ? String(initialSite.agreementId) : '',
+    accountType: initialSite?.accountType || 'RENT_OUT',
+    recurringBills: initialSite?.recurringBills !== false,
+    gstMode: initialSite?.gstMode || 'NO_GST',
+    additionalInfo: initialSite?.additionalInfo || '',
   });
 
   const filteredParties = (parties || []).filter((p) => {
@@ -64,14 +72,16 @@ export function OpenNewSiteModal({ parties, agreements, onClose, onSubmit, onOpe
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedParty) {
+    if (!selectedParty && !isEdit) {
       alert('Please select a Party (or create a New Party first).');
       return;
     }
     const selAg = (agreements || []).find((a) => String(a.id) === String(form.agreementId));
-    await onSubmit('/api/company/sites', 'POST', {
-      partyId: selectedParty.id,
-      partyName: selectedParty.name,
+    const url = isEdit ? `/api/company/sites/${initialSite.id}` : '/api/company/sites';
+    const method = isEdit ? 'PUT' : 'POST';
+    await onSubmit(url, method, {
+      partyId: selectedParty ? selectedParty.id : initialSite?.partyId || null,
+      partyName: selectedParty ? selectedParty.name : initialSite?.partyName || '',
       siteName: form.siteName,
       addressLine2: form.addressLine2,
       openingBalance: form.openingBalance === '' ? 0 : Number(form.openingBalance),
@@ -81,15 +91,15 @@ export function OpenNewSiteModal({ parties, agreements, onClose, onSubmit, onOpe
       accountType: form.accountType,
       recurringBills: form.recurringBills,
       gstMode: form.gstMode,
-      gstin: selectedParty.gstin || 'Non-GST',
-      phone: selectedParty.phone || '',
+      gstin: selectedParty?.gstin || initialSite?.gstin || 'Non-GST',
+      phone: selectedParty?.phone || initialSite?.phone || '',
       address: form.siteName,
       additionalInfo: form.additionalInfo,
     });
   };
 
   return (
-    <NavyModal title="Open New Site" onClose={onClose} maxWidth="max-w-xl">
+    <NavyModal title={isEdit ? 'Edit Site' : 'Open New Site'} onClose={onClose} maxWidth="max-w-xl">
       <form onSubmit={handleSubmit} className="space-y-3.5 text-sm text-[#223354]">
         <div>
           <label className="block text-xs font-semibold mb-1">Select Party *</label>

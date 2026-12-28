@@ -485,6 +485,60 @@ public class CompanyErpController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toSiteDto(company.getId(), site));
     }
 
+    @PutMapping("/sites/{id}")
+    @Transactional
+    public ResponseEntity<SiteDto> updateSite(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id,
+            @RequestBody SiteRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITES_MANAGE);
+        Long companyId = requireCompany(user).getId();
+        SiteAccount site = siteRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Site not found."));
+        if (req.partyId() != null) site.setPartyId(req.partyId());
+        if (!isBlank(req.partyName())) site.setPartyName(req.partyName().trim());
+        if (!isBlank(req.siteName())) site.setSiteName(req.siteName().trim());
+        if (req.addressLine2() != null) site.setAddressLine2(req.addressLine2().trim());
+        if (req.openingBalance() != null) {
+            BigDecimal oldOpening = site.getOpeningBalance() != null ? site.getOpeningBalance() : BigDecimal.ZERO;
+            BigDecimal delta = req.openingBalance().subtract(oldOpening);
+            site.setOpeningBalance(req.openingBalance());
+            site.setBalanceDue((site.getBalanceDue() != null ? site.getBalanceDue() : BigDecimal.ZERO).add(delta));
+        }
+        if (req.gstin() != null) site.setGstin(!isBlank(req.gstin()) ? req.gstin().trim().toUpperCase() : "Non-GST");
+        if (req.phone() != null) site.setPhone(req.phone().trim());
+        if (req.address() != null) site.setAddress(req.address().trim());
+        if (!isBlank(req.rentalType())) site.setRentalType(req.rentalType().trim());
+        if (req.agreementId() != null) site.setAgreementId(req.agreementId());
+        if (req.agreementTitle() != null) site.setAgreementTitle(req.agreementTitle().trim());
+        if (!isBlank(req.accountType())) site.setAccountType(req.accountType().trim());
+        if (req.recurringBills() != null) site.setRecurringBills(req.recurringBills());
+        if (!isBlank(req.gstMode())) site.setGstMode(req.gstMode().trim().toUpperCase());
+        if (req.additionalInfo() != null) site.setAdditionalInfo(req.additionalInfo().trim());
+        return ResponseEntity.ok(toSiteDto(companyId, siteRepository.save(site)));
+    }
+
+    @DeleteMapping("/sites/{id}")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteSite(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITES_MANAGE);
+        Long companyId = requireCompany(user).getId();
+        SiteAccount site = siteRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Site not found."));
+        boolean hasChallans = !challanRepository.findByCompanyIdAndSiteIdOrderByCreatedAtDesc(companyId, id).isEmpty();
+        boolean hasInvoices = invoiceRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                .anyMatch(inv -> inv.getSite() != null && id.equals(inv.getSite().getId()));
+        boolean hasPayments = paymentRecordRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                .anyMatch(pay -> pay.getSite() != null && id.equals(pay.getSite().getId()));
+        if (hasChallans || hasInvoices || hasPayments) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot delete site with linked challans, invoices, or payments. Delete them first or mark the site Closed.");
+        }
+        siteRepository.delete(site);
+        return ResponseEntity.ok(Map.of("message", "Site deleted."));
+    }
+
     @PatchMapping("/sites/{id}/status")
     @Transactional
     public ResponseEntity<SiteDto> updateSiteStatus(
@@ -1038,6 +1092,172 @@ public class CompanyErpController {
         }
 
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
+    }
+
+    @PutMapping("/challans/{id}")
+    @Transactional
+    public ResponseEntity<ChallanDto> updateChallan(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id,
+            @RequestBody ChallanRequest req) {
+        ShutteringCompany company = requireCompany(user);
+        Long companyId = company.getId();
+        Challan existing = challanRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Challan not found."));
+        requireChallanTask(user, existing.getType());
+
+        InventoryItem item = existing.getInventoryItem();
+        SiteAccount site = existing.getSite();
+        ChallanType type = existing.getType();
+        int oldQty = existing.getQuantity();
+        int newQty = req.quantity() > 0 ? req.quantity() : oldQty;
+        LocalDate oldDate = existing.getChallanDate() != null ? existing.getChallanDate() : LocalDate.now();
+        LocalDate newDate = req.challanDate() != null ? req.challanDate() : oldDate;
+        BigDecimal oldDmg = existing.getDamagedCharge() != null ? existing.getDamagedCharge() : BigDecimal.ZERO;
+        BigDecimal newDmg = req.damagedCharge() != null ? req.damagedCharge() : oldDmg;
+
+        // 1. Reverse old stock impact
+        if (item != null && oldQty > 0) {
+            int preAvail = item.getAvailableQty();
+            if (type == ChallanType.ISSUE) {
+                item.setAvailableQty(item.getAvailableQty() + oldQty);
+                item.setIssuedQty(Math.max(0, item.getIssuedQty() - oldQty));
+                dailyGodownStockService.applyMovementDelta(company, item, oldDate, 0, 0, -oldQty, "edit:" + existing.getChallanNumber(), preAvail);
+            } else if (type == ChallanType.RECEIVE) {
+                item.setAvailableQty(Math.max(0, item.getAvailableQty() - oldQty));
+                item.setIssuedQty(item.getIssuedQty() + oldQty);
+                dailyGodownStockService.applyMovementDelta(company, item, oldDate, -oldQty, 0, 0, "edit:" + existing.getChallanNumber(), preAvail);
+            } else if (type == ChallanType.RECEIVE_EXCESS) {
+                item.setAvailableQty(Math.max(0, item.getAvailableQty() - oldQty));
+                dailyGodownStockService.applyMovementDelta(company, item, oldDate, -oldQty, 0, 0, "edit:" + existing.getChallanNumber(), preAvail);
+            } else if (type == ChallanType.LOST) {
+                item.setIssuedQty(item.getIssuedQty() + oldQty);
+                item.setLostQty(Math.max(0, item.getLostQty() - oldQty));
+                if (site != null && oldDmg.compareTo(BigDecimal.ZERO) > 0) {
+                    site.setBalanceDue((site.getBalanceDue() != null ? site.getBalanceDue() : BigDecimal.ZERO).subtract(oldDmg).max(BigDecimal.ZERO));
+                }
+            }
+        }
+
+        // 2. Apply updated stock impact
+        if (item != null && newQty > 0) {
+            int preAvail = item.getAvailableQty();
+            if (type == ChallanType.ISSUE) {
+                if (item.getAvailableQty() < newQty) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "Insufficient godown stock for " + item.getItemName() + ". Available: " + item.getAvailableQty());
+                }
+                item.setAvailableQty(item.getAvailableQty() - newQty);
+                item.setIssuedQty(item.getIssuedQty() + newQty);
+                dailyGodownStockService.applyMovementDelta(company, item, newDate, 0, 0, newQty, "edit:" + existing.getChallanNumber(), preAvail);
+            } else if (type == ChallanType.RECEIVE) {
+                item.setIssuedQty(Math.max(0, item.getIssuedQty() - newQty));
+                item.setAvailableQty(item.getAvailableQty() + newQty);
+                dailyGodownStockService.applyMovementDelta(company, item, newDate, newQty, 0, 0, "edit:" + existing.getChallanNumber(), preAvail);
+            } else if (type == ChallanType.RECEIVE_EXCESS) {
+                item.setAvailableQty(item.getAvailableQty() + newQty);
+                dailyGodownStockService.applyMovementDelta(company, item, newDate, newQty, 0, 0, "edit:" + existing.getChallanNumber(), preAvail);
+            } else if (type == ChallanType.LOST) {
+                item.setIssuedQty(Math.max(0, item.getIssuedQty() - newQty));
+                item.setLostQty(item.getLostQty() + newQty);
+                if (site != null && newDmg.compareTo(BigDecimal.ZERO) > 0) {
+                    site.setBalanceDue((site.getBalanceDue() != null ? site.getBalanceDue() : BigDecimal.ZERO).add(newDmg));
+                }
+            }
+            inventoryRepository.save(item);
+        }
+
+        // 3. Update challan metadata
+        if (!isBlank(req.challanNumber())) existing.setChallanNumber(req.challanNumber().trim());
+        existing.setQuantity(newQty);
+        existing.setChallanDate(newDate);
+        if (req.ratePerDay() != null) existing.setRatePerDay(req.ratePerDay());
+        if (req.transportCharge() != null) existing.setTransportCharge(req.transportCharge());
+        if (req.damagedCharge() != null) existing.setDamagedCharge(newDmg);
+        if (req.vehicleNo() != null) existing.setVehicleNo(req.vehicleNo().trim());
+        if (req.transporterName() != null) existing.setTransporterName(req.transporterName().trim());
+        if (req.driverMobile() != null) existing.setDriverMobile(req.driverMobile().trim());
+        if (req.ewayBillNo() != null) existing.setEwayBillNo(req.ewayBillNo().trim());
+        if (!isBlank(req.hsnCode())) existing.setHsnCode(req.hsnCode().trim());
+        if (req.timeSlot() != null) existing.setTimeSlot(req.timeSlot().trim());
+        if (req.notes() != null) existing.setNotes(req.notes().trim());
+        if (site != null) siteRepository.save(site);
+
+        return ResponseEntity.ok(toChallanDto(challanRepository.save(existing)));
+    }
+
+    @DeleteMapping("/challans/{id}")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteChallan(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id) {
+        ShutteringCompany company = requireCompany(user);
+        Long companyId = company.getId();
+        Challan existing = challanRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Challan not found."));
+        requireChallanTask(user, existing.getType());
+        reverseChallanStock(company, existing);
+        challanRepository.delete(existing);
+        return ResponseEntity.ok(Map.of("message", "Challan entry deleted and stock restored."));
+    }
+
+    @DeleteMapping("/challans/group")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteChallanGroup(
+            @AuthenticationPrincipal AppUser user,
+            @RequestParam String challanNumber,
+            @RequestParam Long siteId) {
+        ShutteringCompany company = requireCompany(user);
+        Long companyId = company.getId();
+        List<Challan> matching = challanRepository.findByCompanyIdAndSiteIdOrderByCreatedAtDesc(companyId, siteId).stream()
+                .filter(c -> challanNumber.equals(c.getChallanNumber()))
+                .toList();
+        if (matching.isEmpty()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Challan group not found.");
+        }
+        for (Challan c : matching) {
+            requireChallanTask(user, c.getType());
+        }
+        for (Challan c : matching) {
+            reverseChallanStock(company, c);
+            challanRepository.delete(c);
+        }
+        return ResponseEntity.ok(Map.of("message", "Challan deleted (" + matching.size() + " item line(s)) and stock restored."));
+    }
+
+    private void reverseChallanStock(ShutteringCompany company, Challan c) {
+        InventoryItem item = c.getInventoryItem();
+        SiteAccount site = c.getSite();
+        ChallanType type = c.getType();
+        int qty = c.getQuantity();
+        LocalDate date = c.getChallanDate() != null ? c.getChallanDate() : LocalDate.now();
+        if (item != null && qty > 0) {
+            int preAvail = item.getAvailableQty();
+            if (type == ChallanType.ISSUE) {
+                item.setAvailableQty(item.getAvailableQty() + qty);
+                item.setIssuedQty(Math.max(0, item.getIssuedQty() - qty));
+                dailyGodownStockService.applyMovementDelta(company, item, date, 0, 0, -qty, "delete:" + c.getChallanNumber(), preAvail);
+            } else if (type == ChallanType.RECEIVE) {
+                item.setAvailableQty(Math.max(0, item.getAvailableQty() - qty));
+                item.setIssuedQty(item.getIssuedQty() + qty);
+                dailyGodownStockService.applyMovementDelta(company, item, date, -qty, 0, 0, "delete:" + c.getChallanNumber(), preAvail);
+            } else if (type == ChallanType.RECEIVE_EXCESS) {
+                item.setAvailableQty(Math.max(0, item.getAvailableQty() - qty));
+                dailyGodownStockService.applyMovementDelta(company, item, date, -qty, 0, 0, "delete:" + c.getChallanNumber(), preAvail);
+            } else if (type == ChallanType.LOST) {
+                item.setIssuedQty(item.getIssuedQty() + qty);
+                item.setLostQty(Math.max(0, item.getLostQty() - qty));
+                BigDecimal dmg = c.getDamagedCharge() != null ? c.getDamagedCharge() : BigDecimal.ZERO;
+                if (site != null && dmg.compareTo(BigDecimal.ZERO) > 0) {
+                    site.setBalanceDue((site.getBalanceDue() != null ? site.getBalanceDue() : BigDecimal.ZERO).subtract(dmg).max(BigDecimal.ZERO));
+                    siteRepository.save(site);
+                }
+            } else if (type == ChallanType.TRANSFER_OUT) {
+                item.setIssuedQty(item.getIssuedQty() + qty);
+            } else if (type == ChallanType.TRANSFER_IN) {
+                item.setIssuedQty(Math.max(0, item.getIssuedQty() - qty));
+            }
+            inventoryRepository.save(item);
+        }
     }
 
     @PostMapping("/site-transfer/batch")

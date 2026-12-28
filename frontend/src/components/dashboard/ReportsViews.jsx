@@ -6,9 +6,12 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  Edit2,
   Mail,
   Plus,
   Printer,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 
@@ -318,6 +321,247 @@ export function DailyRegisterReportView({
 /* ============================================================================
  * 2 & 3. DELIVERY / RECEIVING CHALLAN REGISTERS (/more/all-challans/OUT|IN)
  * ==========================================================================*/
+function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
+  const first = lines[0] || {};
+  const isIssue = String(first.type || '').toUpperCase() === 'ISSUE';
+  const [header, setHeader] = useState({
+    challanNumber: first.challanNumber || '',
+    challanDate: first.challanDate || '',
+    hsnCode: first.hsnCode || '730890',
+    transportCharge: first.transportCharge ?? '',
+    vehicleNo: first.vehicleNo || '',
+    transporterName: first.transporterName || '',
+    driverMobile: first.driverMobile || '',
+    ewayBillNo: first.ewayBillNo || '',
+    notes: first.notes || '',
+  });
+  const [itemRows, setItemRows] = useState(() =>
+    lines.map((l) => ({
+      id: l.id,
+      itemName: l.itemName,
+      quantity: l.quantity,
+      ratePerDay: l.ratePerDay ?? 0,
+      transportCharge: l.transportCharge ?? 0,
+    }))
+  );
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      for (let i = 0; i < itemRows.length; i += 1) {
+        const row = itemRows[i];
+        await onSaveLine(row.id, {
+          challanNumber: header.challanNumber.trim() || first.challanNumber,
+          challanDate: header.challanDate || first.challanDate,
+          hsnCode: header.hsnCode.trim() || '730890',
+          transportCharge: i === 0 ? (header.transportCharge === '' ? 0 : Number(header.transportCharge)) : 0,
+          vehicleNo: header.vehicleNo,
+          transporterName: header.transporterName,
+          driverMobile: header.driverMobile,
+          ewayBillNo: header.ewayBillNo,
+          notes: header.notes,
+          quantity: Number(row.quantity),
+          ratePerDay: Number(row.ratePerDay || 0),
+        });
+      }
+      onClose();
+    } catch (err) {
+      alert(err.message || 'Failed to update challan.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveLine = async (rowId) => {
+    if (!window.confirm('Delete this item line from the challan and restore its stock?')) return;
+    try {
+      await onDeleteLine(rowId);
+      const next = itemRows.filter((r) => r.id !== rowId);
+      if (next.length === 0) onClose();
+      else setItemRows(next);
+    } catch (err) {
+      alert(err.message || 'Failed to delete item line.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-lg shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="bg-[#0b2c59] text-white px-5 py-3.5 flex items-center justify-between">
+          <h3 className="text-base font-bold">
+            Edit {isIssue ? 'Delivery Challan' : 'Receiving Challan'} — {first.challanNumber}
+          </h3>
+          <button type="button" onClick={onClose} className="text-white/80 hover:text-white cursor-pointer">
+            <X size={20} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-5 overflow-y-auto space-y-4 text-sm text-[#223354]">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Challan No.</label>
+              <input
+                type="text"
+                required
+                value={header.challanNumber}
+                onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold text-[#0d2c54] bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Date</label>
+              <input
+                type="date"
+                value={header.challanDate}
+                onChange={(e) => setHeader({ ...header, challanDate: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">HSN Code</label>
+              <input
+                type="text"
+                value={header.hsnCode}
+                onChange={(e) => setHeader({ ...header, hsnCode: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Cartage (₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={header.transportCharge}
+                onChange={(e) => setHeader({ ...header, transportCharge: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Vehicle No.</label>
+              <input
+                type="text"
+                value={header.vehicleNo}
+                onChange={(e) => setHeader({ ...header, vehicleNo: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Driver Name</label>
+              <input
+                type="text"
+                value={header.transporterName}
+                onChange={(e) => setHeader({ ...header, transporterName: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Driver Mobile</label>
+              <input
+                type="text"
+                value={header.driverMobile}
+                onChange={(e) => setHeader({ ...header, driverMobile: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
+              />
+            </div>
+            {isIssue && (
+              <div>
+                <label className="block text-xs font-semibold mb-1">E-Way Bill No.</label>
+                <input
+                  type="text"
+                  value={header.ewayBillNo}
+                  onChange={(e) => setHeader({ ...header, ewayBillNo: e.target.value })}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-100 text-[#0d2c54] font-bold">
+                <tr>
+                  <th className="px-3 py-2">Item</th>
+                  <th className="px-3 py-2 w-28">Qty</th>
+                  <th className="px-3 py-2 w-28">Rate / Day (₹)</th>
+                  <th className="px-3 py-2 w-20 text-right">Delete</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {itemRows.map((row, idx) => (
+                  <tr key={row.id}>
+                    <td className="px-3 py-2 font-semibold">{row.itemName}</td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        value={row.quantity}
+                        onChange={(e) => {
+                          const next = [...itemRows];
+                          next[idx] = { ...next[idx], quantity: e.target.value };
+                          setItemRows(next);
+                        }}
+                        className="w-full px-2 py-1 border border-slate-300 rounded"
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={row.ratePerDay}
+                        onChange={(e) => {
+                          const next = [...itemRows];
+                          next[idx] = { ...next[idx], ratePerDay: e.target.value };
+                          setItemRows(next);
+                        }}
+                        className="w-full px-2 py-1 border border-slate-300 rounded"
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveLine(row.id)}
+                        className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                        title="Delete item line"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2 rounded bg-[#1261d4] hover:bg-[#0e4ead] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export function ChallanRegisterView({
   mode, // 'OUT' | 'IN'
   challans,
@@ -328,11 +572,15 @@ export function ChallanRegisterView({
   user,
   onBack,
   onAddChallan,
+  onUpdateChallanLine,
+  onDeleteChallanLine,
+  onDeleteChallanGroup,
 }) {
   const [gstFilter, setGstFilter] = useState('All'); // GST | Non GST | All
   const [fy, setFy] = useState('2026-27');
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
+  const [editingLines, setEditingLines] = useState(null);
 
   const siteMap = useMemo(() => {
     const m = new Map();
@@ -460,7 +708,7 @@ export function ChallanRegisterView({
                 <th className="px-4 py-2">Party</th>
                 <th className="px-4 py-2">Site</th>
                 <th className="px-4 py-2 text-right">Total Qty</th>
-                <th className="px-4 py-2 text-right">Download</th>
+                <th className="px-4 py-2 text-right">Actions &amp; Download</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
@@ -490,6 +738,24 @@ export function ChallanRegisterView({
                       <td className="px-4 py-3">{c.siteName}</td>
                       <td className="px-4 py-3 text-right font-bold text-[#01276B]">{totalQty} PCS</td>
                       <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                        {onUpdateChallanLine && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingLines(lines)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-[#0d2c54] border border-slate-300 rounded text-xs font-bold cursor-pointer"
+                          >
+                            <Edit2 size={12} /> Edit
+                          </button>
+                        )}
+                        {onDeleteChallanGroup && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteChallanGroup(c.challanNumber, c.siteId)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-xs font-bold cursor-pointer"
+                          >
+                            <Trash2 size={12} /> Delete
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => exportChallanExcel(lines, exportCtx)}
@@ -541,6 +807,15 @@ export function ChallanRegisterView({
           </div>
         </div>
       </div>
+
+      {editingLines && (
+        <EditChallanModal
+          lines={editingLines}
+          onClose={() => setEditingLines(null)}
+          onSaveLine={onUpdateChallanLine}
+          onDeleteLine={onDeleteChallanLine}
+        />
+      )}
     </div>
   );
 }
