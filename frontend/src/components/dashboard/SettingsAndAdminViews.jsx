@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBranding } from '../../context/BrandingContext';
+import { TASK_DEFINITIONS } from '../../constants/taskPermissions';
 
 const INDIAN_STATE_CODES = [
   'ANDHRA PRADESH (37)', 'ASSAM (18)', 'BIHAR (10)', 'CHHATTISGARH (22)', 'DELHI (07)',
@@ -958,62 +959,176 @@ export function ImportDataView({ result, onImport, onClearAll, onBack, onGoToSit
 /* ============================================================================
  * 4. USER MANAGEMENT (/staff/my-staff)
  * ==========================================================================*/
+
+const SUB_USER_TASKS = TASK_DEFINITIONS.filter((t) => t.key !== 'USERS_MANAGE');
+const VIEW_TASK_KEYS = new Set([
+  'SITES_VIEW', 'PARTIES_VIEW', 'QUOTATIONS_VIEW', 'CHALLANS_VIEW',
+  'INVENTORY_VIEW', 'INVOICES_VIEW', 'PAYMENTS_VIEW', 'REPORTS_VIEW', 'GST_REPORTS',
+]);
+
+function ToggleSwitch({ checked, onChange, label, disabled = false }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`w-10 h-5 rounded-full transition relative shrink-0 cursor-pointer disabled:opacity-50 ${
+        checked ? 'bg-[#2ea043]' : 'bg-slate-300'
+      }`}
+    >
+      <span
+        className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+          checked ? 'translate-x-5' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
+}
+
 const USER_LEVELS = [
-  { value: 'VIEWER', label: 'VIEWER', desc: 'Read-only access to all resources' },
-  { value: 'EDITOR', label: 'EDITOR', desc: 'Can create and edit resources but cannot delete' },
-  { value: 'ADMIN', label: 'ADMIN', desc: 'Full access to all features' },
-  { value: 'RESTRICTED', label: 'RESTRICTED', desc: 'Custom permissions with selected access rights' },
+  { value: 'RESTRICTED', label: 'CUSTOM (TOGGLES)', desc: 'Enable or disable specific sections using toggle switches below' },
+  { value: 'EDITOR', label: 'EDITOR', desc: 'Create and edit records (no user management, import, or settings)' },
+  { value: 'VIEWER', label: 'VIEWER', desc: 'Read-only view access across sections' },
+  { value: 'ADMIN', label: 'MANAGER (ALL EXCEPT USERS)', desc: 'Full workspace access except creating users or changing permissions' },
 ];
 
-export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onDeleteStaff, onBack }) {
+export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaff, onDeleteStaff, onBack }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
+  const [showPwd, setShowPwd] = useState(false);
 
   const [form, setForm] = useState({
     fullName: '',
     phone: '',
     email: '',
     password: '',
-    permissionRole: 'VIEWER',
-    permissions: [],
+    permissionRole: 'RESTRICTED',
+    permissions: ['INVENTORY_VIEW', 'PRODUCTION_MANAGE'],
     active: true,
   });
 
+  const taskGroups = useMemo(() => {
+    const map = new Map();
+    for (const t of SUB_USER_TASKS) {
+      if (!map.has(t.group)) map.set(t.group, []);
+      map.get(t.group).push(t);
+    }
+    return Array.from(map.entries());
+  }, []);
+
+  const paginated = useMemo(
+    () => (staffUsers || []).slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
+    [staffUsers, page, rowsPerPage]
+  );
+
+  if (user?.isStaffAccount) {
+    return (
+      <div className="space-y-4">
+        <BackHeader title="User Management" onBack={onBack} />
+        <div className="bg-red-50 border border-red-200 rounded-[6px] p-6 text-red-800 text-sm">
+          <div className="font-bold text-base mb-1">Owner-Only Access</div>
+          <p>Only the main company mail owner can create sub-users or change permission toggles.</p>
+        </div>
+      </div>
+    );
+  }
+
   const openAdd = () => {
     setEditingUser(null);
-    setForm({ fullName: '', phone: '', email: '', password: '', permissionRole: 'VIEWER', permissions: [], active: true });
+    setShowPwd(false);
+    setForm({
+      fullName: '',
+      phone: '',
+      email: '',
+      password: '',
+      permissionRole: 'RESTRICTED',
+      permissions: ['INVENTORY_VIEW', 'INVENTORY_MANAGE', 'PRODUCTION_MANAGE'],
+      active: true,
+    });
     setModalOpen(true);
   };
 
   const openEdit = (u) => {
     let perms = [];
-    try { perms = u.restrictedPermissionsJson ? JSON.parse(u.restrictedPermissionsJson) : []; } catch { perms = []; }
+    try {
+      const raw = u.restrictedPermissionsJson ? JSON.parse(u.restrictedPermissionsJson) : [];
+      perms = Array.isArray(raw) ? raw : [];
+    } catch {
+      perms = [];
+    }
+    if (u.permissionRole === 'VIEWER' && perms.length === 0) {
+      perms = Array.from(VIEW_TASK_KEYS);
+    } else if (u.permissionRole === 'EDITOR' && perms.length === 0) {
+      perms = SUB_USER_TASKS.filter((t) => t.key !== 'IMPORT_DATA' && t.key !== 'SETTINGS_MANAGE').map((t) => t.key);
+    } else if (u.permissionRole === 'ADMIN' && perms.length === 0) {
+      perms = SUB_USER_TASKS.map((t) => t.key);
+    }
     setEditingUser(u);
+    setShowPwd(false);
     setForm({
       fullName: u.fullName || '',
       phone: u.phone || '',
       email: u.email || '',
       password: '',
-      permissionRole: u.permissionRole || 'VIEWER',
+      permissionRole: u.permissionRole || 'RESTRICTED',
       permissions: perms,
       active: u.active !== false,
     });
     setModalOpen(true);
   };
 
-  const togglePerm = (perm) => {
-    setForm((f) => ({
-      ...f,
-      permissions: f.permissions.includes(perm)
-        ? f.permissions.filter((x) => x !== perm)
-        : [...f.permissions, perm],
-    }));
+  const togglePerm = (key, nextVal) => {
+    setForm((f) => {
+      const set = new Set(f.permissions);
+      if (nextVal) set.add(key);
+      else set.delete(key);
+      return { ...f, permissionRole: 'RESTRICTED', permissions: Array.from(set) };
+    });
+  };
+
+  const applyPreset = (preset) => {
+    if (preset === 'ALL') {
+      setForm((f) => ({ ...f, permissionRole: 'RESTRICTED', permissions: SUB_USER_TASKS.map((t) => t.key) }));
+    } else if (preset === 'EDITOR') {
+      setForm((f) => ({
+        ...f,
+        permissionRole: 'RESTRICTED',
+        permissions: SUB_USER_TASKS.filter((t) => t.key !== 'IMPORT_DATA' && t.key !== 'SETTINGS_MANAGE').map((t) => t.key),
+      }));
+    } else if (preset === 'VIEW') {
+      setForm((f) => ({ ...f, permissionRole: 'RESTRICTED', permissions: Array.from(VIEW_TASK_KEYS) }));
+    } else if (preset === 'CLEAR') {
+      setForm((f) => ({ ...f, permissionRole: 'RESTRICTED', permissions: [] }));
+    }
+  };
+
+  const handleQuickToggleActive = async (u, nextActive) => {
+    try {
+      await onUpdateStaff(u.id, {
+        fullName: u.fullName,
+        phone: u.phone,
+        email: u.email || '',
+        password: '',
+        permissionRole: u.permissionRole || 'RESTRICTED',
+        restrictedPermissionsJson: u.restrictedPermissionsJson || '[]',
+        active: nextActive,
+      });
+    } catch (err) {
+      alert(err.message || 'Failed to update user status.');
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!editingUser && form.email.trim() && form.password.length < 6) {
+      alert('Please enter a password of at least 6 characters for login.');
+      return;
+    }
     const payload = {
       fullName: form.fullName,
       phone: form.phone,
@@ -1035,15 +1150,22 @@ export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onD
     }
   };
 
-  const paginated = useMemo(
-    () => (staffUsers || []).slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage),
-    [staffUsers, page, rowsPerPage]
-  );
+  const countPerms = (s) => {
+    if (s.permissionRole === 'ADMIN') return SUB_USER_TASKS.length;
+    if (s.permissionRole === 'VIEWER') return VIEW_TASK_KEYS.size;
+    if (s.permissionRole === 'EDITOR') return SUB_USER_TASKS.length - 2;
+    try {
+      const arr = s.restrictedPermissionsJson ? JSON.parse(s.restrictedPermissionsJson) : [];
+      return Array.isArray(arr) ? arr.length : 0;
+    } catch {
+      return 0;
+    }
+  };
 
   return (
     <div className="space-y-4">
       <BackHeader
-        title="User Management"
+        title="Sub-Users & Access Control"
         onBack={onBack}
         rightSlot={
           <button
@@ -1053,60 +1175,87 @@ export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onD
             className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus size={16} />
-            ADD USER
+            ADD SUB-USER
           </button>
         }
       />
+
+      <div className="bg-sky-50 border border-sky-200 rounded-[6px] px-4 py-3 text-xs text-[#01276B] leading-relaxed">
+        <strong>Owner-Only Control ({user?.email}):</strong> Create multiple sub-user IDs (email + password) so your staff can log in and work inside your account sharing all parties, items, rates, and godown stock. Toggle exactly which sections each sub-user can view or edit. Only you (the mail owner) can manage users and permissions.
+      </div>
 
       <div className="bg-white rounded-[4px] border border-[#e0e0e0] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="h-[44px] bg-[#2c4762] text-white text-[13px] font-bold">
-                <th className="px-4 py-2 border-r border-white/25">Name</th>
-                <th className="px-4 py-2 border-r border-white/25">Mobile Number</th>
+              <tr className="h-[44px] bg-[#01276B] text-white text-[12px] font-bold uppercase">
+                <th className="px-4 py-2 border-r border-white/15">Sub-User Name &amp; Login ID</th>
+                <th className="px-4 py-2 border-r border-white/15">Mobile</th>
+                <th className="px-4 py-2 border-r border-white/15">Permissions</th>
+                <th className="px-4 py-2 border-r border-white/15 text-center">Active</th>
                 <th className="px-4 py-2 text-right">Actions</th>
               </tr>
             </thead>
-            {paginated.length > 0 && (
+            {paginated.length > 0 ? (
               <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
                 {paginated.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-bold">
-                      {s.fullName}
-                      <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
-                        {s.permissionRole}
-                      </span>
-                      {s.hasLogin && (
-                        <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-green-800">
-                          Login: {s.email}
+                    <td className="px-4 py-3">
+                      <div className="font-bold flex flex-wrap items-center gap-1.5">
+                        <span>{s.fullName}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
+                          {s.permissionRole === 'RESTRICTED' ? 'CUSTOM TOGGLES' : s.permissionRole}
                         </span>
-                      )}
-                      {s.active === false && (
-                        <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">
-                          Inactive
-                        </span>
-                      )}
+                      </div>
+                      <div className="text-xs text-slate-500 mt-0.5">
+                        {s.hasLogin ? (
+                          <span className="text-emerald-700 font-semibold">Login ID: {s.email}</span>
+                        ) : (
+                          <span>No login password set yet</span>
+                        )}
+                      </div>
                     </td>
-                    <td className="px-4 py-3">{s.phone}</td>
+                    <td className="px-4 py-3 text-xs">{s.phone}</td>
+                    <td className="px-4 py-3 text-xs">
+                      <span className="px-2 py-1 rounded bg-slate-100 text-[#01276B] font-bold">
+                        {countPerms(s)} / {SUB_USER_TASKS.length} allowed
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <div className="inline-flex items-center justify-center">
+                        <ToggleSwitch
+                          checked={s.active !== false}
+                          label={`Toggle ${s.fullName} active`}
+                          onChange={(val) => handleQuickToggleActive(s, val)}
+                        />
+                      </div>
+                    </td>
                     <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => openEdit(s)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer hover:bg-blue-100"
                       >
-                        <Edit2 size={12} /> Edit
+                        <Edit2 size={12} /> Edit &amp; Toggles
                       </button>
                       <button
                         type="button"
                         onClick={() => onDeleteStaff(s.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
                       >
                         <Trash2 size={12} /> Remove
                       </button>
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            ) : (
+              <tbody>
+                <tr>
+                  <td colSpan={5} className="py-10 text-center text-slate-500 text-sm">
+                    No sub-users created yet. Click <strong>+ ADD SUB-USER</strong> to create a login ID and toggle permissions.
+                  </td>
+                </tr>
               </tbody>
             )}
           </table>
@@ -1141,104 +1290,173 @@ export function UsersManagementView({ staffUsers, onAddStaff, onUpdateStaff, onD
         </div>
       </div>
 
-      {/* Add / Edit User Modal */}
+      {/* Add / Edit Sub-User Modal with Permission Toggle Switches */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-[4px] shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="bg-[#2c4762] text-white px-5 py-3.5 flex items-center justify-between">
-              <h3 className="text-[18px] font-medium">{editingUser ? 'Edit User' : 'Add User'}</h3>
+          <div className="bg-white rounded-[6px] shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="bg-[#01276B] text-white px-5 py-3.5 flex items-center justify-between">
+              <h3 className="text-[17px] font-bold">
+                {editingUser ? `Edit Sub-User: ${editingUser.fullName}` : 'Create Sub-User & Permission Toggles'}
+              </h3>
               <button type="button" aria-label="Close modal" onClick={() => setModalOpen(false)} className="text-white/90 hover:text-white cursor-pointer">
                 <X size={20} />
               </button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 text-sm text-[#223354]">
-              <div>
-                <label className="block text-xs font-semibold mb-1">Name</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Full Name"
-                  value={form.fullName}
-                  onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Mobile *</label>
-                <input
-                  type="number"
-                  required
-                  placeholder="Mobile Number"
-                  value={form.phone}
-                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-                />
-              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Login Email (Optional)</label>
+                  <label className="block text-xs font-bold mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Ramesh Yard Supervisor"
+                    value={form.fullName}
+                    onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Mobile *</label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="10-digit mobile number"
+                    value={form.phone}
+                    onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Login User ID (Email) *</label>
                   <input
                     type="email"
-                    placeholder="staff@company.com"
+                    required={!editingUser}
+                    placeholder="yard1@skywinn.com"
                     value={form.email}
                     onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                     className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold mb-1">
-                    {editingUser?.hasLogin ? 'New Password (Optional)' : 'Login Password (min 6 chars)'}
+                  <label className="block text-xs font-bold mb-1">
+                    {editingUser?.hasLogin ? 'Reset Password (Optional)' : 'Password (min 6 chars) *'}
                   </label>
-                  <input
-                    type="password"
-                    minLength={form.password ? 6 : undefined}
-                    placeholder={editingUser?.hasLogin ? 'Leave blank to keep' : 'Set password for login'}
-                    value={form.password}
-                    onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPwd ? 'text' : 'password'}
+                      required={!editingUser?.hasLogin && Boolean(form.email)}
+                      minLength={form.password ? 6 : undefined}
+                      placeholder={editingUser?.hasLogin ? 'Leave blank to keep current' : 'Create password'}
+                      value={form.password}
+                      onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                      className="w-full px-3 py-2 pr-9 border border-slate-300 rounded-[4px] text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPwd((s) => !s)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">User Level</label>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-200">
+                <div className="flex items-center gap-2.5">
+                  <ToggleSwitch
+                    checked={form.active}
+                    label="Account Active"
+                    onChange={(val) => setForm((f) => ({ ...f, active: val }))}
+                  />
+                  <span className="text-xs font-bold">
+                    {form.active ? 'Account Active (can log in)' : 'Account Disabled (login blocked)'}
+                  </span>
+                </div>
                 <select
                   value={form.permissionRole}
                   onChange={(e) => setForm((f) => ({ ...f, permissionRole: e.target.value }))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                  className="px-3 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white font-semibold"
                 >
                   {USER_LEVELS.map((lvl) => (
                     <option key={lvl.value} value={lvl.value}>
-                      {lvl.label} — {lvl.desc}
+                      {lvl.label}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {form.permissionRole === 'RESTRICTED' && (
-                <div>
-                  <div className="text-xs font-bold mb-1.5">Restricted Permissions:</div>
-                  <div className="border border-slate-200 rounded-[4px] p-3 max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    {RESTRICTED_PERMISSIONS.map((perm) => (
-                      <label key={perm} className="flex items-center gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={form.permissions.includes(perm)}
-                          onChange={() => togglePerm(perm)}
-                          className="w-4 h-4 accent-[#2c4762]"
-                        />
-                        <span>{perm}</span>
-                      </label>
-                    ))}
+              {/* Permission Toggle Switches */}
+              <div className="space-y-3 border border-slate-200 rounded-[6px] p-3.5 bg-slate-50/70">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-extrabold uppercase text-[#01276B]">
+                      Section &amp; Action Permission Toggles
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Turn ON only the parts of the website this sub-user should view, add, or edit.
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
+                    <button type="button" onClick={() => applyPreset('ALL')} className="px-2 py-1 rounded bg-emerald-100 text-emerald-800 cursor-pointer hover:bg-emerald-200">All ON</button>
+                    <button type="button" onClick={() => applyPreset('EDITOR')} className="px-2 py-1 rounded bg-blue-100 text-blue-800 cursor-pointer hover:bg-blue-200">Editor Preset</button>
+                    <button type="button" onClick={() => applyPreset('VIEW')} className="px-2 py-1 rounded bg-amber-100 text-amber-800 cursor-pointer hover:bg-amber-200">View Only</button>
+                    <button type="button" onClick={() => applyPreset('CLEAR')} className="px-2 py-1 rounded bg-red-100 text-red-700 cursor-pointer hover:bg-red-200">All OFF</button>
                   </div>
                 </div>
-              )}
 
-              <div className="flex justify-end pt-2">
+                {form.permissionRole !== 'RESTRICTED' && (
+                  <div className="text-[11px] bg-amber-50 border border-amber-200 text-amber-900 rounded px-3 py-1.5">
+                    Using <strong>{form.permissionRole}</strong> preset. Toggling any switch below automatically switches to <strong>CUSTOM (TOGGLES)</strong>.
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[340px] overflow-y-auto pr-1">
+                  {taskGroups.map(([groupName, groupTasks]) => (
+                    <div key={groupName} className="bg-white border border-slate-200 rounded-[4px] p-2.5 space-y-2">
+                      <div className="text-[11px] font-extrabold uppercase text-[#01276B] border-b border-slate-100 pb-1">
+                        {groupName}
+                      </div>
+                      {groupTasks.map((t) => {
+                        const checked = form.permissionRole === 'ADMIN'
+                          ? true
+                          : form.permissionRole === 'VIEWER'
+                            ? VIEW_TASK_KEYS.has(t.key)
+                            : form.permissionRole === 'EDITOR'
+                              ? (t.key !== 'IMPORT_DATA' && t.key !== 'SETTINGS_MANAGE')
+                              : form.permissions.includes(t.key);
+                        return (
+                          <div key={t.key} className="flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-800 leading-tight">{t.label}</div>
+                              <div className="text-[10px] text-slate-500 truncate">{t.description}</div>
+                            </div>
+                            <ToggleSwitch
+                              checked={checked}
+                              label={t.label}
+                              onChange={(val) => togglePerm(t.key, val)}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2 border border-slate-300 text-slate-700 font-bold text-xs uppercase rounded-[4px] cursor-pointer hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
                 <button
                   type="submit"
-                  className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs uppercase px-6 py-2.5 rounded-[4px] cursor-pointer"
+                  className="bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs uppercase px-6 py-2.5 rounded-[4px] cursor-pointer"
                 >
-                  {editingUser ? 'SAVE USER' : 'ADD USER'}
+                  {editingUser ? 'Save Sub-User' : 'Create Sub-User'}
                 </button>
               </div>
             </form>

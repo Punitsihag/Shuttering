@@ -1,0 +1,93 @@
+package com.shuttering.app.controller;
+
+import com.shuttering.app.dto.Dtos.*;
+import com.shuttering.app.entity.AppUser;
+import com.shuttering.app.entity.ShutteringCompany;
+import com.shuttering.app.exception.ApiException;
+import com.shuttering.app.repository.ShutteringCompanyRepository;
+import com.shuttering.app.service.DailyGodownStockService;
+import com.shuttering.app.service.TaskPermissionService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/company")
+@RequiredArgsConstructor
+public class DailyGodownController {
+
+    private final ShutteringCompanyRepository companyRepository;
+    private final DailyGodownStockService dailyGodownStockService;
+    private final TaskPermissionService taskPermissionService;
+
+    @GetMapping("/godown-daily")
+    public ResponseEntity<DailyStockSheetDto> getDailySheet(
+            @AuthenticationPrincipal AppUser user,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_VIEW);
+        return ResponseEntity.ok(dailyGodownStockService.getDailySheet(requireCompany(user), date));
+    }
+
+    @PutMapping("/godown-daily")
+    public ResponseEntity<DailyStockSheetDto> saveDailyEntries(
+            @AuthenticationPrincipal AppUser user,
+            @RequestBody SaveDailyStockRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        return ResponseEntity.ok(dailyGodownStockService.saveDailyEntries(requireCompany(user), user, req));
+    }
+
+    @PostMapping("/godown-daily/import-chandigarh-template")
+    public ResponseEntity<ChandigarhImportResultDto> importChandigarhTemplate(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        return ResponseEntity.ok(dailyGodownStockService.importChandigarhTemplate(requireCompany(user), user));
+    }
+
+    @PostMapping("/godown-daily/import-excel")
+    public ResponseEntity<ChandigarhImportResultDto> importExcelItems(
+            @AuthenticationPrincipal AppUser user,
+            @RequestBody BulkExcelImportRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        return ResponseEntity.ok(dailyGodownStockService.importExcelItems(requireCompany(user), user, req));
+    }
+
+    @GetMapping("/production")
+    public ResponseEntity<List<ProductionRecordDto>> listProduction(
+            @AuthenticationPrincipal AppUser user,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_VIEW);
+        return ResponseEntity.ok(dailyGodownStockService.listProductionRecords(requireCompany(user), date));
+    }
+
+    @PostMapping("/production")
+    public ResponseEntity<ProductionRecordDto> createProduction(
+            @AuthenticationPrincipal AppUser user,
+            @RequestBody ProductionRecordRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PRODUCTION_MANAGE);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(dailyGodownStockService.createProductionRecord(requireCompany(user), user, req));
+    }
+
+    @DeleteMapping("/production/{id}")
+    public ResponseEntity<Map<String, String>> deleteProduction(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PRODUCTION_MANAGE);
+        dailyGodownStockService.deleteProductionRecord(requireCompany(user), user, id);
+        return ResponseEntity.ok(Map.of("message", "Production record removed and godown stock updated."));
+    }
+
+    private ShutteringCompany requireCompany(AppUser user) {
+        if (user == null || user.getCompany() == null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Company account required.");
+        }
+        return companyRepository.findById(user.getCompany().getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Company not found."));
+    }
+}

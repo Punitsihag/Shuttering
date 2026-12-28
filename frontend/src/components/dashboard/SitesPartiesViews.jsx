@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { exportBrandedPdf } from '../../utils/exportUtils';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -137,28 +138,17 @@ export function SitesView({
   const paginated = tabSites.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
 
   const handleExportPdf = () => {
-    const win = window.open('', '_blank', 'width=900,height=700');
-    if (!win) return;
-    const rowsHtml = tabSites
-      .map(
-        (s) =>
-          `<tr>
-            <td>(${s.siteNumber || s.id}) ${s.siteName} - ${s.partyName}</td>
-            <td>${s.updatedAt ? new Date(s.updatedAt).toLocaleDateString('en-IN') : ''}</td>
-            <td>${s.rentalType || ''}</td>
-            <td style="text-align:right">₹${Number(s.balanceDue || 0).toLocaleString('en-IN')}</td>
-            <td style="text-align:right">${s.pendingQty || 0}</td>
-          </tr>`
-      )
-      .join('');
-    win.document.write(`<!doctype html><html><head><title>Accounts Report</title>
-      <style>body{font-family:Arial,sans-serif;padding:24px;color:#223354}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #ddd;padding:8px;font-size:13px}th{background:#314d67;color:#fff;text-align:left}</style>
-      </head><body>
-      <h2>${headingLabel} — Total Due: ₹${totalDue.toLocaleString('en-IN')}</h2>
-      <table><thead><tr><th>(Site No) Site Address</th><th>Updated</th><th>Type</th><th>Total Due</th><th>Pcs</th></tr></thead>
-      <tbody>${rowsHtml || '<tr><td colspan="5" style="text-align:center">No rows</td></tr>'}</tbody></table>
-      <script>window.print();</script></body></html>`);
-    win.document.close();
+    exportBrandedPdf(
+      `${headingLabel} — Total Due: ₹${totalDue.toLocaleString('en-IN')}`,
+      ['(Site No) Site Address', 'Updated', 'Type', 'Total Due', 'Pcs'],
+      tabSites.map((s) => [
+        `(${s.siteNumber || s.id}) ${s.siteName} - ${s.partyName}`,
+        s.updatedAt ? new Date(s.updatedAt).toLocaleDateString('en-IN') : '',
+        s.rentalType || '',
+        `₹${Number(s.balanceDue || 0).toLocaleString('en-IN')}`,
+        s.pendingQty || 0,
+      ])
+    );
   };
 
   return (

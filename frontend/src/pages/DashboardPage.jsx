@@ -31,6 +31,10 @@ import {
   VendorsView,
 } from '../components/dashboard/InventoryViews';
 import {
+  DailyGodownStockView,
+  ProductionLogView,
+} from '../components/dashboard/DailyGodownStockView';
+import {
   AddCategorySizesModal,
   AddEditCategoryModal,
   AddStockQuantityModal,
@@ -919,6 +923,8 @@ export default function DashboardPage() {
                   categories={itemCategories}
                   inventory={inventory}
                   onBack={() => setActiveView('sites')}
+                  onOpenDailySheet={() => setActiveView('daily-godown-stock')}
+                  onOpenProduction={() => setActiveView('production-log')}
                   onOpenAddStock={(itemId = '') => {
                     setPreselectedItemId(itemId);
                     setInvModal('stock-qty');
@@ -942,6 +948,28 @@ export default function DashboardPage() {
                   }}
                   onDeleteItem={(id) => handleModalSubmit(`/api/company/inventory/${id}`, 'DELETE', {})}
                   onViewHistory={openItemHistory}
+                />
+              )}
+
+              {/* 6A. DAILY GODOWN STOCK SHEET (Excel Formula View + Auto Rollover) */}
+              {activeView === 'daily-godown-stock' && (
+                <DailyGodownStockView
+                  user={user}
+                  logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
+                  onBack={() => setActiveView('godown-stock')}
+                  onInventoryChanged={loadAll}
+                  onGoToProduction={() => setActiveView('production-log')}
+                />
+              )}
+
+              {/* 6A-2. PRODUCTION LOG */}
+              {activeView === 'production-log' && (
+                <ProductionLogView
+                  user={user}
+                  inventory={inventory}
+                  logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
+                  onBack={() => setActiveView('daily-godown-stock')}
+                  onInventoryChanged={loadAll}
                 />
               )}
 
@@ -1153,6 +1181,7 @@ export default function DashboardPage() {
               )}
               {activeView === 'users-management' && (
                 <UsersManagementView
+                  user={user}
                   staffUsers={staffUsers}
                   onBack={() => setActiveView('sites')}
                   onAddStaff={async (form) => {

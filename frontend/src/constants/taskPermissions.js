@@ -12,8 +12,9 @@ export const TASK_DEFINITIONS = [
   { key: 'CHALLANS_LOST', label: 'Lost / Damaged Items (F6)', group: 'Challans & Transfers', description: 'Record lost or damaged items at sites' },
   { key: 'SITE_TRANSFER', label: 'Site-to-Site Transfer', group: 'Challans & Transfers', description: 'Transfer rented stock between sites' },
 
-  { key: 'INVENTORY_VIEW', label: 'View Godown Stock & History', group: 'Inventory & Vendors', description: 'View godown items, item history, and stock transactions' },
-  { key: 'INVENTORY_MANAGE', label: 'Manage Categories, Items & Stock', group: 'Inventory & Vendors', description: 'Add/edit/delete categories, products, and stock entries' },
+  { key: 'INVENTORY_VIEW', label: 'View Godown Stock & History', group: 'Inventory & Vendors', description: 'View godown items, daily stock sheet, and stock transactions' },
+  { key: 'INVENTORY_MANAGE', label: 'Manage Categories, Items & Stock', group: 'Inventory & Vendors', description: 'Add/edit/delete categories, products, received/issued stock' },
+  { key: 'PRODUCTION_MANAGE', label: 'Manage Production Entries', group: 'Inventory & Vendors', description: 'Record and delete daily workshop production items' },
   { key: 'VENDORS_MANAGE', label: 'Manage Vendors', group: 'Inventory & Vendors', description: 'View, add, edit, and delete material vendors' },
 
   { key: 'INVOICES_VIEW', label: 'View Rental Invoices', group: 'Billing & Payments', description: 'View rental invoice register and usage bills' },
@@ -28,7 +29,7 @@ export const TASK_DEFINITIONS = [
 
   { key: 'SETTINGS_MANAGE', label: 'Business Profile & Settings', group: 'Settings & Users', description: 'Update company profile, logo/signature, and settings' },
   { key: 'IMPORT_DATA', label: 'Import / Clear Data', group: 'Settings & Users', description: 'Bulk CSV import or clear workspace records' },
-  { key: 'USERS_MANAGE', label: 'Staff Users Management', group: 'Settings & Users', description: 'View, add, edit, and delete staff user accounts' },
+  { key: 'USERS_MANAGE', label: 'Staff Users Management', group: 'Settings & Users', description: 'Owner only: create sub-users and toggle access' },
 ];
 
 export const SIDEBAR_TASK_MAP = {
@@ -52,6 +53,8 @@ export const SIDEBAR_TASK_MAP = {
   'action-add-stock': 'INVENTORY_MANAGE',
   'stock-transactions': 'INVENTORY_VIEW',
   'godown-stock': 'INVENTORY_VIEW',
+  'daily-godown-stock': 'INVENTORY_VIEW',
+  'production-log': 'INVENTORY_VIEW',
   'party-pending-inv': 'SITES_VIEW',
   'action-sale-invoice': 'SALE_INVOICES',
   'sale-invoices': 'SALE_INVOICES',
@@ -79,6 +82,8 @@ export function hasTaskPermission(user, taskKey) {
   if (!taskKey) return true;
   if (!user) return false;
   if (user.role === 'ADMIN') return true;
+  // Sub-users can NEVER access USERS_MANAGE (owner-only).
+  if (taskKey === 'USERS_MANAGE' && user.isStaffAccount) return false;
   if (!user.allowedTasks || typeof user.allowedTasks !== 'object') return true;
   if (Object.prototype.hasOwnProperty.call(user.allowedTasks, taskKey)) {
     return Boolean(user.allowedTasks[taskKey]);

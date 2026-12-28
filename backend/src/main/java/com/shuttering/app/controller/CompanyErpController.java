@@ -41,6 +41,9 @@ public class CompanyErpController {
     private final PaymentRecordRepository paymentRecordRepository;
     private final SaleInvoiceRepository saleInvoiceRepository;
     private final CompanySettingsRepository settingsRepository;
+    private final DailyStockEntryRepository dailyStockEntryRepository;
+    private final ProductionRecordRepository productionRecordRepository;
+    private final com.shuttering.app.service.DailyGodownStockService dailyGodownStockService;
     private final AuthService authService;
     private final TaskPermissionService taskPermissionService;
 
@@ -694,6 +697,8 @@ public class CompanyErpController {
         if (item.getIssuedQty() > 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot delete an item currently issued to sites.");
         }
+        dailyStockEntryRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
+        productionRecordRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
         inventoryRepository.delete(item);
         return ResponseEntity.ok(Map.of("message", "Item deleted."));
     }
@@ -779,6 +784,7 @@ public class CompanyErpController {
                 : null;
 
         String type = req.type().trim().toUpperCase();
+        int preAvailable = item.getAvailableQty();
         applyStockDelta(item, type, qty);
 
         BigDecimal rate = req.unitRate() != null ? req.unitRate() : BigDecimal.ZERO;
@@ -797,7 +803,9 @@ public class CompanyErpController {
                 .transactionDate(req.transactionDate() != null ? req.transactionDate() : LocalDate.now())
                 .transactionDateTime(java.time.Instant.now())
                 .build();
-        return ResponseEntity.status(HttpStatus.CREATED).body(toStockTxDto(stockTxRepository.save(tx)));
+        StockTransaction savedTx = stockTxRepository.save(tx);
+        syncDailyStockForTx(company, item, type, qty, savedTx.getTransactionDate(), user != null ? user.getEmail() : "system", preAvailable);
+        return ResponseEntity.status(HttpStatus.CREATED).body(toStockTxDto(savedTx));
     }
 
     @PostMapping("/stock-transactions/batch")
@@ -830,6 +838,7 @@ public class CompanyErpController {
             }
             InventoryItem item = inventoryRepository.findByIdAndCompanyId(line.inventoryItemId(), cid)
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Inventory item not found."));
+            int preAvailable = item.getAvailableQty();
             applyStockDelta(item, type, qty);
 
             BigDecimal lineTotal = BigDecimal.ZERO;
@@ -854,7 +863,9 @@ public class CompanyErpController {
                     .transactionDate(txDate)
                     .transactionDateTime(txDateTime)
                     .build();
-            saved.add(toStockTxDto(stockTxRepository.save(tx)));
+            StockTransaction savedTx = stockTxRepository.save(tx);
+            syncDailyStockForTx(company, item, type, qty, txDate, user != null ? user.getEmail() : "system", preAvailable);
+            saved.add(toStockTxDto(savedTx));
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
@@ -1577,6 +1588,7 @@ public class CompanyErpController {
             LocalDate challanDate,
             String challanNumber) {
         Long companyId = company.getId();
+        int preAvailable = item.getAvailableQty();
         if (type == ChallanType.ISSUE) {
             if (item.getAvailableQty() < quantity) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Insufficient godown stock for " + item.getItemName() + ". Available: " + item.getAvailableQty());
@@ -1607,6 +1619,12 @@ public class CompanyErpController {
             }
         }
         inventoryRepository.save(item);
+        LocalDate effectiveDate = challanDate != null ? challanDate : LocalDate.now();
+        if (type == ChallanType.ISSUE) {
+            dailyGodownStockService.applyMovementDelta(company, item, effectiveDate, 0, 0, quantity, "challan:" + challanNumber, preAvailable);
+        } else if (type == ChallanType.RECEIVE || type == ChallanType.RECEIVE_EXCESS) {
+            dailyGodownStockService.applyMovementDelta(company, item, effectiveDate, quantity, 0, 0, "challan:" + challanNumber, preAvailable);
+        }
 
         Challan challan = Challan.builder()
                 .company(company)
@@ -1625,7 +1643,7 @@ public class CompanyErpController {
                 .transporterName(nvl(transporterName))
                 .timeSlot(nvl(timeSlot))
                 .notes(nvl(notes))
-                .challanDate(challanDate != null ? challanDate : LocalDate.now())
+                .challanDate(effectiveDate)
                 .build();
         site.setLastActivityAt(java.time.Instant.now());
         siteRepository.save(site);
@@ -1849,9 +1867,29 @@ public class CompanyErpController {
                 item.setScrappedQty(item.getScrappedQty() + qty);
             }
             case "ADJUSTMENT" -> item.setAvailableQty(item.getAvailableQty() + qty);
+            case "PRODUCTION" -> item.setAvailableQty(item.getAvailableQty() + qty);
             default -> throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid stock transaction type.");
         }
         inventoryRepository.save(item);
+    }
+
+    private void syncDailyStockForTx(
+            ShutteringCompany company,
+            InventoryItem item,
+            String type,
+            int qty,
+            LocalDate date,
+            String actor,
+            int preAvailable) {
+        switch (type) {
+            case "PURCHASE", "HIRE_IN", "ADJUSTMENT" ->
+                    dailyGodownStockService.applyMovementDelta(company, item, date, qty, 0, 0, actor, preAvailable);
+            case "PRODUCTION" ->
+                    dailyGodownStockService.applyMovementDelta(company, item, date, 0, qty, 0, actor, preAvailable);
+            case "SCRAP", "HIRE_RETURN" ->
+                    dailyGodownStockService.applyMovementDelta(company, item, date, 0, 0, qty, actor, preAvailable);
+            default -> {}
+        }
     }
 
     private VendorDto toVendorDto(Vendor v) {

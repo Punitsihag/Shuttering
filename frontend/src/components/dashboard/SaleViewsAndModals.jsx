@@ -45,29 +45,14 @@ function computeDateRange(preset, customFrom, customTo) {
   return { from: customFrom || end, to: customTo || end };
 }
 
+import { exportBrandedExcel, exportBrandedPdf } from '../../utils/exportUtils';
+
 function exportCsv(filename, headers, rows) {
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const csv = [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  return exportBrandedExcel(filename, headers, rows);
 }
 
 function exportPrintPdf(title, headers, rows) {
-  const win = window.open('', '_blank', 'width=960,height=720');
-  if (!win) return;
-  const ths = headers.map((h) => `<th>${h}</th>`).join('');
-  const trs = rows.map((r) => `<tr>${r.map((c) => `<td>${c ?? ''}</td>`).join('')}</tr>`).join('');
-  win.document.write(`<!doctype html><html><head><title>${title}</title>
-    <style>body{font-family:Arial,sans-serif;padding:24px;color:#223354}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #d5dbe3;padding:8px;font-size:12px;text-align:left}th{background:#2c4762;color:#fff}</style>
-    </head><body><h2>${title}</h2><table><thead><tr>${ths}</tr></thead><tbody>${
-    trs || `<tr><td colspan="${headers.length}" style="text-align:center">No records</td></tr>`
-  }</tbody></table><script>window.print();</script></body></html>`);
-  win.document.close();
+  return exportBrandedPdf(title, headers, rows);
 }
 
 /* ============================================================================

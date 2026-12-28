@@ -561,4 +561,123 @@ public final class Dtos {
     public record ImportDataResultDto(int importedCount, String message) {}
 
     public record UsageBillDto(String billMonth, String planName, long activeSites, long invoicesCreated, BigDecimal totalBilling, BigDecimal amount, String dueDate, String paymentDate, String status) {}
+
+    // Daily Godown Stock (Excel Formula View + Auto Rollover) & Production
+    public record DailyStockRowDto(
+            Long inventoryItemId,
+            String itemName,
+            String category,
+            boolean isRepair,
+            int sortOrder,
+            int openingQty,
+            int receivedQty,
+            int productionQty,
+            int issuedQty,
+            int closingQty,
+            double unitWeightKg,
+            double totalWeightKg,
+            String notes,
+            boolean hasEntryOnDate,
+            String carriedFromDate,
+            String updatedBy
+    ) {}
+
+    public record DailyStockSectionDto(
+            String category,
+            boolean isRepair,
+            int totalOpeningQty,
+            int totalReceivedQty,
+            int totalProductionQty,
+            int totalIssuedQty,
+            int totalClosingQty,
+            double totalWeightKg,
+            List<DailyStockRowDto> items
+    ) {}
+
+    public record DailyStockSheetDto(
+            LocalDate stockDate,
+            LocalDate previousDate,
+            int runningMaterialIn,
+            String notes,
+            int totalOpeningQty,
+            int totalReceivedQty,
+            int totalProductionQty,
+            int totalIssuedQty,
+            int totalClosingQty,
+            double goodStockWeightKg,
+            double repairStockWeightKg,
+            double totalStockWeightKg,
+            double totalStockMt,
+            int itemCount,
+            List<DailyStockSectionDto> sections
+    ) {}
+
+    public record DailyStockRowInput(
+            Long inventoryItemId,
+            Integer openingQty,
+            Integer receivedQty,
+            Integer productionQty,
+            Integer issuedQty,
+            String notes
+    ) {}
+
+    public record SaveDailyStockRequest(
+            LocalDate stockDate,
+            Integer runningMaterialIn,
+            String notes,
+            List<DailyStockRowInput> rows
+    ) {}
+
+    public record ProductionRecordRequest(
+            Long inventoryItemId,
+            LocalDate productionDate,
+            Integer quantity,
+            String batchNo,
+            String notes
+    ) {}
+
+    public record ProductionRecordDto(
+            Long id,
+            Long inventoryItemId,
+            String itemName,
+            String category,
+            LocalDate productionDate,
+            int quantity,
+            double unitWeightKg,
+            double totalWeightKg,
+            String batchNo,
+            String notes,
+            String createdBy,
+            Instant createdAt
+    ) {}
+
+    public record TemplateImportItemInput(
+            String itemName,
+            String category,
+            Boolean isRepair,
+            Integer sortOrder,
+            Integer openingQty,
+            Integer receivedQty,
+            Integer productionQty,
+            Integer issuedQty,
+            Double unitWeightKg
+    ) {}
+
+    public record BulkExcelImportRequest(
+            LocalDate stockDate,
+            Integer runningMaterialIn,
+            List<TemplateImportItemInput> items
+    ) {}
+
+    public record ChandigarhImportResultDto(
+            int categoriesCreated,
+            int itemsCreated,
+            int itemsUpdated,
+            int entriesSaved,
+            LocalDate baselineDate,
+            double goodStockWeightKg,
+            double repairStockWeightKg,
+            double totalStockMt,
+            String message
+    ) {}
 }

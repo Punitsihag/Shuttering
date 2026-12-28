@@ -69,6 +69,8 @@ export const SIDEBAR_GROUPS = [
       { id: 'vendors', label: 'Vendors', icon: Users },
       { id: 'action-add-stock', label: 'Add Stock', icon: PlusSquare, modal: 'stock' },
       { id: 'stock-transactions', label: 'Stock Transactions', icon: FileSpreadsheet },
+      { id: 'daily-godown-stock', label: 'Daily Godown Sheet (Excel)', icon: FileSpreadsheet },
+      { id: 'production-log', label: 'Production Entries', icon: PlusSquare },
       { id: 'godown-stock', label: 'Godown Stock (Alt+K)', icon: Layers },
       { id: 'party-pending-inv', label: 'Party Wise Pending Items', icon: BarChart3 },
     ],

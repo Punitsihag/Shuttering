@@ -34,6 +34,7 @@ public class TaskPermissionService {
     public static final String SITE_TRANSFER = "SITE_TRANSFER";
     public static final String INVENTORY_VIEW = "INVENTORY_VIEW";
     public static final String INVENTORY_MANAGE = "INVENTORY_MANAGE";
+    public static final String PRODUCTION_MANAGE = "PRODUCTION_MANAGE";
     public static final String VENDORS_MANAGE = "VENDORS_MANAGE";
     public static final String INVOICES_VIEW = "INVOICES_VIEW";
     public static final String INVOICES_CREATE = "INVOICES_CREATE";
@@ -61,8 +62,9 @@ public class TaskPermissionService {
             new TaskDefinitionDto(CHALLANS_LOST, "Lost / Damaged Items (F6)", "Challans & Transfers", "Record lost or damaged items at sites"),
             new TaskDefinitionDto(SITE_TRANSFER, "Site-to-Site Transfer", "Challans & Transfers", "Transfer rented stock between sites"),
 
-            new TaskDefinitionDto(INVENTORY_VIEW, "View Godown Stock & History", "Inventory & Vendors", "View godown items, item history, and stock transactions"),
-            new TaskDefinitionDto(INVENTORY_MANAGE, "Manage Categories, Items & Stock", "Inventory & Vendors", "Add/edit/delete categories, products, and stock entries"),
+            new TaskDefinitionDto(INVENTORY_VIEW, "View Godown Stock & History", "Inventory & Vendors", "View godown items, daily stock sheet, and stock transactions"),
+            new TaskDefinitionDto(INVENTORY_MANAGE, "Manage Categories, Items & Stock", "Inventory & Vendors", "Add/edit/delete categories, products, received/issued stock"),
+            new TaskDefinitionDto(PRODUCTION_MANAGE, "Manage Production Entries", "Inventory & Vendors", "Record and delete daily workshop production items"),
             new TaskDefinitionDto(VENDORS_MANAGE, "Manage Vendors", "Inventory & Vendors", "View, add, edit, and delete material vendors"),
 
             new TaskDefinitionDto(INVOICES_VIEW, "View Rental Invoices", "Billing & Payments", "View rental invoice register and usage bills"),
@@ -176,6 +178,8 @@ public class TaskPermissionService {
                     && Boolean.TRUE.equals(staffAllowed.get(t.key()));
             effective.put(t.key(), allowed);
         }
+        // Only the company mail owner (staffUserId == null) may manage sub-users & permissions
+        effective.put(USERS_MANAGE, false);
         return effective;
     }
 

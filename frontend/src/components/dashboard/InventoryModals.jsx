@@ -367,7 +367,9 @@ export function AddStockQuantityModal({
               onChange={(e) => setType(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
             >
-              <option value="Purchase">Purchase</option>
+              <option value="Purchase">Purchase (Received)</option>
+              <option value="Production">Production (Workshop)</option>
+              <option value="Adjustment">Adjustment (+ Stock)</option>
               <option value="Scrap">Scrap</option>
             </select>
           </div>

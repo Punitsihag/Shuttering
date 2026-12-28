@@ -11,31 +11,14 @@ import {
   Trash2,
 } from 'lucide-react';
 
+import { exportBrandedExcel, exportBrandedPdf } from '../../utils/exportUtils';
+
 function exportCsv(filename, headers, rows) {
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const csv = [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  return exportBrandedExcel(filename, headers, rows);
 }
 
 function exportPrintPdf(title, headers, rows) {
-  const win = window.open('', '_blank', 'width=960,height=720');
-  if (!win) return;
-  const ths = headers.map((h) => `<th>${h}</th>`).join('');
-  const trs = rows
-    .map((r) => `<tr>${r.map((c) => `<td>${c ?? ''}</td>`).join('')}</tr>`)
-    .join('');
-  win.document.write(`<!doctype html><html><head><title>${title}</title>
-    <style>body{font-family:Arial,sans-serif;padding:24px;color:#223354}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #d5dbe3;padding:8px;font-size:12px;text-align:left}th{background:#2c4762;color:#fff}</style>
-    </head><body><h2>${title}</h2><table><thead><tr>${ths}</tr></thead><tbody>${
-    trs || `<tr><td colspan="${headers.length}" style="text-align:center">No records</td></tr>`
-  }</tbody></table><script>window.print();</script></body></html>`);
-  win.document.close();
+  return exportBrandedPdf(title, headers, rows);
 }
 
 function formatDMY(dateStr) {
@@ -486,6 +469,8 @@ export function GodownStockView({
   categories,
   inventory,
   onBack,
+  onOpenDailySheet,
+  onOpenProduction,
   onOpenAddStock,
   onOpenAddCategory,
   onEditCategory,
@@ -561,7 +546,25 @@ export function GodownStockView({
           <h1 className="text-[24px] font-bold text-[#223354]">Godown Stock Status</h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenDailySheet && (
+            <button
+              type="button"
+              onClick={onOpenDailySheet}
+              className="h-[38px] px-3.5 bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              Daily Sheet (Excel)
+            </button>
+          )}
+          {onOpenProduction && (
+            <button
+              type="button"
+              onClick={onOpenProduction}
+              className="h-[38px] px-3.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              Production
+            </button>
+          )}
           <ExportActionButtons
             onExcel={() =>
               exportCsv(

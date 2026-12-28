@@ -46,6 +46,9 @@ public class CompanyReportsController {
     private final QuotationTableConfigRepository quotationTableConfigRepository;
     private final SiteAgreementRepository agreementRepository;
     private final AppUserRepository userRepository;
+    private final DailyStockEntryRepository dailyStockEntryRepository;
+    private final DailyStockMetaRepository dailyStockMetaRepository;
+    private final ProductionRecordRepository productionRecordRepository;
     private final PasswordEncoder passwordEncoder;
     private final CloudinaryService cloudinaryService;
     private final TaskPermissionService taskPermissionService;
@@ -728,10 +731,11 @@ public class CompanyReportsController {
         return ResponseEntity.ok(toSettingsDto(settingsRepository.save(s)));
     }
 
-    // --- Staff Users Management ---
+    // --- Staff Users Management (OWNER ONLY) ---
 
     @GetMapping("/staff-users")
     public ResponseEntity<List<StaffUserDto>> listStaffUsers(@AuthenticationPrincipal AppUser user) {
+        requireOwner(user);
         taskPermissionService.requireTask(user, TaskPermissionService.USERS_MANAGE);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(staffUserRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toStaffDto).toList());
@@ -740,6 +744,7 @@ public class CompanyReportsController {
     @PostMapping("/staff-users")
     @Transactional
     public ResponseEntity<StaffUserDto> createStaffUser(@AuthenticationPrincipal AppUser user, @RequestBody StaffUserRequest req) {
+        requireOwner(user);
         taskPermissionService.requireTask(user, TaskPermissionService.USERS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || req.fullName() == null || req.fullName().isBlank() || req.phone() == null || req.phone().isBlank()) {
@@ -790,6 +795,7 @@ public class CompanyReportsController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody StaffUserRequest req) {
+        requireOwner(user);
         taskPermissionService.requireTask(user, TaskPermissionService.USERS_MANAGE);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
@@ -853,6 +859,7 @@ public class CompanyReportsController {
     @DeleteMapping("/staff-users/{id}")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteStaffUser(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+        requireOwner(user);
         taskPermissionService.requireTask(user, TaskPermissionService.USERS_MANAGE);
         Long cid = requireCompany(user).getId();
         StaffUser s = staffUserRepository.findByIdAndCompanyId(id, cid)
@@ -860,6 +867,12 @@ public class CompanyReportsController {
         userRepository.deleteByStaffUserId(s.getId());
         staffUserRepository.delete(s);
         return ResponseEntity.ok(Map.of("message", "Staff user removed."));
+    }
+
+    private void requireOwner(AppUser user) {
+        if (user == null || user.getStaffUserId() != null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Only the account owner can create users or manage permissions.");
+        }
     }
 
     // --- Import Data ---
@@ -924,6 +937,9 @@ public class CompanyReportsController {
         invoiceRepository.deleteByCompanyId(cid);
         saleInvoiceRepository.deleteByCompanyId(cid);
         stockTxRepository.deleteByCompanyId(cid);
+        dailyStockEntryRepository.deleteByCompanyId(cid);
+        dailyStockMetaRepository.deleteByCompanyId(cid);
+        productionRecordRepository.deleteByCompanyId(cid);
         agreementRepository.deleteByCompanyId(cid);
         quotationRepository.deleteByCompanyId(cid);
         quotationTableConfigRepository.deleteByCompanyId(cid);

@@ -61,4 +61,12 @@ public class InventoryItem {
     @Column(nullable = false, precision = 12, scale = 2)
     @Builder.Default
     private BigDecimal unitValue = BigDecimal.ZERO;
+
+    @Column(name = "is_repair")
+    @Builder.Default
+    private Boolean isRepair = false;
+
+    @Column(name = "sort_order")
+    @Builder.Default
+    private Integer sortOrder = 0;
 }

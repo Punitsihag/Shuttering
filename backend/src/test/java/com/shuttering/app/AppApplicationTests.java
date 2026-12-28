@@ -175,4 +175,151 @@ class AppApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.importedCount").value(1));
     }
+
+    @Test
+    @org.springframework.test.annotation.DirtiesContext(methodMode = org.springframework.test.annotation.DirtiesContext.MethodMode.AFTER_METHOD)
+    void godownExcelRolloverProductionAndSubUserPermissions() throws Exception {
+        // 1. Register dedicated company owner
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "companyName": "Skywinn Chandigarh Test",
+                                  "ownerName": "Punit",
+                                  "email": "chandigarh-owner@example.com",
+                                  "phone": "9876500001",
+                                  "password": "OwnerPass123"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        String ownerToken = authService.login(new LoginRequest("chandigarh-owner@example.com", "OwnerPass123")).token();
+
+        // 2. Import all 155 Chandigarh Excel items
+        mockMvc.perform(post("/api/company/godown-daily/import-chandigarh-template")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entriesSaved").value(155))
+                .andExpect(jsonPath("$.goodStockWeightKg").value(198138.6))
+                .andExpect(jsonPath("$.repairStockWeightKg").value(5378.6))
+                .andExpect(jsonPath("$.totalStockMt").value(203.517));
+
+        // 3. Verify 2026-12-27 closing stock rolls over automatically into 2026-12-28 opening stock
+        String sheet28 = mockMvc.perform(get("/api/company/godown-daily?date=2026-12-28")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runningMaterialIn").value(2400))
+                .andExpect(jsonPath("$.totalStockMt").value(203.517))
+                .andReturn().getResponse().getContentAsString();
+
+        tools.jackson.databind.ObjectMapper mapper = new tools.jackson.databind.ObjectMapper();
+        var node28 = mapper.readTree(sheet28);
+        var firstItem = node28.path("sections").get(0).path("items").get(0);
+        long propId = firstItem.path("inventoryItemId").asLong();
+        int opening28 = firstItem.path("openingQty").asInt(); // PROP OUTER 2 MTR = 803
+        double unitWt = firstItem.path("unitWeightKg").asDouble(); // 9.5
+        assertThat(opening28).isEqualTo(803);
+
+        // 4. Save Received=+20, Production=+10, Issued=30 on 2026-12-28 -> Closing = 803+20+10-30 = 803
+        mockMvc.perform(put("/api/company/godown-daily")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format("""
+                                {
+                                  "stockDate": "2026-12-28",
+                                  "rows": [
+                                    { "inventoryItemId": %d, "receivedQty": 20, "productionQty": 10, "issuedQty": 35 }
+                                  ]
+                                }
+                                """, propId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sections[0].items[0].closingQty").value(opening28 + 20 + 10 - 35))
+                .andExpect(jsonPath("$.sections[0].items[0].totalWeightKg").value((opening28 + 20 + 10 - 35) * unitWt));
+
+        // 5. Verify 2026-12-29 opening automatically matches 2026-12-28 closing (798)
+        mockMvc.perform(get("/api/company/godown-daily?date=2026-12-29")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sections[0].items[0].openingQty").value(798));
+
+        // 6. Record Production (+12) on 2026-12-28 -> cascades forward to 2026-12-29 opening = 810
+        String prodJson = mockMvc.perform(post("/api/company/production")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format("""
+                                { "inventoryItemId": %d, "productionDate": "2026-12-28", "quantity": 12, "batchNo": "BATCH-1", "notes": "Welding done" }
+                                """, propId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalWeightKg").value(12 * unitWt))
+                .andReturn().getResponse().getContentAsString();
+        long prodId = mapper.readTree(prodJson).path("id").asLong();
+
+        mockMvc.perform(get("/api/company/godown-daily?date=2026-12-29")
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sections[0].items[0].openingQty").value(810));
+
+        // 7. Create a RESTRICTED sub-user who can ONLY view godown stock & manage production (not parties, not staff users)
+        mockMvc.perform(post("/api/company/staff-users")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "Yard Supervisor",
+                                  "phone": "9876500099",
+                                  "email": "yard-sub@example.com",
+                                  "password": "SubUser123",
+                                  "permissionRole": "RESTRICTED",
+                                  "restrictedPermissionsJson": "[\\"INVENTORY_VIEW\\",\\"PRODUCTION_MANAGE\\"]",
+                                  "active": true
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.hasLogin").value(true));
+
+        String subToken = authService.login(new LoginRequest("yard-sub@example.com", "SubUser123")).token();
+
+        // Sub-user shares owner's godown stock
+        mockMvc.perform(get("/api/company/godown-daily?date=2026-12-28")
+                        .header("Authorization", "Bearer " + subToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemCount").value(155));
+
+        // Sub-user can delete production entry (PRODUCTION_MANAGE = true)
+        mockMvc.perform(delete("/api/company/production/" + prodId)
+                        .header("Authorization", "Bearer " + subToken))
+                .andExpect(status().isOk());
+
+        // Sub-user CANNOT manage parties (PARTIES_MANAGE = false)
+        mockMvc.perform(post("/api/company/parties")
+                        .header("Authorization", "Bearer " + subToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Blocked Party\"}"))
+                .andExpect(status().isForbidden());
+
+        // Sub-user CANNOT manage staff users (OWNER ONLY!)
+        mockMvc.perform(get("/api/company/staff-users")
+                        .header("Authorization", "Bearer " + subToken))
+                .andExpect(status().isForbidden());
+
+        // Even an ADMIN-level staff sub-user CANNOT manage staff users (OWNER ONLY!)
+        mockMvc.perform(post("/api/company/staff-users")
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "Manager Sub",
+                                  "phone": "9876500088",
+                                  "email": "mgr-sub@example.com",
+                                  "password": "SubUser456",
+                                  "permissionRole": "ADMIN",
+                                  "active": true
+                                }
+                                """))
+                .andExpect(status().isCreated());
+        String mgrToken = authService.login(new LoginRequest("mgr-sub@example.com", "SubUser456")).token();
+        mockMvc.perform(get("/api/company/staff-users")
+                        .header("Authorization", "Bearer " + mgrToken))
+                .andExpect(status().isForbidden());
+    }
 }
