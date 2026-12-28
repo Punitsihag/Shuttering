@@ -56,6 +56,9 @@ public class Challan {
     private String targetSiteName;
     private String vehicleNo;
     private String transporterName;
+    private String driverMobile;
+    private String ewayBillNo;
+    private String hsnCode;
     private String timeSlot;
     private Integer excessQuantity;
 

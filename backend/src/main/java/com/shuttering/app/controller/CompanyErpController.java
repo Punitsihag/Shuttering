@@ -942,6 +942,10 @@ public class CompanyErpController {
                 null, req.vehicleNo(), req.transporterName(), req.timeSlot(), req.notes(), req.challanDate(),
                 challanNumber
         );
+        saved.setDriverMobile(nvl(req.driverMobile()));
+        saved.setEwayBillNo(nvl(req.ewayBillNo()));
+        saved.setHsnCode(!isBlank(req.hsnCode()) ? req.hsnCode().trim() : "730890");
+        saved = challanRepository.save(saved);
         if (req.advanceOrDeposit() != null && req.advanceOrDeposit().compareTo(BigDecimal.ZERO) > 0) {
             recordAdvancePayment(company, site, req.advanceOrDeposit(), req.challanDate(), challanNumber);
         }
@@ -972,6 +976,10 @@ public class CompanyErpController {
         String sharedChallanNo = generateChallanNumber(company, baseType);
         List<ChallanDto> saved = new ArrayList<>();
         BigDecimal advanceOrDeposit = req.advanceOrDeposit() != null ? req.advanceOrDeposit() : BigDecimal.ZERO;
+        BigDecimal cartage = req.transportCharge() != null ? req.transportCharge() : BigDecimal.ZERO;
+        String driverMobile = nvl(req.driverMobile());
+        String ewayBillNo = nvl(req.ewayBillNo());
+        String hsnCode = !isBlank(req.hsnCode()) ? req.hsnCode().trim() : "730890";
 
         for (int i = 0; i < req.items().size(); i++) {
             ChallanLineRequest line = req.items().get(i);
@@ -984,30 +992,40 @@ public class CompanyErpController {
 
             int excessQty = line.excessQuantity() != null ? Math.max(0, line.excessQuantity()) : 0;
             BigDecimal lineAdv = i == 0 ? advanceOrDeposit : BigDecimal.ZERO;
+            BigDecimal lineCartage = i == 0 ? cartage : BigDecimal.ZERO;
 
             if (baseType == ChallanType.RECEIVE && excessQty > 0) {
                 Challan rec = applyChallanLine(
                         company, site, item, ChallanType.RECEIVE, mainQty, excessQty,
-                        line.ratePerDay(), BigDecimal.ZERO, BigDecimal.ZERO, lineAdv, null,
+                        line.ratePerDay(), lineCartage, BigDecimal.ZERO, lineAdv, null,
                         req.vehicleNo(), req.transporterName(), req.timeSlot(), req.notes(), req.challanDate(),
                         sharedChallanNo
                 );
-                saved.add(toChallanDto(rec));
+                rec.setDriverMobile(driverMobile);
+                rec.setEwayBillNo(ewayBillNo);
+                rec.setHsnCode(hsnCode);
+                saved.add(toChallanDto(challanRepository.save(rec)));
                 Challan exc = applyChallanLine(
                         company, site, item, ChallanType.RECEIVE_EXCESS, excessQty, 0,
                         line.ratePerDay(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, null,
                         req.vehicleNo(), req.transporterName(), req.timeSlot(), "Excess qty from " + sharedChallanNo, req.challanDate(),
                         sharedChallanNo + "-EX"
                 );
-                saved.add(toChallanDto(exc));
+                exc.setDriverMobile(driverMobile);
+                exc.setEwayBillNo(ewayBillNo);
+                exc.setHsnCode(hsnCode);
+                saved.add(toChallanDto(challanRepository.save(exc)));
             } else {
                 Challan rec = applyChallanLine(
                         company, site, item, baseType, mainQty, excessQty,
-                        line.ratePerDay(), BigDecimal.ZERO, line.totalCost(), lineAdv, null,
+                        line.ratePerDay(), lineCartage, line.totalCost(), lineAdv, null,
                         req.vehicleNo(), req.transporterName(), req.timeSlot(), req.notes(), req.challanDate(),
                         sharedChallanNo
                 );
-                saved.add(toChallanDto(rec));
+                rec.setDriverMobile(driverMobile);
+                rec.setEwayBillNo(ewayBillNo);
+                rec.setHsnCode(hsnCode);
+                saved.add(toChallanDto(challanRepository.save(rec)));
             }
         }
 
@@ -1985,8 +2003,8 @@ public class CompanyErpController {
                 c.getId(), c.getChallanNumber(), c.getSite().getId(), c.getSite().getSiteName(), c.getSite().getPartyName(),
                 c.getInventoryItem().getId(), c.getInventoryItem().getItemName(), c.getType().name(), c.getQuantity(),
                 c.getExcessQuantity(), c.getRatePerDay(), c.getTransportCharge(), c.getDamagedCharge(), c.getAdvanceOrDeposit(),
-                c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getTimeSlot(), c.getNotes(),
-                c.getChallanDate(), c.getCreatedAt()
+                c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getDriverMobile(), c.getEwayBillNo(), c.getHsnCode(),
+                c.getTimeSlot(), c.getNotes(), c.getChallanDate(), c.getCreatedAt()
         );
     }
 

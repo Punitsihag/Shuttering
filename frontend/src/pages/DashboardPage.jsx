@@ -1016,6 +1016,10 @@ export default function DashboardPage() {
                   mode={activeView === 'delivery-challans' ? 'OUT' : 'IN'}
                   challans={challans}
                   sites={sites}
+                  parties={parties}
+                  inventory={inventory}
+                  settings={settings}
+                  user={user}
                   onBack={() => setActiveView('sites')}
                   onAddChallan={() => setModalType(activeView === 'delivery-challans' ? 'challan-issue' : 'challan-receive')}
                 />

@@ -244,7 +244,8 @@ public class AdminController {
                 c.getSite().getPartyName(), c.getInventoryItem().getId(), c.getInventoryItem().getItemName(),
                 c.getType().name(), c.getQuantity(), c.getExcessQuantity(), c.getRatePerDay(),
                 c.getTransportCharge(), c.getDamagedCharge(), c.getAdvanceOrDeposit(),
-                c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getTimeSlot(),
+                c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getDriverMobile(),
+                c.getEwayBillNo(), c.getHsnCode(), c.getTimeSlot(),
                 c.getNotes(), c.getChallanDate(), c.getCreatedAt()
         )).toList();
 

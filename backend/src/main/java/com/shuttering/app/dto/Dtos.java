@@ -399,12 +399,12 @@ public final class Dtos {
     // Challans & Site Transfers
     public record SitePendingItemSummaryDto(Long inventoryItemId, String itemName, String category, int pendingQty, BigDecimal dailyRate, double unitWeightKg) {}
     public record ChallanLineRequest(Long inventoryItemId, Integer quantity, Integer excessQuantity, BigDecimal ratePerDay, BigDecimal totalCost) {}
-    public record ChallanBatchRequest(Long siteId, String type, List<ChallanLineRequest> items, BigDecimal advanceOrDeposit, String vehicleNo, String transporterName, String timeSlot, LocalDate challanDate, String notes) {}
+    public record ChallanBatchRequest(Long siteId, String type, List<ChallanLineRequest> items, BigDecimal advanceOrDeposit, String vehicleNo, String transporterName, String driverMobile, String ewayBillNo, String hsnCode, BigDecimal transportCharge, String timeSlot, LocalDate challanDate, String notes) {}
     public record SiteTransferBatchRequest(Long fromSiteId, Long toSiteId, List<ChallanLineRequest> items, BigDecimal advanceOrDeposit, String vehicleNo, String transporterName, String timeSlot, LocalDate transferDate, String notes) {}
 
-    public record ChallanRequest(Long siteId, Long inventoryItemId, String type, int quantity, BigDecimal ratePerDay, BigDecimal transportCharge, BigDecimal damagedCharge, String vehicleNo, String transporterName, String timeSlot, BigDecimal advanceOrDeposit, String notes, LocalDate challanDate) {}
+    public record ChallanRequest(Long siteId, Long inventoryItemId, String type, int quantity, BigDecimal ratePerDay, BigDecimal transportCharge, BigDecimal damagedCharge, String vehicleNo, String transporterName, String driverMobile, String ewayBillNo, String hsnCode, String timeSlot, BigDecimal advanceOrDeposit, String notes, LocalDate challanDate) {}
     public record SiteTransferRequest(Long fromSiteId, Long toSiteId, Long inventoryItemId, int quantity, String vehicleNo, String transporterName, String timeSlot, BigDecimal advanceOrDeposit, String notes, LocalDate transferDate) {}
-    public record ChallanDto(Long id, String challanNumber, Long siteId, String siteName, String partyName, Long inventoryItemId, String itemName, String type, int quantity, Integer excessQuantity, BigDecimal ratePerDay, BigDecimal transportCharge, BigDecimal damagedCharge, BigDecimal advanceOrDeposit, String targetSiteName, String vehicleNo, String transporterName, String timeSlot, String notes, LocalDate challanDate, Instant createdAt) {}
+    public record ChallanDto(Long id, String challanNumber, Long siteId, String siteName, String partyName, Long inventoryItemId, String itemName, String type, int quantity, Integer excessQuantity, BigDecimal ratePerDay, BigDecimal transportCharge, BigDecimal damagedCharge, BigDecimal advanceOrDeposit, String targetSiteName, String vehicleNo, String transporterName, String driverMobile, String ewayBillNo, String hsnCode, String timeSlot, String notes, LocalDate challanDate, Instant createdAt) {}
 
     // Other Charges & Payments
     public record OtherChargeLineRequest(String chargeType, String chargeTitle, BigDecimal amount, BigDecimal gstPercent) {}

@@ -62,6 +62,7 @@ function fyBounds(fy) {
 }
 
 import { exportBrandedExcel, exportBrandedPdf } from '../../utils/exportUtils';
+import { exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
 
 function exportCsv(filename, headers, rows) {
   return exportBrandedExcel(filename, headers, rows);
@@ -321,10 +322,14 @@ export function ChallanRegisterView({
   mode, // 'OUT' | 'IN'
   challans,
   sites,
+  parties,
+  inventory,
+  settings,
+  user,
   onBack,
   onAddChallan,
 }) {
-  const [gstFilter, setGstFilter] = useState('GST'); // GST | Non GST | All
+  const [gstFilter, setGstFilter] = useState('All'); // GST | Non GST | All
   const [fy, setFy] = useState('2026-27');
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
@@ -334,6 +339,20 @@ export function ChallanRegisterView({
     for (const s of sites || []) m.set(s.id, s);
     return m;
   }, [sites]);
+
+  const partyMap = useMemo(() => {
+    const m = new Map();
+    for (const p of parties || []) {
+      if (p.name) m.set(String(p.name).trim().toLowerCase(), p);
+    }
+    return m;
+  }, [parties]);
+
+  const inventoryMap = useMemo(() => {
+    const m = new Map();
+    for (const i of inventory || []) m.set(i.id, i);
+    return m;
+  }, [inventory]);
 
   const filtered = useMemo(() => {
     const bounds = fyBounds(fy);
@@ -351,8 +370,20 @@ export function ChallanRegisterView({
     });
   }, [challans, siteMap, mode, gstFilter, fy]);
 
-  const paginated = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+  // Group multi-item challan rows by challanNumber so one challan prints/exports as a single sheet!
+  const grouped = useMemo(() => {
+    const map = new Map();
+    for (const c of filtered) {
+      const key = `${c.challanNumber || c.id}::${c.siteId}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(c);
+    }
+    return Array.from(map.values());
+  }, [filtered]);
+
+  const paginated = grouped.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
   const heading = mode === 'OUT' ? 'Delivery Challan Register' : 'Receiving Challan Register';
+  const exportCtx = { mode, siteMap, partyMap, inventoryMap, settings, user };
 
   return (
     <div className="space-y-4">
@@ -369,9 +400,9 @@ export function ChallanRegisterView({
             onChange={(e) => { setGstFilter(e.target.value); setPage(0); }}
             className="px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
           >
+            <option value="All">All</option>
             <option value="GST">GST</option>
             <option value="Non GST">Non GST</option>
-            <option value="All">All</option>
           </select>
 
           <select
@@ -387,47 +418,21 @@ export function ChallanRegisterView({
 
           <button
             type="button"
-            title="Export Excel"
+            title="Export All Challans (Excel .xlsx)"
             aria-label="Export Excel"
-            onClick={() =>
-              exportCsv(
-                `${mode === 'OUT' ? 'delivery' : 'receiving'}-challans.csv`,
-                ['Challan No', 'GST Type', 'Challan Date', 'Party', 'Site', 'Item', 'Qty'],
-                filtered.map((c) => [
-                  c.challanNumber,
-                  siteGstLabel(siteMap.get(c.siteId)),
-                  c.challanDate,
-                  c.partyName,
-                  c.siteName,
-                  c.itemName,
-                  c.quantity,
-                ])
-              )
-            }
-            className="w-9 h-9 rounded-full bg-[#1976d2] hover:bg-[#1565c0] text-white text-[12px] font-bold flex items-center justify-center cursor-pointer"
+            disabled={grouped.length === 0}
+            onClick={() => exportChallanExcel(grouped, exportCtx)}
+            className="w-9 h-9 rounded-full bg-[#15803d] hover:bg-[#166534] disabled:opacity-40 text-white text-[12px] font-bold flex items-center justify-center cursor-pointer"
           >
             xl
           </button>
           <button
             type="button"
-            title="Export PDF"
+            title="Export All Challans (PDF)"
             aria-label="Export PDF"
-            onClick={() =>
-              exportPrintPdf(
-                heading,
-                ['Challan No', 'GST Type', 'Challan Date', 'Party', 'Site', 'Item', 'Qty'],
-                filtered.map((c) => [
-                  c.challanNumber,
-                  siteGstLabel(siteMap.get(c.siteId)),
-                  formatDMY(c.challanDate),
-                  c.partyName,
-                  c.siteName,
-                  c.itemName,
-                  c.quantity,
-                ])
-              )
-            }
-            className="w-9 h-9 rounded-full bg-[#1976d2] hover:bg-[#1565c0] text-white text-[10px] font-bold flex items-center justify-center cursor-pointer"
+            disabled={grouped.length === 0}
+            onClick={() => exportChallanPdf(grouped, exportCtx)}
+            className="w-9 h-9 rounded-full bg-[#01276B] hover:bg-[#021e54] disabled:opacity-40 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer"
           >
             PDF
           </button>
@@ -448,50 +453,56 @@ export function ChallanRegisterView({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="h-[46px] bg-[#f9f9f9] text-[#1565c0] text-[13px] font-bold border-b border-slate-200">
+              <tr className="h-[46px] bg-[#01276B] text-white text-[12px] font-bold uppercase">
                 <th className="px-4 py-2">Challan No</th>
                 <th className="px-4 py-2">GST Type</th>
                 <th className="px-4 py-2">Challan Date</th>
                 <th className="px-4 py-2">Party</th>
                 <th className="px-4 py-2">Site</th>
-                <th className="px-4 py-2 text-right">Actions</th>
+                <th className="px-4 py-2 text-right">Total Qty</th>
+                <th className="px-4 py-2 text-right">Download</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
               {paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="h-[160px] text-center text-slate-500 text-sm">
+                  <td colSpan={7} className="h-[160px] text-center text-slate-500 text-sm">
                     No rows
                   </td>
                 </tr>
               ) : (
-                paginated.map((c) => {
+                paginated.map((lines) => {
+                  const c = lines[0];
                   const s = siteMap.get(c.siteId);
+                  const totalQty = lines.reduce((sum, x) => sum + Number(x.quantity || 0), 0);
+                  const summaryText = lines.length === 1
+                    ? `${c.itemName} × ${c.quantity}`
+                    : `${lines.length} items (${lines.slice(0, 2).map((x) => x.itemName).join(', ')}${lines.length > 2 ? '…' : ''})`;
                   return (
-                    <tr key={c.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-mono font-bold text-[#1565c0]">
+                    <tr key={`${c.challanNumber}-${c.siteId}`} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-mono font-bold text-[#01276B]">
                         {c.challanNumber}
-                        <div className="text-[11px] font-sans font-normal text-slate-500">
-                          {c.itemName} × {c.quantity}
-                        </div>
+                        <div className="text-[11px] font-sans font-normal text-slate-500">{summaryText}</div>
                       </td>
                       <td className="px-4 py-3 text-xs font-semibold">{siteGstLabel(s)}</td>
-                      <td className="px-4 py-3 text-xs">{formatDMY(c.challanDate)}</td>
+                      <td className="px-4 py-3 text-xs whitespace-nowrap">{formatDMY(c.challanDate)}</td>
                       <td className="px-4 py-3 font-semibold">{c.partyName}</td>
                       <td className="px-4 py-3">{c.siteName}</td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-right font-bold text-[#01276B]">{totalQty} PCS</td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
                         <button
                           type="button"
-                          onClick={() =>
-                            exportPrintPdf(
-                              `Challan #${c.challanNumber} (${c.type})`,
-                              ['Site', 'Party', 'Item', 'Qty', 'Vehicle', 'Time'],
-                              [[c.siteName, c.partyName, c.itemName, c.quantity, c.vehicleNo || '—', c.timeSlot || '—']]
-                            )
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-[#1976d2] rounded text-xs font-bold cursor-pointer"
+                          onClick={() => exportChallanExcel(lines, exportCtx)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded text-xs font-bold cursor-pointer"
                         >
-                          <Printer size={12} /> Print
+                          Excel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => exportChallanPdf(lines, exportCtx)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-[#01276B] border border-blue-200 rounded text-xs font-bold cursor-pointer"
+                        >
+                          <Printer size={12} /> PDF
                         </button>
                       </td>
                     </tr>
@@ -516,15 +527,15 @@ export function ChallanRegisterView({
             </select>
           </div>
           <span>
-            {filtered.length === 0
+            {grouped.length === 0
               ? '0–0 of 0'
-              : `${page * rowsPerPage + 1}–${Math.min((page + 1) * rowsPerPage, filtered.length)} of ${filtered.length}`}
+              : `${page * rowsPerPage + 1}–${Math.min((page + 1) * rowsPerPage, grouped.length)} of ${grouped.length}`}
           </span>
           <div className="flex items-center gap-1">
             <button type="button" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className="p-1 rounded disabled:opacity-30 cursor-pointer">
               <ChevronLeft size={16} />
             </button>
-            <button type="button" disabled={(page + 1) * rowsPerPage >= filtered.length} onClick={() => setPage((p) => p + 1)} className="p-1 rounded disabled:opacity-30 cursor-pointer">
+            <button type="button" disabled={(page + 1) * rowsPerPage >= grouped.length} onClick={() => setPage((p) => p + 1)} className="p-1 rounded disabled:opacity-30 cursor-pointer">
               <ChevronRight size={16} />
             </button>
           </div>

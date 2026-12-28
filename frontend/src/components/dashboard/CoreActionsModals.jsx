@@ -165,6 +165,10 @@ function MultiChallanModal({
   const [advanceOrDeposit, setAdvanceOrDeposit] = useState('');
   const [vehicleNo, setVehicleNo] = useState('');
   const [transporterName, setTransporterName] = useState('');
+  const [driverMobile, setDriverMobile] = useState('');
+  const [ewayBillNo, setEwayBillNo] = useState('');
+  const [hsnCode, setHsnCode] = useState('730890');
+  const [cartage, setCartage] = useState('');
   const [timeSlot, setTimeSlot] = useState(config.defaultTime);
   const [submitting, setSubmitting] = useState(false);
 
@@ -317,6 +321,10 @@ function MultiChallanModal({
           advanceOrDeposit: advanceOrDeposit ? Number(advanceOrDeposit) : 0,
           vehicleNo,
           transporterName,
+          driverMobile,
+          ewayBillNo,
+          hsnCode: hsnCode || '730890',
+          transportCharge: cartage ? Number(cartage) : 0,
           timeSlot,
         });
       }
@@ -527,15 +535,59 @@ function MultiChallanModal({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">Transporter Name</label>
+            <label className="block text-xs font-semibold mb-1">Driver / Transporter Name</label>
             <input
               type="text"
-              placeholder="Transporter Name"
+              placeholder="e.g. Rajkumar / Sukhwinder"
               value={transporterName}
               onChange={(e) => setTransporterName(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
             />
           </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Driver Mobile No.</label>
+            <input
+              type="tel"
+              placeholder="e.g. 9914676930"
+              value={driverMobile}
+              onChange={(e) => setDriverMobile(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Cartage (₹)</label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              placeholder="Cartage / Freight"
+              value={cartage}
+              onChange={(e) => setCartage(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">HSN Code</label>
+            <input
+              type="text"
+              placeholder="730890"
+              value={hsnCode}
+              onChange={(e) => setHsnCode(e.target.value)}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+          {isIssue && (
+            <div>
+              <label className="block text-xs font-semibold mb-1">E-Way Bill No.</label>
+              <input
+                type="text"
+                placeholder="e.g. 392407925731"
+                value={ewayBillNo}
+                onChange={(e) => setEwayBillNo(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+              />
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold mb-1">Select Time</label>
             <select
