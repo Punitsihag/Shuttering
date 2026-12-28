@@ -58,7 +58,7 @@ export default function AdminSidebar({
       {/* Brand Header */}
       <div className="px-4 h-16 border-b border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-[#1e3a8a] border border-white/15 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="w-9 h-9 rounded-lg bg-white border border-white/20 shadow-sm p-1 flex items-center justify-center shrink-0 overflow-hidden">
             {effectiveLogoUrl && (
               <img src={effectiveLogoUrl} alt={displayBrand} className="w-full h-full object-contain" />
             )}

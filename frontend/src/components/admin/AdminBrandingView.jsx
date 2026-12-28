@@ -162,7 +162,7 @@ export default function AdminBrandingView({
 
           <form onSubmit={onUploadLogo} className="space-y-4">
             <label className="flex flex-col items-center justify-center gap-2 p-5 border-2 border-dashed border-slate-300 hover:border-[#1e3a8a] rounded-xl bg-slate-50/70 cursor-pointer transition text-center">
-              <div className="w-16 h-14 rounded-lg bg-[#1e3a8a] p-1.5 flex items-center justify-center overflow-hidden">
+              <div className="w-16 h-16 rounded-lg bg-white border border-slate-200 shadow-sm p-1.5 flex items-center justify-center overflow-hidden">
                 <img src={previewLogo} alt="Logo Preview" className="w-full h-full object-contain" />
               </div>
               <div className="text-xs font-bold text-[#0f172a] flex items-center gap-1.5">

@@ -1,6 +1,4 @@
-<img
-  src="http://www.w3.org/2000/svg"
-  alt="SKYWINN Scaffolding"
-  className="h-16 w-auto object-contain"
-  loading="eager"
-/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 438" fill="none" role="img" aria-label="SKYWINN Scaffolding">
+  <polygon fill="#019FF8" points="0,0 304,0 304,178 222,134 222,58 78,58 78,85 304,206 304,238 222,292 222,244 0,118" />
+  <polygon fill="#01276B" points="0,144 77,188 77,306 114,330 114,206 189,248 189,338 222,316 304,262 304,333 152,438 0,333" />
+</svg>

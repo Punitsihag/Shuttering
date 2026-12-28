@@ -40,7 +40,7 @@ export default function Footer() {
           <div className="md:col-span-4">
             <div className="flex items-center gap-3 mb-4">
               {effectiveLogoUrl && (
-                <div className="w-11 h-9 rounded-lg bg-[#1e3a8a] border border-white/15 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                <div className="w-11 h-11 rounded-lg bg-white border border-white/20 shadow-sm p-1 flex items-center justify-center shrink-0 overflow-hidden">
                   <img
                     src={effectiveLogoUrl}
                     alt={displayBrand}

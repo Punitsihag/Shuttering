@@ -86,7 +86,7 @@ export default function AdminOverviewView({
           </div>
 
           <div className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#1e3a8a] to-[#0f172a] text-white">
-            <div className="w-14 h-12 rounded-lg bg-white/10 border border-white/20 p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="w-14 h-14 rounded-lg bg-white border border-white/20 shadow-sm p-1.5 flex items-center justify-center shrink-0 overflow-hidden">
               {effectiveLogoUrl && (
                 <img src={effectiveLogoUrl} alt={brandName || 'Logo'} className="w-full h-full object-contain" />
               )}

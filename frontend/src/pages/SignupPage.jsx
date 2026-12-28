@@ -77,7 +77,7 @@ export default function SignupPage() {
         <div className="relative z-10">
           <Link to="/" className="inline-flex items-center gap-3">
             {effectiveLogoUrl && (
-              <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center p-1.5 shrink-0 backdrop-blur">
+              <div className="w-11 h-11 rounded-xl bg-white border border-white/20 shadow-sm flex items-center justify-center p-1.5 shrink-0">
                 <img src={effectiveLogoUrl} alt={displayBrand} className="w-full h-full object-contain" />
               </div>
             )}
@@ -129,7 +129,7 @@ export default function SignupPage() {
       <main className="lg:col-span-8 xl:col-span-7 flex flex-col items-center justify-center px-4 py-8 sm:px-8">
         <Link to="/" className="lg:hidden mb-5 flex items-center gap-2.5 max-w-md">
           {effectiveLogoUrl && (
-            <div className="w-11 h-11 rounded-xl bg-[#0f172a] border border-slate-200 flex items-center justify-center p-1.5 shrink-0 shadow-sm">
+            <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-1.5 shrink-0 shadow-sm">
               <img src={effectiveLogoUrl} alt={displayBrand} className="w-full h-full object-contain" />
             </div>
           )}

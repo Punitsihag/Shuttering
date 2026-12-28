@@ -50,7 +50,7 @@ export default function Navbar() {
         {/* Brand Logo */}
         <Link to="/" className="flex items-center gap-2.5 no-underline shrink-0 min-w-0 max-w-[340px]">
           {effectiveLogoUrl && (
-            <div className="w-10 h-9 rounded-lg bg-[#1e3a8a] border border-white/15 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="w-10 h-10 rounded-lg bg-white border border-white/20 shadow-sm p-1 flex items-center justify-center shrink-0 overflow-hidden">
               <img
                 src={effectiveLogoUrl}
                 alt={brandName || 'Company Logo'}
