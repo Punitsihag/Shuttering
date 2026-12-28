@@ -245,7 +245,7 @@ public class AdminController {
                 c.getType().name(), c.getQuantity(), c.getExcessQuantity(), c.getRatePerDay(),
                 c.getTransportCharge(), c.getDamagedCharge(), c.getAdvanceOrDeposit(),
                 c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getDriverMobile(),
-                c.getEwayBillNo(), c.getHsnCode(), c.getTimeSlot(),
+                c.getEwayBillNo(), c.getHsnCode(), c.getEstimateValue(), c.getEstimateWeight(), c.getTimeSlot(),
                 c.getNotes(), c.getChallanDate(), c.getCreatedAt()
         )).toList();
 

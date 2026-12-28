@@ -1001,6 +1001,8 @@ public class CompanyErpController {
         saved.setDriverMobile(nvl(req.driverMobile()));
         saved.setEwayBillNo(nvl(req.ewayBillNo()));
         saved.setHsnCode(!isBlank(req.hsnCode()) ? req.hsnCode().trim() : "730890");
+        saved.setEstimateValue(req.estimateValue());
+        saved.setEstimateWeight(req.estimateWeight());
         saved = challanRepository.save(saved);
         if (req.advanceOrDeposit() != null && req.advanceOrDeposit().compareTo(BigDecimal.ZERO) > 0) {
             recordAdvancePayment(company, site, req.advanceOrDeposit(), req.challanDate(), challanNumber);
@@ -1051,6 +1053,8 @@ public class CompanyErpController {
             int excessQty = line.excessQuantity() != null ? Math.max(0, line.excessQuantity()) : 0;
             BigDecimal lineAdv = i == 0 ? advanceOrDeposit : BigDecimal.ZERO;
             BigDecimal lineCartage = i == 0 ? cartage : BigDecimal.ZERO;
+            BigDecimal lineEstVal = i == 0 ? req.estimateValue() : null;
+            Double lineEstWt = i == 0 ? req.estimateWeight() : null;
 
             if (baseType == ChallanType.RECEIVE && excessQty > 0) {
                 Challan rec = applyChallanLine(
@@ -1062,6 +1066,8 @@ public class CompanyErpController {
                 rec.setDriverMobile(driverMobile);
                 rec.setEwayBillNo(ewayBillNo);
                 rec.setHsnCode(hsnCode);
+                rec.setEstimateValue(lineEstVal);
+                rec.setEstimateWeight(lineEstWt);
                 saved.add(toChallanDto(challanRepository.save(rec)));
                 Challan exc = applyChallanLine(
                         company, site, item, ChallanType.RECEIVE_EXCESS, excessQty, 0,
@@ -1083,6 +1089,8 @@ public class CompanyErpController {
                 rec.setDriverMobile(driverMobile);
                 rec.setEwayBillNo(ewayBillNo);
                 rec.setHsnCode(hsnCode);
+                rec.setEstimateValue(lineEstVal);
+                rec.setEstimateWeight(lineEstWt);
                 saved.add(toChallanDto(challanRepository.save(rec)));
             }
         }
@@ -1178,6 +1186,8 @@ public class CompanyErpController {
         if (req.driverMobile() != null) existing.setDriverMobile(req.driverMobile().trim());
         if (req.ewayBillNo() != null) existing.setEwayBillNo(req.ewayBillNo().trim());
         if (!isBlank(req.hsnCode())) existing.setHsnCode(req.hsnCode().trim());
+        if (req.estimateValue() != null) existing.setEstimateValue(req.estimateValue());
+        if (req.estimateWeight() != null) existing.setEstimateWeight(req.estimateWeight());
         if (req.timeSlot() != null) existing.setTimeSlot(req.timeSlot().trim());
         if (req.notes() != null) existing.setNotes(req.notes().trim());
         if (site != null) siteRepository.save(site);
@@ -2241,6 +2251,7 @@ public class CompanyErpController {
                 c.getInventoryItem().getId(), c.getInventoryItem().getItemName(), c.getType().name(), c.getQuantity(),
                 c.getExcessQuantity(), c.getRatePerDay(), c.getTransportCharge(), c.getDamagedCharge(), c.getAdvanceOrDeposit(),
                 c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getDriverMobile(), c.getEwayBillNo(), c.getHsnCode(),
+                c.getEstimateValue(), c.getEstimateWeight(),
                 c.getTimeSlot(), c.getNotes(), c.getChallanDate(), c.getCreatedAt()
         );
     }

@@ -22,6 +22,7 @@ import { useBranding } from '../context/BrandingContext';
 import { SIDEBAR_TASK_MAP, hasTaskPermission } from '../constants/taskPermissions';
 import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
 import DashboardHomeView from '../components/dashboard/DashboardHomeView';
+import MasterDataView from '../components/dashboard/MasterDataView';
 import { CoreActionModal } from '../components/dashboard/CoreModals';
 import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
 import { BulkInvoicesView } from '../components/dashboard/BulkInvoicesView';
@@ -854,6 +855,14 @@ export default function DashboardPage() {
                       setModalType(target);
                     }
                   }}
+                />
+              )}
+
+              {/* 0B. MASTER DATA (November Master Sheet + Monthly Editor) */}
+              {activeView === 'master-data' && (
+                <MasterDataView
+                  user={user}
+                  onBack={() => setActiveView('dashboard')}
                 />
               )}
 

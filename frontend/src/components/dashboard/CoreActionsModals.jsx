@@ -197,6 +197,8 @@ function MultiChallanModal({
   const [ewayBillNo, setEwayBillNo] = useState('');
   const [hsnCode, setHsnCode] = useState(settings?.hsnCode || '730890');
   const [cartage, setCartage] = useState('');
+  const [estimateValue, setEstimateValue] = useState('');
+  const [estimateWeight, setEstimateWeight] = useState('');
   const [timeSlot, setTimeSlot] = useState(config.defaultTime);
   const [submitting, setSubmitting] = useState(false);
 
@@ -354,6 +356,8 @@ function MultiChallanModal({
           ewayBillNo,
           hsnCode: hsnCode || '730890',
           transportCharge: cartage ? Number(cartage) : 0,
+          estimateValue: estimateValue !== '' ? Number(estimateValue) : null,
+          estimateWeight: estimateWeight !== '' ? Number(estimateWeight) : null,
           timeSlot,
         });
       }
@@ -411,12 +415,12 @@ function MultiChallanModal({
           />
         )}
 
-        {/* Prominent Manual Challan No. / HSN Code / Cartage Strip */}
+        {/* Prominent Manual Challan No. / HSN / Cartage / Estimate Value / Kata Parchi Weight Strip */}
         {!isTransfer && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-[6px] p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 bg-slate-50 border border-slate-200 rounded-[6px] p-3">
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">
-                Challan No. ({isReceive || isExcess ? 'e.g. RH-001' : isLost ? 'e.g. LC-001' : 'e.g. IH-001'})
+                Challan No. ({isReceive || isExcess ? 'RH-001' : isLost ? 'LC-001' : 'IH-001'})
               </label>
               <input
                 type="text"
@@ -442,9 +446,33 @@ function MultiChallanModal({
                 type="number"
                 min="0"
                 step="0.01"
-                placeholder="Enter cartage / freight"
+                placeholder="Freight / cartage"
                 value={cartage}
                 onChange={(e) => setCartage(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Estimate Value (₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Manual value"
+                value={estimateValue}
+                onChange={(e) => setEstimateValue(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Kata Parchi Wt (KG)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Kata parchi weight"
+                value={estimateWeight}
+                onChange={(e) => setEstimateWeight(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
               />
             </div>

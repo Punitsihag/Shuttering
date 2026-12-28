@@ -48,10 +48,11 @@ export const SIDEBAR_GROUPS = [
     group: 'MAIN',
     items: [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'master-data', label: 'Master Data', icon: FileSpreadsheet },
       { id: 'godown-stock', label: 'Stock / Items (Alt+K)', icon: Boxes },
       { id: 'sites', label: 'Rental / Sites (Alt+F2)', icon: Building2 },
-      { id: 'action-issue', label: 'Dispatch / Issue (F4)', icon: Truck, modal: 'challan-issue' },
-      { id: 'action-receive', label: 'Receiving (F5)', icon: PackagePlus, modal: 'challan-receive' },
+      { id: 'delivery-challans', label: 'Issue Challans (F4)', icon: Truck },
+      { id: 'receiving-challans', label: 'Receive Challans (F5)', icon: PackagePlus },
       { id: 'parties', label: 'Party Management (Alt+F3)', icon: Users },
       { id: 'daily-godown-stock', label: 'Godown Sheet (Excel)', icon: FileSpreadsheet },
       { id: 'production-log', label: 'Production Entries', icon: Factory },
@@ -87,8 +88,6 @@ export const SIDEBAR_GROUPS = [
     group: 'REPORTS',
     items: [
       { id: 'daily-register', label: 'Daily Register (Alt+D)', icon: Calendar },
-      { id: 'delivery-challans', label: 'Delivery Challan Register', icon: LogOut },
-      { id: 'receiving-challans', label: 'Receiving Challan Register', icon: LogIn },
       { id: 'invoice-register', label: 'Invoice Register', icon: Receipt },
       { id: 'payment-register', label: 'Payment Register', icon: CreditCard },
       { id: 'party-ledger', label: 'Party-Wise Ledger', icon: Landmark },

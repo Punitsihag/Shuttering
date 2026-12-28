@@ -147,6 +147,11 @@ function buildChallanData(lines, ctx = {}) {
   const vehicleNo = list.find((c) => c.vehicleNo)?.vehicleNo || '';
   const timeSlot = list.find((c) => c.timeSlot)?.timeSlot || '';
 
+  const manualEstVal = list.find((c) => Number(c.estimateValue || 0) > 0)?.estimateValue;
+  const manualEstWt = list.find((c) => Number(c.estimateWeight || 0) > 0)?.estimateWeight;
+  const finalEstValue = manualEstVal != null ? Number(manualEstVal) : estValue;
+  const finalEstWeight = manualEstWt != null ? Number(manualEstWt) : estWeight;
+
   return {
     isReceive,
     docTitle: isReceive ? 'RECEIVED GOODS' : 'DELIVERY CHALLAN',
@@ -174,8 +179,8 @@ function buildChallanData(lines, ctx = {}) {
     hsnSummary: hsnCodes[0] || '730890',
     totalQty,
     totalQtyWords: numberToWordsIndian(totalQty),
-    estValue: Math.round(estValue),
-    estWeight: Math.round(estWeight),
+    estValue: Math.round(finalEstValue),
+    estWeight: Math.round(finalEstWeight),
     signatureUrl: settings.addSignatureOnPdf && settings.signatureDataUrl ? settings.signatureDataUrl : '',
     logoUrl: settings.logoDataUrl || `${typeof window !== 'undefined' ? window.location.origin : ''}/images/brand-logo.svg`,
     terms: DEFAULT_TERMS,

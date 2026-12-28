@@ -329,6 +329,8 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
     challanDate: first.challanDate || '',
     hsnCode: first.hsnCode || '730890',
     transportCharge: first.transportCharge ?? '',
+    estimateValue: first.estimateValue ?? '',
+    estimateWeight: first.estimateWeight ?? '',
     vehicleNo: first.vehicleNo || '',
     transporterName: first.transporterName || '',
     driverMobile: first.driverMobile || '',
@@ -357,6 +359,8 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
           challanDate: header.challanDate || first.challanDate,
           hsnCode: header.hsnCode.trim() || '730890',
           transportCharge: i === 0 ? (header.transportCharge === '' ? 0 : Number(header.transportCharge)) : 0,
+          estimateValue: i === 0 && header.estimateValue !== '' ? Number(header.estimateValue) : null,
+          estimateWeight: i === 0 && header.estimateWeight !== '' ? Number(header.estimateWeight) : null,
           vehicleNo: header.vehicleNo,
           transporterName: header.transporterName,
           driverMobile: header.driverMobile,
@@ -399,7 +403,7 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
         </div>
 
         <form onSubmit={handleSave} className="p-5 overflow-y-auto space-y-4 text-sm text-[#223354]">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">Challan No.</label>
               <input
@@ -436,6 +440,30 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
                 step="0.01"
                 value={header.transportCharge}
                 onChange={(e) => setHeader({ ...header, transportCharge: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Estimate Value (₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Manual value"
+                value={header.estimateValue}
+                onChange={(e) => setHeader({ ...header, estimateValue: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Kata Parchi Weight (KG)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Manual Kata weight"
+                value={header.estimateWeight}
+                onChange={(e) => setHeader({ ...header, estimateWeight: e.target.value })}
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
               />
             </div>

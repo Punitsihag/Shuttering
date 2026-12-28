@@ -59,6 +59,9 @@ public class Challan {
     private String driverMobile;
     private String ewayBillNo;
     private String hsnCode;
+    @Column(precision = 14, scale = 2)
+    private BigDecimal estimateValue;
+    private Double estimateWeight;
     private String timeSlot;
     private Integer excessQuantity;
 

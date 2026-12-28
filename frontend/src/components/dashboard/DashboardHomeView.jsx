@@ -221,11 +221,11 @@ export default function DashboardHomeView({
       onClick: () => onOpenModal('challan-receive'),
     },
     {
-      label: 'Create Dispatch',
-      icon: Truck,
+      label: 'Master Data',
+      icon: Layers,
       iconBg: 'bg-indigo-100 text-indigo-700',
-      show: can('CHALLANS_ISSUE'),
-      onClick: () => onOpenModal('challan-issue'),
+      show: true,
+      onClick: () => onNavigate('master-data'),
     },
     {
       label: 'View Reports',
