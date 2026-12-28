@@ -801,7 +801,7 @@ public class CompanyErpController {
     public ResponseEntity<Map<String, String>> deleteAllInventoryItems(@AuthenticationPrincipal AppUser user) {
         taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         Long companyId = requireCompany(user).getId();
-        List<InventoryItem> items = inventoryRepository.findByCompanyIdOrderByCategoryAscItemNameAsc(companyId);
+        List<InventoryItem> items = inventoryRepository.findByCompanyIdOrderByIdAsc(companyId);
         List<Challan> allChallans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId);
         java.util.Set<Long> blockedIds = new java.util.HashSet<>();
         for (Challan c : allChallans) {
