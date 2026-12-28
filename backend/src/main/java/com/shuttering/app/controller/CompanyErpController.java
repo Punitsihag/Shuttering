@@ -151,6 +151,16 @@ public class CompanyErpController {
         return ResponseEntity.ok(Map.of("message", "Party deleted."));
     }
 
+    @DeleteMapping("/parties/clear")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteAllParties(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PARTIES_MANAGE);
+        Long cid = requireCompany(user).getId();
+        long count = partyRepository.countByCompanyId(cid);
+        partyRepository.deleteByCompanyId(cid);
+        return ResponseEntity.ok(Map.of("message", "Deleted " + count + " party record(s)."));
+    }
+
     // --- Vendors ---
 
     @GetMapping("/vendors")
@@ -539,6 +549,35 @@ public class CompanyErpController {
         return ResponseEntity.ok(Map.of("message", "Site deleted."));
     }
 
+    @DeleteMapping("/sites/clear")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteAllSites(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SITES_MANAGE);
+        Long companyId = requireCompany(user).getId();
+        List<SiteAccount> allSites = siteRepository.findByCompanyIdOrderByUpdatedAtDesc(companyId);
+        List<Challan> allChallans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId);
+        List<RentalInvoice> allInvoices = invoiceRepository.findByCompanyIdOrderByCreatedAtDesc(companyId);
+        List<PaymentRecord> allPayments = paymentRecordRepository.findByCompanyIdOrderByCreatedAtDesc(companyId);
+        java.util.Set<Long> blocked = new java.util.HashSet<>();
+        allChallans.forEach(c -> { if (c.getSite() != null) blocked.add(c.getSite().getId()); });
+        allInvoices.forEach(i -> { if (i.getSite() != null) blocked.add(i.getSite().getId()); });
+        allPayments.forEach(p -> { if (p.getSite() != null) blocked.add(p.getSite().getId()); });
+        int deleted = 0;
+        int skipped = 0;
+        for (SiteAccount s : allSites) {
+            if (blocked.contains(s.getId())) {
+                skipped++;
+            } else {
+                siteRepository.delete(s);
+                deleted++;
+            }
+        }
+        String msg = skipped > 0
+                ? "Deleted " + deleted + " site(s). Skipped " + skipped + " site(s) that have linked challans, invoices, or payments."
+                : "Deleted " + deleted + " site(s).";
+        return ResponseEntity.ok(Map.of("message", msg));
+    }
+
     @PatchMapping("/sites/{id}/status")
     @Transactional
     public ResponseEntity<SiteDto> updateSiteStatus(
@@ -755,6 +794,35 @@ public class CompanyErpController {
         productionRecordRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
         inventoryRepository.delete(item);
         return ResponseEntity.ok(Map.of("message", "Item deleted."));
+    }
+
+    @DeleteMapping("/inventory/clear")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteAllInventoryItems(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        Long companyId = requireCompany(user).getId();
+        List<InventoryItem> items = inventoryRepository.findByCompanyIdOrderByCategoryAscItemNameAsc(companyId);
+        List<Challan> allChallans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId);
+        java.util.Set<Long> blockedIds = new java.util.HashSet<>();
+        for (Challan c : allChallans) {
+            if (c.getInventoryItem() != null) blockedIds.add(c.getInventoryItem().getId());
+        }
+        int deleted = 0;
+        int skipped = 0;
+        for (InventoryItem item : items) {
+            if (item.getIssuedQty() > 0 || blockedIds.contains(item.getId())) {
+                skipped++;
+            } else {
+                dailyStockEntryRepository.deleteByCompanyIdAndInventoryItemId(companyId, item.getId());
+                productionRecordRepository.deleteByCompanyIdAndInventoryItemId(companyId, item.getId());
+                inventoryRepository.delete(item);
+                deleted++;
+            }
+        }
+        String msg = skipped > 0
+                ? "Deleted " + deleted + " item(s). Skipped " + skipped + " item(s) linked to challans or currently issued."
+                : "Deleted " + deleted + " inventory item(s).";
+        return ResponseEntity.ok(Map.of("message", msg));
     }
 
     @GetMapping("/inventory/{id}/history")
@@ -1232,6 +1300,34 @@ public class CompanyErpController {
             challanRepository.delete(c);
         }
         return ResponseEntity.ok(Map.of("message", "Challan deleted (" + matching.size() + " item line(s)) and stock restored."));
+    }
+
+    @DeleteMapping("/challans/clear")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteAllChallans(
+            @AuthenticationPrincipal AppUser user,
+            @RequestParam(defaultValue = "ALL") String mode) {
+        ShutteringCompany company = requireCompany(user);
+        Long companyId = company.getId();
+        String m = mode.trim().toUpperCase();
+        List<Challan> matching = challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                .filter(c -> {
+                    ChallanType t = c.getType();
+                    boolean isOut = t == ChallanType.ISSUE || t == ChallanType.TRANSFER_OUT || t == ChallanType.LOST;
+                    boolean isIn = t == ChallanType.RECEIVE || t == ChallanType.RECEIVE_EXCESS || t == ChallanType.TRANSFER_IN;
+                    if ("OUT".equals(m)) return isOut;
+                    if ("IN".equals(m)) return isIn;
+                    return true;
+                })
+                .toList();
+        for (Challan c : matching) {
+            requireChallanTask(user, c.getType());
+        }
+        for (Challan c : matching) {
+            reverseChallanStock(company, c);
+            challanRepository.delete(c);
+        }
+        return ResponseEntity.ok(Map.of("message", "Deleted " + matching.size() + " challan line(s) and restored stock."));
     }
 
     private void reverseChallanStock(ShutteringCompany company, Challan c) {
