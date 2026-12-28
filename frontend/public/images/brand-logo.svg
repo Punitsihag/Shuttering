@@ -1,6 +1,8 @@
-<img
-  src="/images/skywinn-logo.webp"
-  alt="SKYWINN Scaffolding Logo"
-  className="h-14 w-auto object-contain"
-  loading="eager"
-/>
+<svg xmlns="https:/​/​res.cloudinary.com/​gtpjyvws/​image/​upload/​f_auto/​q_auto/​lbwuqzoihecy0fshh0oj.png" viewBox="0 0 88 70" fill="none">
+  <path d="M8 22L44 7L80 22L44 37L8 22Z" fill="#ffffff"/>
+  <path d="M8 22V26.5L44 41.5L80 26.5V22L44 37L8 22Z" fill="#cbd5e1"/>
+  <path d="M8 35L44 50L80 35L72.5 31.8L44 43.8L15.5 31.8L8 35Z" fill="#f1f5f9"/>
+  <path d="M8 35V39.5L44 54.5L80 39.5V35L44 50L8 35Z" fill="#94a3b8"/>
+  <path d="M8 48L44 63L80 48L72.5 44.8L44 56.8L15.5 44.8L8 48Z" fill="#ffffff"/>
+  <path d="M8 48V52.5L44 67.5L80 52.5V48L44 63L8 48Z" fill="#cbd5e1"/>
+</svg>
