@@ -192,6 +192,79 @@ function buildChallanData(lines, ctx = {}) {
   };
 }
 
+export function buildVendorChallanExport(lines, type, vendors = [], settings = null, user = null, inventoryMap = null) {
+  const list = Array.isArray(lines) ? lines : [lines];
+  const first = list[0] || {};
+  const t = String(type || first.challanType || 'PURCHASE').toUpperCase();
+  const isReturn = t === 'RETURN_VENDOR';
+  const docTitle = t === 'RENTAL_IN' ? 'RENTAL MATERIAL' : isReturn ? 'RETURN TO VENDOR' : 'PURCHASED MATERIAL';
+
+  const vNameLower = String(first.vendorName || '').trim().toLowerCase();
+  const vendor = (vendors || []).find(
+    (v) => (first.vendorId != null && String(v.id) === String(first.vendorId))
+      || (vNameLower && String(v.name || '').trim().toLowerCase() === vNameLower)
+  ) || null;
+
+  const vendorAddr = [
+    vendor?.address,
+    vendor?.addressLine2,
+    vendor?.place,
+    vendor?.state,
+    vendor?.pincode,
+  ].filter(Boolean).join(', ');
+  const vendorGstin = vendor?.gstin && vendor.gstin !== 'Non-GST' ? vendor.gstin : '';
+  const vendorParty = {
+    name: vendor?.name || first.vendorName || '',
+    billingAddress: vendor?.address || '',
+    billingAddressLine2: vendor?.addressLine2 || '',
+    place: vendor?.place || '',
+    state: vendor?.state || '',
+    pincode: vendor?.pincode || '',
+    gstin: vendorGstin,
+  };
+
+  const s = settings || {};
+  const godownAddr = [
+    s.godownAddress1 || s.officeAddress1,
+    s.godownAddress2 || s.officeAddress2,
+    s.godownPlace || s.officePlace,
+    s.godownState || s.officeState,
+    s.godownPincode || s.officePincode,
+  ].filter(Boolean).join(', ') || `${DEFAULT_COMPANY.addressLine1}, ${DEFAULT_COMPANY.addressLine2}`;
+  const companyGstin = user?.gstin || DEFAULT_COMPANY.gstin;
+  const companyName = user?.companyName || DEFAULT_COMPANY.name;
+
+  const placeOfSupplyName = isReturn ? vendorParty.name : companyName;
+  const placeOfSupplyAddress = isReturn ? vendorAddr : godownAddr;
+  const placeOfSupplyGstin = isReturn ? vendorGstin : companyGstin;
+  const placeOfSupplyStateCode = isReturn
+    ? extractStateCode(vendorGstin, vendor?.state, vendorAddr)
+    : extractStateCode(companyGstin, s.godownState || s.officeState, godownAddr);
+
+  const stdLines = list.map((l) => ({
+    ...l,
+    partyName: vendorParty.name,
+    siteName: '',
+    ratePerDay: l.ratePerUnit,
+    type: isReturn ? 'ISSUE' : 'RECEIVE',
+    customDocTitle: docTitle,
+    placeOfSupplyName,
+    placeOfSupplyAddress,
+    placeOfSupplyGstin,
+    placeOfSupplyStateCode,
+  }));
+
+  const ctx = {
+    mode: isReturn ? 'OUT' : 'IN',
+    party: vendorParty,
+    settings: s,
+    user,
+    inventoryMap: inventoryMap instanceof Map ? inventoryMap : new Map(),
+  };
+
+  return { stdLines, ctx };
+}
+
 function renderChallanPageHtml(d) {
   const minRows = 14;
   const paddedRows = [...d.items];

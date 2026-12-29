@@ -12,7 +12,7 @@ import {
 import { apiRequest } from '../../api/client';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 import { exportBrandedPdf, EXPORT_COMPANY_NAME, formatReportDate } from '../../utils/exportUtils';
-import { exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
+import { buildVendorChallanExport, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
 
 function n(v) {
   const num = Number(v);
@@ -482,8 +482,7 @@ export default function VendorBalanceSheetView({
             <tbody className="divide-y divide-slate-200">
               {filteredChallans.map((c) => {
                 const tMeta = TYPE_LABEL[c.challanType] || { label: c.challanType, badge: 'bg-slate-100 text-slate-700' };
-                const stdShape = [{ ...c, partyName: c.vendorName, siteName: tMeta.label, ratePerDay: c.ratePerUnit, type: c.challanType === 'RETURN_VENDOR' ? 'ISSUE' : 'RECEIVE', customDocTitle: tMeta.label.toUpperCase() }];
-                const ctx = { mode: c.challanType === 'RETURN_VENDOR' ? 'OUT' : 'IN', settings, user, inventoryMap: invMap };
+                const { stdLines: stdShape, ctx } = buildVendorChallanExport([c], c.challanType, vendors, settings, user, invMap);
                 return (
                   <tr key={c.id} className="hover:bg-slate-50">
                     <td className="px-3 py-2 font-mono font-bold text-[#01276B]">{c.challanNumber}</td>

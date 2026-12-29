@@ -307,7 +307,7 @@ public class VendorChallanController {
     private String nextChallanNo(Long cid, String type) {
         String prefix = switch (type) {
             case "RENTAL_IN" -> "RM-";
-            case "RETURN_VENDOR" -> "RV-";
+            case "RETURN_VENDOR" -> "IV-";
             default -> "PC-";
         };
         Set<String> existing = new HashSet<>();

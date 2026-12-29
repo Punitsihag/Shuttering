@@ -7,15 +7,21 @@ import {
   Building2,
   ChevronDown,
   Copy,
+  CreditCard,
   Download,
   FileText,
   Filter,
   IndianRupee,
+  Layers,
   Menu,
   MessageCircle,
+  PackagePlus,
   Plus,
+  Receipt,
   Search,
   Trash2,
+  Truck,
+  Users,
 } from 'lucide-react';
 import { apiRequest, clearAuthSession, getStoredUser, saveAuthSession } from '../api/client';
 import { useBranding } from '../context/BrandingContext';
@@ -381,20 +387,185 @@ export default function DashboardPage() {
     })).filter((g) => g.items.length > 0);
   }, [menuSearch, user]);
 
-  const dashboardKpis = useMemo(() => {
+  const tabKpis = useMemo(() => {
+    const HIDE_KPI_VIEWS = new Set([
+      'dashboard',
+      'daily-godown-stock',
+      'production-log',
+      'vendor-balance-sheet',
+      'party-balance-sheet',
+      'master-data',
+      'stock-transactions',
+      'business-profile',
+      'invoice-settings',
+      'software-settings',
+      'import-data',
+      'users-management',
+      'usage-bills',
+      'contact-support',
+    ]);
+    if (HIDE_KPI_VIEWS.has(activeView)) return null;
+
+    const fmtRs = (v) => `₹${Math.round(Number(v || 0)).toLocaleString('en-IN')}`;
+    const fmtNum = (v) => Number(v || 0).toLocaleString('en-IN');
+
     const openSites = sites.filter((s) => s.status === 'CURRENT').length;
+    const closedSites = sites.filter((s) => s.status === 'CLOSED').length;
     const totalPendingDue = sites.reduce((sum, s) => sum + Number(s.balanceDue || 0), 0);
+    const activeDueSites = sites.filter((s) => Number(s.balanceDue || 0) > 0).length;
+    const gstParties = parties.filter((p) => p.gstin && p.gstin !== 'Non-GST').length;
+
     const availableStock = inventory.reduce((sum, item) => sum + Number(item.availableQty || 0), 0);
     const issuedStock = inventory.reduce((sum, item) => sum + Number(item.issuedQty || 0), 0);
-    return {
-      openSites,
-      totalSites: sites.length,
-      totalPendingDue,
-      availableStock,
-      issuedStock,
-      invoiceCount: invoices.length,
-    };
-  }, [sites, inventory, invoices]);
+    const hiredStock = inventory.reduce((sum, item) => sum + Number(item.hiredQty || 0), 0);
+
+    const totalBilled = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
+    const totalCollected = invoices.reduce((sum, inv) => sum + Number(inv.paidAmount || 0), 0);
+    const pendingInvBal = invoices.reduce(
+      (sum, inv) => sum + Math.max(0, Number(inv.totalAmount || 0) - Number(inv.paidAmount || 0) - Number(inv.tdsAmount || 0)),
+      0
+    );
+
+    if (activeView === 'vendors') {
+      const gstVendors = vendors.filter((v) => v.gstin && v.gstin !== 'Non-GST').length;
+      const canSee = hasTaskPermission(user, 'VENDORS_MANAGE') || hasTaskPermission(user, 'VENDOR_CHALLANS_VIEW');
+      return [
+        { label: 'Total Vendors', value: canSee ? fmtNum(vendors.length) : '—', sub: 'Registered suppliers', icon: Users, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'GST Registered', value: canSee ? fmtNum(gstVendors) : '—', sub: 'With valid GSTIN', icon: FileText, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60' },
+        { label: 'Unregistered', value: canSee ? fmtNum(vendors.length - gstVendors) : '—', sub: 'Non-GST / local', icon: Building2, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60' },
+        {
+          label: 'Stock Txns',
+          value: canSee ? fmtNum(stockTransactions.length) : '—',
+          sub: 'Purchase / hire logs',
+          icon: Layers,
+          tone: 'bg-slate-100 text-[#0f172a]',
+          hover: 'hover:border-[#1e3a8a]/40',
+          onClick: () => hasTaskPermission(user, 'INVENTORY_MANAGE') && setActiveView('stock-transactions'),
+        },
+      ];
+    }
+
+    if (activeView === 'godown-stock' || activeView === 'item-history') {
+      const canInv = hasTaskPermission(user, 'INVENTORY_MANAGE');
+      return [
+        { label: 'Total SKUs', value: canInv ? fmtNum(inventory.length) : '—', sub: `${itemCategories.length} categories`, icon: Layers, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40', onClick: () => canInv && setActiveView('godown-stock') },
+        { label: 'Available Qty', value: canInv ? fmtNum(availableStock) : '—', sub: 'In godown right now', icon: Boxes, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60' },
+        { label: 'Issued on Rent', value: canInv ? fmtNum(issuedStock) : '—', sub: 'Currently at sites', icon: Truck, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60' },
+        { label: 'Hired Qty', value: canInv ? fmtNum(hiredStock) : '—', sub: 'Rented from vendors', icon: PackagePlus, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40' },
+      ];
+    }
+
+    if (activeView === 'delivery-challans') {
+      const outRows = challans.filter((c) => c.type === 'ISSUE' || c.type === 'TRANSFER_OUT' || c.type === 'LOST');
+      const uniqueNos = new Set(outRows.map((c) => c.challanNumber || String(c.id))).size;
+      const totalQty = outRows.reduce((sum, c) => sum + Number(c.quantity || 0), 0);
+      const vehicles = new Set(outRows.map((c) => (c.vehicleNo || '').trim()).filter(Boolean)).size;
+      const cartage = outRows.reduce((sum, c) => sum + Number(c.transportCharge || 0), 0);
+      const canOut = hasTaskPermission(user, 'CHALLANS_ISSUE') || hasTaskPermission(user, 'REPORTS_VIEW');
+      return [
+        { label: 'Issue Challans', value: canOut ? fmtNum(uniqueNos) : '—', sub: `${outRows.length} item lines`, icon: Truck, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Total Qty Issued', value: canOut ? fmtNum(totalQty) : '—', sub: 'Dispatched pieces', icon: Boxes, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60' },
+        { label: 'Vehicles Logged', value: canOut ? fmtNum(vehicles) : '—', sub: 'Distinct vehicle nos', icon: Layers, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Cartage Total', value: canOut ? fmtRs(cartage) : '—', sub: 'Transport charges', icon: IndianRupee, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60' },
+      ];
+    }
+
+    if (activeView === 'receiving-challans') {
+      const inRows = challans.filter((c) => c.type === 'RECEIVE' || c.type === 'RECEIVE_EXCESS' || c.type === 'TRANSFER_IN');
+      const uniqueNos = new Set(inRows.map((c) => c.challanNumber || String(c.id))).size;
+      const totalQty = inRows.reduce((sum, c) => sum + Number(c.quantity || 0), 0);
+      const excessQty = inRows.reduce((sum, c) => sum + Number(c.excessQuantity || 0), 0);
+      const cartage = inRows.reduce((sum, c) => sum + Number(c.transportCharge || 0), 0);
+      const canIn = hasTaskPermission(user, 'CHALLANS_RECEIVE') || hasTaskPermission(user, 'REPORTS_VIEW');
+      return [
+        { label: 'Receive Challans', value: canIn ? fmtNum(uniqueNos) : '—', sub: `${inRows.length} item lines`, icon: PackagePlus, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Total Qty Received', value: canIn ? fmtNum(totalQty) : '—', sub: 'Returned to godown', icon: Boxes, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60' },
+        { label: 'Excess Qty', value: canIn ? fmtNum(excessQty) : '—', sub: 'Above issued balance', icon: Layers, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Cartage Total', value: canIn ? fmtRs(cartage) : '—', sub: 'Transport charges', icon: IndianRupee, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60' },
+      ];
+    }
+
+    if (activeView === 'invoice-register' || activeView === 'bulk-invoice') {
+      const canInv = hasTaskPermission(user, 'INVOICES_MANAGE') || hasTaskPermission(user, 'REPORTS_VIEW');
+      return [
+        { label: 'Rental Invoices', value: canInv ? fmtNum(invoices.length) : '—', sub: 'Billed & recorded', icon: Receipt, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Total Billed', value: canInv ? fmtRs(totalBilled) : '—', sub: 'Gross invoice value', icon: IndianRupee, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Total Collected', value: canInv ? fmtRs(totalCollected) : '—', sub: 'Payments received', icon: CreditCard, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60' },
+        { label: 'Pending Balance', value: canInv ? fmtRs(pendingInvBal) : '—', sub: 'After paid & TDS', icon: FileText, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60' },
+      ];
+    }
+
+    if (activeView === 'payment-register') {
+      const totalPaid = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      const totalTds = payments.reduce((sum, p) => sum + Number(p.tdsAmount || 0), 0);
+      const canPay = hasTaskPermission(user, 'PAYMENTS_MANAGE') || hasTaskPermission(user, 'REPORTS_VIEW');
+      return [
+        { label: 'Total Receipts', value: canPay ? fmtNum(payments.length) : '—', sub: 'Payment entries', icon: CreditCard, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Total Paid', value: canPay ? fmtRs(totalPaid) : '—', sub: 'Cash / bank receipts', icon: IndianRupee, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60' },
+        { label: 'Total TDS', value: canPay ? fmtRs(totalTds) : '—', sub: 'Deducted at source', icon: FileText, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Active Due Sites', value: canPay ? fmtNum(activeDueSites) : '—', sub: 'Sites with balance', icon: Building2, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60', onClick: () => hasTaskPermission(user, 'REPORTS_VIEW') && setActiveView('party-ledger') },
+      ];
+    }
+
+    if (activeView === 'sale-invoices') {
+      const totalSales = saleInvoices.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+      const paidCount = saleInvoices.filter((s) => String(s.status || '').toUpperCase() === 'PAID').length;
+      const pendingSaleDue = saleInvoices
+        .filter((s) => String(s.status || '').toUpperCase() !== 'PAID')
+        .reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+      const canSale = hasTaskPermission(user, 'SALE_INVOICES_MANAGE') || hasTaskPermission(user, 'REPORTS_VIEW');
+      return [
+        { label: 'Sale Invoices', value: canSale ? fmtNum(saleInvoices.length) : '—', sub: 'Generated bills', icon: Receipt, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Total Sales', value: canSale ? fmtRs(totalSales) : '—', sub: 'Gross sale value', icon: IndianRupee, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Paid Invoices', value: canSale ? fmtNum(paidCount) : '—', sub: 'Settled in full', icon: CreditCard, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60' },
+        { label: 'Pending Sale Due', value: canSale ? fmtRs(pendingSaleDue) : '—', sub: 'Unpaid invoices', icon: FileText, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60' },
+      ];
+    }
+
+    if (activeView === 'quotations' || activeView === 'agreements') {
+      const canSites = hasTaskPermission(user, 'SITES_MANAGE');
+      return [
+        { label: 'Total Quotations', value: fmtNum(quotations.length), sub: 'Prepared quotes', icon: FileText, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40', onClick: () => setActiveView('quotations') },
+        { label: 'Agreements', value: fmtNum(agreements.length), sub: 'Signed contracts', icon: Layers, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60', onClick: () => setActiveView('agreements') },
+        { label: 'Open Sites', value: canSites ? fmtNum(openSites) : '—', sub: `${sites.length} total sites`, icon: Building2, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60', onClick: () => canSites && setActiveView('sites') },
+        { label: 'Total Parties', value: fmtNum(parties.length), sub: `${gstParties} GST registered`, icon: Users, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40', onClick: () => setActiveView('parties') },
+      ];
+    }
+
+    if (activeView === 'sites' || activeView === 'parties') {
+      const canSites = hasTaskPermission(user, 'SITES_MANAGE');
+      return [
+        { label: 'Open Sites', value: canSites ? fmtNum(openSites) : '—', sub: `${sites.length} total sites`, icon: Building2, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40', onClick: () => canSites && setActiveView('sites') },
+        { label: 'Closed Sites', value: canSites ? fmtNum(closedSites) : '—', sub: 'Completed sites', icon: Layers, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40' },
+        { label: 'Total Parties', value: fmtNum(parties.length), sub: `${gstParties} GST registered`, icon: Users, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60', onClick: () => setActiveView('parties') },
+        { label: 'Pending Party Due', value: canSites ? fmtRs(totalPendingDue) : '—', sub: 'Across registered sites', icon: IndianRupee, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60', onClick: () => hasTaskPermission(user, 'REPORTS_VIEW') && setActiveView('party-ledger') },
+      ];
+    }
+
+    // Reports & GST views
+    const canRep = hasTaskPermission(user, 'REPORTS_VIEW');
+    return [
+      { label: 'Active Sites', value: fmtNum(openSites), sub: `${sites.length} total sites`, icon: Building2, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40', onClick: () => hasTaskPermission(user, 'SITES_MANAGE') && setActiveView('sites') },
+      { label: 'Total Billed', value: canRep ? fmtRs(totalBilled) : '—', sub: `${invoices.length} invoices`, icon: Receipt, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40', onClick: () => canRep && setActiveView('invoice-register') },
+      { label: 'Total Collected', value: canRep ? fmtRs(totalCollected) : '—', sub: `${payments.length} receipts`, icon: CreditCard, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60', onClick: () => canRep && setActiveView('payment-register') },
+      { label: 'Pending Due', value: canRep ? fmtRs(totalPendingDue) : '—', sub: `${activeDueSites} sites with due`, icon: IndianRupee, tone: 'bg-amber-50 text-amber-600', hover: 'hover:border-[#f59e0b]/60', onClick: () => canRep && setActiveView('party-ledger') },
+    ];
+  }, [
+    activeView,
+    user,
+    sites,
+    parties,
+    vendors,
+    stockTransactions,
+    inventory,
+    itemCategories,
+    challans,
+    invoices,
+    payments,
+    saleInvoices,
+    quotations,
+    agreements,
+  ]);
 
   if (!user) return <Navigate to="/login" replace />;
   if (user.role === 'ADMIN') return <Navigate to="/admin" replace />;
@@ -796,85 +967,31 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {hasLoadedOnce && activeView !== 'dashboard' && (
+          {hasLoadedOnce && tabKpis && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-              <button
-                type="button"
-                onClick={() => hasTaskPermission(user, 'SITES_MANAGE') && setActiveView('sites')}
-                className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm hover:border-[#1e3a8a]/40 hover:shadow transition text-left cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Open Sites</span>
-                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-[#1e3a8a] flex items-center justify-center">
-                    <Building2 size={15} />
-                  </div>
-                </div>
-                <div className="mt-1.5 text-xl font-extrabold text-[#0f172a]">
-                  {hasTaskPermission(user, 'SITES_MANAGE') ? dashboardKpis.openSites : '—'}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
-                  {hasTaskPermission(user, 'SITES_MANAGE') ? `${dashboardKpis.totalSites} total sites` : 'Restricted'}
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => hasTaskPermission(user, 'REPORTS_VIEW') && setActiveView('party-ledger')}
-                className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm hover:border-[#f59e0b]/60 hover:shadow transition text-left cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pending Party Due</span>
-                  <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                    <IndianRupee size={15} />
-                  </div>
-                </div>
-                <div className="mt-1.5 text-xl font-extrabold text-[#0f172a]">
-                  {hasTaskPermission(user, 'SITES_MANAGE')
-                    ? `₹${dashboardKpis.totalPendingDue.toLocaleString('en-IN')}`
-                    : '—'}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Across registered sites</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => hasTaskPermission(user, 'INVENTORY_MANAGE') && setActiveView('godown-stock')}
-                className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm hover:border-emerald-400/60 hover:shadow transition text-left cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Godown Stock</span>
-                  <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                    <Boxes size={15} />
-                  </div>
-                </div>
-                <div className="mt-1.5 text-xl font-extrabold text-[#0f172a]">
-                  {hasTaskPermission(user, 'INVENTORY_MANAGE') ? dashboardKpis.availableStock.toLocaleString('en-IN') : '—'}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
-                  {hasTaskPermission(user, 'INVENTORY_MANAGE')
-                    ? `${dashboardKpis.issuedStock.toLocaleString('en-IN')} currently on rent`
-                    : 'Restricted'}
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => hasTaskPermission(user, 'REPORTS_VIEW') && setActiveView('invoice-register')}
-                className="bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm hover:border-[#1e3a8a]/40 hover:shadow transition text-left cursor-pointer"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Rental Invoices</span>
-                  <div className="w-7 h-7 rounded-lg bg-slate-100 text-[#0f172a] flex items-center justify-center">
-                    <FileText size={15} />
-                  </div>
-                </div>
-                <div className="mt-1.5 text-xl font-extrabold text-[#0f172a]">
-                  {hasTaskPermission(user, 'INVOICES_MANAGE') || hasTaskPermission(user, 'REPORTS_VIEW')
-                    ? dashboardKpis.invoiceCount
-                    : '—'}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">Billed &amp; recorded</div>
-              </button>
+              {tabKpis.map((card) => {
+                const CardIcon = card.icon;
+                const clickable = typeof card.onClick === 'function';
+                const Tag = clickable ? 'button' : 'div';
+                return (
+                  <Tag
+                    key={card.label}
+                    {...(clickable ? { type: 'button', onClick: card.onClick } : {})}
+                    className={`bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm transition text-left ${
+                      clickable ? `${card.hover} hover:shadow cursor-pointer` : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{card.label}</span>
+                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${card.tone}`}>
+                        <CardIcon size={15} />
+                      </div>
+                    </div>
+                    <div className="mt-1.5 text-xl font-extrabold text-[#0f172a]">{card.value}</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">{card.sub}</div>
+                  </Tag>
+                );
+              })}
             </div>
           )}
 

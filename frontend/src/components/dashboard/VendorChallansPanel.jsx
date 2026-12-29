@@ -7,26 +7,14 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
-import { exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
+import { buildVendorChallanExport, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 
 const TYPE_META = {
   PURCHASE: { label: 'Purchased Material', docTitle: 'PURCHASED MATERIAL', prefix: 'PC-', badge: 'bg-blue-100 text-blue-800' },
   RENTAL_IN: { label: 'Rental Material', docTitle: 'RENTAL MATERIAL', prefix: 'RM-', badge: 'bg-amber-100 text-amber-800' },
-  RETURN_VENDOR: { label: 'Return to Vendor', docTitle: 'RETURN TO VENDOR', prefix: 'RV-', badge: 'bg-rose-100 text-rose-800' },
+  RETURN_VENDOR: { label: 'Return to Vendor', docTitle: 'RETURN TO VENDOR', prefix: 'IV-', badge: 'bg-rose-100 text-rose-800' },
 };
-
-function toStandardChallanShape(lines, type) {
-  const meta = TYPE_META[type] || TYPE_META.PURCHASE;
-  return lines.map((l) => ({
-    ...l,
-    partyName: l.vendorName,
-    siteName: meta.docTitle,
-    ratePerDay: l.ratePerUnit,
-    type: type === 'RETURN_VENDOR' ? 'ISSUE' : 'RECEIVE',
-    customDocTitle: meta.docTitle,
-  }));
-}
 
 function VendorChallanModal({ type, vendors, inventory, existingChallans, onClose, onSaved }) {
   const meta = TYPE_META[type];
@@ -468,12 +456,7 @@ export default function VendorChallansPanel({
     return Array.from(map.values());
   }, [list]);
 
-  const exportCtx = {
-    mode: type === 'RETURN_VENDOR' ? 'OUT' : 'IN',
-    settings,
-    user,
-    inventoryMap: new Map(inventory.map((i) => [i.id, i])),
-  };
+  const invMap = useMemo(() => new Map(inventory.map((i) => [i.id, i])), [inventory]);
 
   const handleDeleteGroup = async (challanNumber) => {
     if (!window.confirm(`Delete ${meta.label} challan ${challanNumber} and restore godown stock?`)) return;
@@ -541,7 +524,7 @@ export default function VendorChallansPanel({
                 grouped.map((lines) => {
                   const f = lines[0];
                   const totQty = lines.reduce((s, x) => s + Number(x.quantity || 0), 0);
-                  const stdLines = toStandardChallanShape(lines, type);
+                  const { stdLines, ctx: exportCtx } = buildVendorChallanExport(lines, type, vendors, settings, user, invMap);
                   return (
                     <tr key={f.challanNumber} className="hover:bg-slate-50">
                       <td className="px-4 py-2.5 font-mono font-bold text-[#0d2c54]">
