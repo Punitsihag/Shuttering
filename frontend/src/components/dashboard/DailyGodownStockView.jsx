@@ -336,7 +336,7 @@ export function DailyGodownStockView({
 
   const handleDeleteAllItems = async () => {
     if (!canDeleteItems) return;
-    const totalCount = computed?.totalItems ?? sheet?.totalItems ?? 0;
+    const totalCount = computed?.itemCount ?? sheet?.itemCount ?? 0;
     if (!window.confirm(`Delete ALL ${totalCount} item(s) from the Stock Sheet & Godown? Items linked to challans or currently issued will be skipped safely unless you confirm Force Delete.`)) return;
     setDeleting(true);
     try {
@@ -516,7 +516,7 @@ export function DailyGodownStockView({
           {canManageStock && (
             <button
               type="button"
-              disabled={deleting || !computed || computed.totalItems === 0}
+              disabled={deleting || !computed || computed.itemCount === 0}
               onClick={handleClearToday}
               className="h-[32px] px-3 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 border border-rose-200 font-bold text-xs rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
             >
@@ -526,7 +526,7 @@ export function DailyGodownStockView({
           {canDeleteItems && (
             <button
               type="button"
-              disabled={deleting || !computed || computed.totalItems === 0}
+              disabled={deleting || !computed || computed.itemCount === 0}
               onClick={handleDeleteAllItems}
               className="h-[34px] px-3.5 bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
             >

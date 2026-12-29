@@ -155,6 +155,7 @@ public class CompanyErpController {
                     s.setPartyId(null);
                     siteRepository.save(s);
                 });
+        siteRepository.flush();
         partyRepository.delete(p);
         return ResponseEntity.ok(Map.of("message", "Party deleted."));
     }
@@ -171,6 +172,7 @@ public class CompanyErpController {
                     s.setPartyId(null);
                     siteRepository.save(s);
                 });
+        siteRepository.flush();
         partyRepository.deleteByCompanyId(cid);
         return ResponseEntity.ok(Map.of("message", "Deleted " + count + " party record(s)."));
     }
@@ -248,13 +250,21 @@ public class CompanyErpController {
         Long cid = requireCompany(user).getId();
         Vendor v = vendorRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vendor not found."));
-        // Unlink vendor from any stock transactions first to prevent FK 500 error
+        // Unlink vendor from any stock transactions & vendor challans first to prevent FK errors
         stockTxRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream()
                 .filter(tx -> tx.getVendor() != null && id.equals(tx.getVendor().getId()))
                 .forEach(tx -> {
                     tx.setVendor(null);
                     stockTxRepository.save(tx);
                 });
+        vendorChallanRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream()
+                .filter(vc -> vc.getVendor() != null && id.equals(vc.getVendor().getId()))
+                .forEach(vc -> {
+                    vc.setVendor(null);
+                    vendorChallanRepository.save(vc);
+                });
+        stockTxRepository.flush();
+        vendorChallanRepository.flush();
         vendorRepository.delete(v);
         return ResponseEntity.ok(Map.of("message", "Vendor deleted."));
     }
@@ -270,6 +280,14 @@ public class CompanyErpController {
                     tx.setVendor(null);
                     stockTxRepository.save(tx);
                 });
+        vendorChallanRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream()
+                .filter(vc -> vc.getVendor() != null)
+                .forEach(vc -> {
+                    vc.setVendor(null);
+                    vendorChallanRepository.save(vc);
+                });
+        stockTxRepository.flush();
+        vendorChallanRepository.flush();
         long count = vendorRepository.countByCompanyId(cid);
         vendorRepository.deleteByCompanyId(cid);
         return ResponseEntity.ok(Map.of("message", "Deleted " + count + " vendor(s)."));
