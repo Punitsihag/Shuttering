@@ -15,5 +15,6 @@ public interface DailyStockEntryRepository extends JpaRepository<DailyStockEntry
     Optional<DailyStockEntry> findTopByCompanyIdAndInventoryItemIdOrderByStockDateDesc(Long companyId, Long inventoryItemId);
     List<DailyStockEntry> findByCompanyIdAndStockDateBeforeOrderByStockDateDesc(Long companyId, LocalDate stockDate);
     void deleteByCompanyIdAndInventoryItemId(Long companyId, Long inventoryItemId);
+    void deleteByCompanyIdAndStockDate(Long companyId, LocalDate stockDate);
     void deleteByCompanyId(Long companyId);
 }

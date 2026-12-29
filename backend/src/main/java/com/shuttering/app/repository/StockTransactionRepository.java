@@ -11,5 +11,6 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
     List<StockTransaction> findByCompanyIdOrderByCreatedAtDesc(Long companyId);
     List<StockTransaction> findByCompanyIdAndTransactionDateOrderByCreatedAtDesc(Long companyId, LocalDate date);
     Optional<StockTransaction> findByIdAndCompanyId(Long id, Long companyId);
+    void deleteByCompanyIdAndInventoryItemId(Long companyId, Long inventoryItemId);
     void deleteByCompanyId(Long companyId);
 }

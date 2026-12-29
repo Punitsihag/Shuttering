@@ -52,10 +52,13 @@ export function DailyGodownStockView({
   onGoToProduction,
 }) {
   const canManageStock = hasTaskPermission(user, 'DAILY_STOCK_EDIT');
+  const canDeleteItems = hasTaskPermission(user, 'INVENTORY_MANAGE');
+  const canForceDelete = !user?.isStaffAccount || hasTaskPermission(user, 'OWNER_FORCE_DELETE');
   const [stockDate, setStockDate] = useState(() => localIsoDate());
   const [sheet, setSheet] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState('');
   const [allowOpeningEdit, setAllowOpeningEdit] = useState(false);
@@ -277,6 +280,90 @@ export function DailyGodownStockView({
     }
   };
 
+  const handleDeleteItem = async (item) => {
+    if (!canDeleteItems) return;
+    if (!window.confirm(`Delete "${item.itemName}" from the Stock Sheet & Godown?`)) return;
+    setDeleting(true);
+    try {
+      await apiRequest(`/api/company/inventory/${item.inventoryItemId}`, { method: 'DELETE' });
+      showMsg('success', `Deleted "${item.itemName}" from the Stock Sheet.`);
+      if (onInventoryChanged) await onInventoryChanged();
+      await loadSheet(stockDate);
+    } catch (err) {
+      const msg = String(err?.message || 'Failed to delete item.');
+      if (canForceDelete && /force\s*delete|linked|cannot delete/i.test(msg)) {
+        const proceed = window.confirm(
+          `${msg}\n\nFORCE DELETE (Owner): Permanently delete "${item.itemName}" AND all its linked challans/vendor challans/stock logs? This cannot be undone.`
+        );
+        if (!proceed) {
+          setDeleting(false);
+          return;
+        }
+        try {
+          await apiRequest(`/api/company/inventory/${item.inventoryItemId}?force=true`, { method: 'DELETE' });
+          showMsg('success', `Force-deleted "${item.itemName}" and its linked entries.`);
+          if (onInventoryChanged) await onInventoryChanged();
+          await loadSheet(stockDate);
+        } catch (err2) {
+          showMsg('error', err2.message || 'Force delete failed.');
+        }
+      } else {
+        showMsg('error', msg);
+      }
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleClearToday = async () => {
+    if (!canManageStock) return;
+    if (!window.confirm(`Reset all daily entries for ${formatReportDate(stockDate)}? Items will stay in Godown and roll over cleanly from the previous day.`)) return;
+    setDeleting(true);
+    try {
+      const updated = await apiRequest(`/api/company/godown-daily/clear?date=${encodeURIComponent(stockDate)}`, {
+        method: 'DELETE',
+      });
+      setSheet(updated);
+      setEdits({});
+      setRunningInEdit(null);
+      showMsg('success', `Cleared daily stock entries for ${formatReportDate(stockDate)}.`);
+    } catch (err) {
+      showMsg('error', err.message || 'Failed to clear today\'s entries.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDeleteAllItems = async () => {
+    if (!canDeleteItems) return;
+    const totalCount = computed?.totalItems ?? sheet?.totalItems ?? 0;
+    if (!window.confirm(`Delete ALL ${totalCount} item(s) from the Stock Sheet & Godown? Items linked to challans or currently issued will be skipped safely unless you confirm Force Delete.`)) return;
+    setDeleting(true);
+    try {
+      const res = await apiRequest('/api/company/inventory/clear', { method: 'DELETE' });
+      const skipped = Number(res?.skipped || 0);
+      if (skipped > 0 && canForceDelete) {
+        const proceedForce = window.confirm(
+          `${res.message}\n\nFORCE DELETE ALL (Owner): Permanently delete the remaining ${skipped} linked item(s) AND all their challans, vendor challans, stock logs & production records? This cannot be undone.`
+        );
+        if (proceedForce) {
+          const forceRes = await apiRequest('/api/company/inventory/clear?force=true', { method: 'DELETE' });
+          showMsg('success', forceRes?.message || 'Deleted all stock items.');
+        } else {
+          showMsg('success', res?.message || 'Deleted unlinked stock items.');
+        }
+      } else {
+        showMsg('success', res?.message || 'Deleted all stock items.');
+      }
+      if (onInventoryChanged) await onInventoryChanged();
+      await loadSheet(stockDate);
+    } catch (err) {
+      showMsg('error', err.message || 'Failed to delete all stock items.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const exportPayload = computed
     ? { ...computed, sections: computed.exportSections }
     : null;
@@ -418,7 +505,7 @@ export function DailyGodownStockView({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => loadSheet(stockDate)}
@@ -426,6 +513,26 @@ export function DailyGodownStockView({
           >
             <RefreshCw size={13} /> Refresh
           </button>
+          {canManageStock && (
+            <button
+              type="button"
+              disabled={deleting || !computed || computed.totalItems === 0}
+              onClick={handleClearToday}
+              className="h-[32px] px-3 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 border border-rose-200 font-bold text-xs rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Trash2 size={13} /> Clear Today
+            </button>
+          )}
+          {canDeleteItems && (
+            <button
+              type="button"
+              disabled={deleting || !computed || computed.totalItems === 0}
+              onClick={handleDeleteAllItems}
+              className="h-[34px] px-3.5 bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <Trash2 size={14} /> {deleting ? 'Deleting...' : 'Delete All'}
+            </button>
+          )}
           {canManageStock && (
             <button
               type="button"
@@ -514,19 +621,20 @@ export function DailyGodownStockView({
                 <th className="px-2 py-2.5 text-right border-r border-white/15 w-24 bg-rose-800">Issued (&minus;)</th>
                 <th className="px-2 py-2.5 text-right border-r border-white/15 w-24 bg-sky-800">Closing Stock</th>
                 <th className="px-2 py-2.5 text-right border-r border-white/15 w-24">Wt/Pc (kg)</th>
-                <th className="px-3 py-2.5 text-right w-32">Total Wt (kg)</th>
+                <th className="px-3 py-2.5 text-right border-r border-white/15 w-32">Total Wt (kg)</th>
+                <th className="px-2 py-2.5 text-center w-20">Action</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-500">
+                  <td colSpan={9} className="py-12 text-center text-slate-500">
                     Loading daily godown stock sheet...
                   </td>
                 </tr>
               ) : !computed || computed.sections.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-500 space-y-3">
+                  <td colSpan={9} className="py-12 text-center text-slate-500 space-y-3">
                     <div>No godown stock items yet.</div>
                     {canManageStock && (
                       <button
@@ -561,6 +669,7 @@ export function DailyGodownStockView({
                           <td className="px-3 py-2 text-right font-extrabold">
                             {Number(sec.totalWeightKg).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
+                          <td className="px-2 py-2" />
                         </tr>
 
                         {!isCol &&
@@ -636,11 +745,25 @@ export function DailyGodownStockView({
                               <td className="px-2 py-1.5 border-r border-slate-200 text-right text-slate-600">
                                 {Number(item.unitWeightKg || 0).toFixed(2)}
                               </td>
-                              <td className="px-3 py-1.5 text-right font-bold text-slate-900">
+                              <td className="px-3 py-1.5 border-r border-slate-200 text-right font-bold text-slate-900">
                                 {Number(item.totalWeightKg || 0).toLocaleString('en-IN', {
                                   minimumFractionDigits: 2,
                                   maximumFractionDigits: 2,
                                 })}
+                              </td>
+                              <td className="px-2 py-1 text-center">
+                                {canDeleteItems && (
+                                  <button
+                                    type="button"
+                                    disabled={deleting}
+                                    title={`Delete ${item.itemName}`}
+                                    aria-label={`Delete ${item.itemName}`}
+                                    onClick={() => handleDeleteItem(item)}
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 cursor-pointer disabled:opacity-40"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           ))}
@@ -654,16 +777,19 @@ export function DailyGodownStockView({
                     <td className="px-3 py-2 text-right">
                       {Number(computed.goodStockWeightKg).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
+                    <td />
                   </tr>
                   <tr className="bg-orange-100 text-orange-950 font-extrabold border-t border-orange-300">
                     <td colSpan={7} className="px-3 py-2">REPAIR MATERIALS TOTAL (KG)</td>
                     <td className="px-3 py-2 text-right">
                       {Number(computed.repairStockWeightKg).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
+                    <td />
                   </tr>
                   <tr className="bg-[#01276B] text-white font-extrabold text-sm">
                     <td colSpan={7} className="px-3 py-2.5">TOTAL STOCK (MT / TONS) = (Good + Repair) &divide; 1000</td>
                     <td className="px-3 py-2.5 text-right">{Number(computed.totalStockMt).toFixed(3)} MT</td>
+                    <td />
                   </tr>
                   <tr className="bg-slate-100 text-slate-900 font-bold">
                     <td colSpan={7} className="px-3 py-2">TOTAL RUNNING MATERIAL IN</td>
@@ -680,6 +806,7 @@ export function DailyGodownStockView({
                         <span>{Number(computed.runningMaterialIn).toLocaleString('en-IN')}</span>
                       )}
                     </td>
+                    <td />
                   </tr>
                 </>
               )}
@@ -796,6 +923,18 @@ export function ProductionLogView({
     }
   };
 
+  const handleDeleteAll = async () => {
+    if (!window.confirm(`Delete ALL ${records.length} production record(s)? Their quantities will be deducted back from Godown Stock.`)) return;
+    try {
+      const res = await apiRequest('/api/company/production/clear', { method: 'DELETE' });
+      showMsg('success', res?.message || 'Deleted all production records.');
+      await loadRecords();
+      if (onInventoryChanged) await onInventoryChanged();
+    } catch (err) {
+      showMsg('error', err.message || 'Failed to delete all production records.');
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -815,7 +954,7 @@ export function ProductionLogView({
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="date"
             value={filterDate}
@@ -829,6 +968,15 @@ export function ProductionLogView({
               className="px-2.5 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-[4px] cursor-pointer"
             >
               All Dates
+            </button>
+          )}
+          {canManageProd && records.length > 0 && (
+            <button
+              type="button"
+              onClick={handleDeleteAll}
+              className="h-[34px] px-3 bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 size={14} /> Delete All
             </button>
           )}
           <button

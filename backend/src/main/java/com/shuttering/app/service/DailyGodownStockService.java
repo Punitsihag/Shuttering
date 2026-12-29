@@ -329,6 +329,29 @@ public class DailyGodownStockService {
         productionRecordRepository.delete(rec);
     }
 
+    @Transactional
+    public int deleteAllProductionRecords(ShutteringCompany company, AppUser user) {
+        Long cid = company.getId();
+        String actor = user != null ? user.getEmail() : "system";
+        List<ProductionRecord> all = productionRecordRepository.findByCompanyIdOrderByProductionDateDescCreatedAtDesc(cid);
+        for (ProductionRecord rec : all) {
+            if (rec.getInventoryItem() != null) {
+                applyMovementDelta(company, rec.getInventoryItem(), rec.getProductionDate(), 0, -rec.getQuantity(), 0, actor);
+            }
+        }
+        productionRecordRepository.deleteByCompanyId(cid);
+        return all.size();
+    }
+
+    @Transactional
+    public DailyStockSheetDto clearDailySheet(ShutteringCompany company, LocalDate requestedDate) {
+        LocalDate date = requestedDate != null ? requestedDate : LocalDate.now();
+        Long cid = company.getId();
+        dailyStockEntryRepository.deleteByCompanyIdAndStockDate(cid, date);
+        dailyStockMetaRepository.deleteByCompanyIdAndStockDate(cid, date);
+        return getDailySheet(company, date);
+    }
+
     public List<ProductionRecordDto> listProductionRecords(ShutteringCompany company, LocalDate date) {
         Long cid = company.getId();
         List<ProductionRecord> list = date != null

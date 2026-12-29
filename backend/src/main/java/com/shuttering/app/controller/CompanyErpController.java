@@ -42,7 +42,9 @@ public class CompanyErpController {
     private final SaleInvoiceRepository saleInvoiceRepository;
     private final CompanySettingsRepository settingsRepository;
     private final DailyStockEntryRepository dailyStockEntryRepository;
+    private final DailyStockMetaRepository dailyStockMetaRepository;
     private final ProductionRecordRepository productionRecordRepository;
+    private final VendorChallanRepository vendorChallanRepository;
     private final com.shuttering.app.service.DailyGodownStockService dailyGodownStockService;
     private final AuthService authService;
     private final TaskPermissionService taskPermissionService;
@@ -742,7 +744,10 @@ public class CompanyErpController {
 
     @DeleteMapping("/item-categories/{id}")
     @Transactional
-    public ResponseEntity<Map<String, String>> deleteItemCategory(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+    public ResponseEntity<Map<String, String>> deleteItemCategory(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean force) {
         taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         Long companyId = requireCompany(user).getId();
         ItemCategory cat = itemCategoryRepository.findByIdAndCompanyId(id, companyId)
@@ -750,11 +755,30 @@ public class CompanyErpController {
         List<InventoryItem> catItems = inventoryRepository.findByCompanyIdOrderByIdAsc(companyId).stream()
                 .filter(i -> cat.getName().equalsIgnoreCase(i.getCategory()))
                 .toList();
-        for (InventoryItem i : catItems) {
-            if (i.getIssuedQty() > 0) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot delete category with items currently issued to sites.");
+        if (!force) {
+            for (InventoryItem i : catItems) {
+                boolean hasChallans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                        .anyMatch(c -> c.getInventoryItem() != null && i.getId().equals(c.getInventoryItem().getId()));
+                boolean hasVendorChallans = !vendorChallanRepository.findByCompanyIdAndInventoryItemId(companyId, i.getId()).isEmpty();
+                if (i.getIssuedQty() > 0 || hasChallans || hasVendorChallans) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST,
+                            "Category has items linked to challans or currently issued. Use Force Delete as Owner to remove it.");
+                }
             }
+        } else if (user.getStaffUserId() != null) {
+            taskPermissionService.requireTask(user, TaskPermissionService.OWNER_FORCE_DELETE);
         }
+        for (InventoryItem i : catItems) {
+            Long itemId = i.getId();
+            stockTxRepository.deleteByCompanyIdAndInventoryItemId(companyId, itemId);
+            vendorChallanRepository.deleteByCompanyIdAndInventoryItemId(companyId, itemId);
+            challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                    .filter(c -> c.getInventoryItem() != null && itemId.equals(c.getInventoryItem().getId()))
+                    .forEach(challanRepository::delete);
+            dailyStockEntryRepository.deleteByCompanyIdAndInventoryItemId(companyId, itemId);
+            productionRecordRepository.deleteByCompanyIdAndInventoryItemId(companyId, itemId);
+        }
+        inventoryRepository.flush();
         for (InventoryItem i : catItems) {
             inventoryRepository.delete(i);
         }
@@ -843,49 +867,88 @@ public class CompanyErpController {
         List<Challan> linkedChallans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
                 .filter(c -> c.getInventoryItem() != null && id.equals(c.getInventoryItem().getId()))
                 .toList();
-        if (!force && (item.getIssuedQty() > 0 || !linkedChallans.isEmpty())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This item is linked to challans or currently issued. Use Force Delete as Owner to remove it.");
+        List<VendorChallan> linkedVendorChallans = vendorChallanRepository.findByCompanyIdAndInventoryItemId(companyId, id);
+        if (!force && (item.getIssuedQty() > 0 || !linkedChallans.isEmpty() || !linkedVendorChallans.isEmpty())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "This item is linked to challans, vendor challans, or currently issued. Use Force Delete as Owner to remove it.");
         }
         if (force && user.getStaffUserId() != null) {
             taskPermissionService.requireTask(user, TaskPermissionService.OWNER_FORCE_DELETE);
         }
-        stockTxRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
-                .filter(tx -> tx.getInventoryItem() != null && id.equals(tx.getInventoryItem().getId()))
-                .forEach(stockTxRepository::delete);
+        stockTxRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
+        vendorChallanRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
         for (Challan c : linkedChallans) challanRepository.delete(c);
         dailyStockEntryRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
         productionRecordRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
+        inventoryRepository.flush();
         inventoryRepository.delete(item);
         return ResponseEntity.ok(Map.of("message", "Item deleted."));
     }
 
     @DeleteMapping("/inventory/clear")
     @Transactional
-    public ResponseEntity<Map<String, String>> deleteAllInventoryItems(@AuthenticationPrincipal AppUser user) {
+    public ResponseEntity<Map<String, Object>> deleteAllInventoryItems(
+            @AuthenticationPrincipal AppUser user,
+            @RequestParam(defaultValue = "false") boolean force) {
         taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         Long companyId = requireCompany(user).getId();
         List<InventoryItem> items = inventoryRepository.findByCompanyIdOrderByIdAsc(companyId);
+        if (force) {
+            if (user.getStaffUserId() != null) {
+                taskPermissionService.requireTask(user, TaskPermissionService.OWNER_FORCE_DELETE);
+            }
+            int total = items.size();
+            stockTxRepository.deleteByCompanyId(companyId);
+            vendorChallanRepository.deleteByCompanyId(companyId);
+            challanRepository.deleteByCompanyId(companyId);
+            dailyStockEntryRepository.deleteByCompanyId(companyId);
+            dailyStockMetaRepository.deleteByCompanyId(companyId);
+            productionRecordRepository.deleteByCompanyId(companyId);
+            inventoryRepository.flush();
+            inventoryRepository.deleteByCompanyId(companyId);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Deleted all " + total + " stock item(s) and their linked entries.",
+                    "deleted", total,
+                    "skipped", 0
+            ));
+        }
+
         List<Challan> allChallans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId);
+        List<VendorChallan> allVendorChallans = vendorChallanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId);
         java.util.Set<Long> blockedIds = new java.util.HashSet<>();
         for (Challan c : allChallans) {
             if (c.getInventoryItem() != null) blockedIds.add(c.getInventoryItem().getId());
         }
+        for (VendorChallan vc : allVendorChallans) {
+            if (vc.getInventoryItem() != null) blockedIds.add(vc.getInventoryItem().getId());
+        }
         int deleted = 0;
         int skipped = 0;
+        List<InventoryItem> toDelete = new ArrayList<>();
         for (InventoryItem item : items) {
             if (item.getIssuedQty() > 0 || blockedIds.contains(item.getId())) {
                 skipped++;
             } else {
-                dailyStockEntryRepository.deleteByCompanyIdAndInventoryItemId(companyId, item.getId());
-                productionRecordRepository.deleteByCompanyIdAndInventoryItemId(companyId, item.getId());
-                inventoryRepository.delete(item);
+                Long itemId = item.getId();
+                stockTxRepository.deleteByCompanyIdAndInventoryItemId(companyId, itemId);
+                dailyStockEntryRepository.deleteByCompanyIdAndInventoryItemId(companyId, itemId);
+                productionRecordRepository.deleteByCompanyIdAndInventoryItemId(companyId, itemId);
+                toDelete.add(item);
                 deleted++;
             }
         }
+        inventoryRepository.flush();
+        for (InventoryItem item : toDelete) {
+            inventoryRepository.delete(item);
+        }
         String msg = skipped > 0
                 ? "Deleted " + deleted + " item(s). Skipped " + skipped + " item(s) linked to challans or currently issued."
-                : "Deleted " + deleted + " inventory item(s).";
-        return ResponseEntity.ok(Map.of("message", msg));
+                : "Deleted " + deleted + " stock item(s).";
+        return ResponseEntity.ok(Map.of(
+                "message", msg,
+                "deleted", deleted,
+                "skipped", skipped
+        ));
     }
 
     @GetMapping("/inventory/{id}/history")
@@ -1080,6 +1143,17 @@ public class CompanyErpController {
         inventoryRepository.save(item);
         stockTxRepository.delete(tx);
         return ResponseEntity.ok(Map.of("message", "Stock transaction deleted."));
+    }
+
+    @DeleteMapping("/stock-transactions/clear")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteAllStockTransactions(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        Long cid = requireCompany(user).getId();
+        List<StockTransaction> all = stockTxRepository.findByCompanyIdOrderByCreatedAtDesc(cid);
+        int count = all.size();
+        stockTxRepository.deleteByCompanyId(cid);
+        return ResponseEntity.ok(Map.of("message", "Deleted " + count + " stock transaction(s)."));
     }
 
     // --- Challans (Issue / Receive / Receive Excess / Lost / Site-to-Site Transfer) ---

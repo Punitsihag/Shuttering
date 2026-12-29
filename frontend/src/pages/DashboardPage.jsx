@@ -1111,7 +1111,7 @@ export default function DashboardPage() {
                     setEditingCategory(cat);
                     setInvModal('category');
                   }}
-                  onDeleteCategory={(id) => handleModalSubmit(`/api/company/item-categories/${id}`, 'DELETE', {})}
+                  onDeleteCategory={(id) => handleDeleteWithForce(`/api/company/item-categories/${id}`, 'Delete this category and its items?')}
                   onOpenAddSizes={(cat) => {
                     setSizingCategory(cat);
                     setInvModal('add-sizes');
@@ -1122,10 +1122,23 @@ export default function DashboardPage() {
                   }}
                   onDeleteItem={(id) => handleDeleteWithForce(`/api/company/inventory/${id}`, 'Delete this inventory item?')}
                   onDeleteAllItems={hasTaskPermission(user, 'INVENTORY_MANAGE') ? async () => {
-                    if (!window.confirm('Delete ALL unissued & unlinked inventory items? Items linked to challans or currently issued will be skipped safely.')) return;
+                    if (!window.confirm('Delete ALL inventory items? Items linked to challans or currently issued will be skipped safely unless you confirm Force Delete.')) return;
                     try {
                       const res = await apiRequest('/api/company/inventory/clear', { method: 'DELETE' });
-                      if (res?.message) alert(res.message);
+                      const skipped = Number(res?.skipped || 0);
+                      if (skipped > 0 && canForceDelete) {
+                        const proceedForce = window.confirm(
+                          `${res.message}\n\nFORCE DELETE ALL (Owner): Permanently delete the remaining ${skipped} linked item(s) AND all their challans, vendor challans, stock logs & production records? This cannot be undone.`
+                        );
+                        if (proceedForce) {
+                          const forceRes = await apiRequest('/api/company/inventory/clear?force=true', { method: 'DELETE' });
+                          if (forceRes?.message) alert(forceRes.message);
+                        } else if (res?.message) {
+                          alert(res.message);
+                        }
+                      } else if (res?.message) {
+                        alert(res.message);
+                      }
                       await loadAll();
                       if (REPORT_VIEWS.has(activeView)) await loadReports();
                     } catch (err) {
@@ -1181,6 +1194,16 @@ export default function DashboardPage() {
                     setInvModal('stock-qty');
                   }}
                   onDeleteStockTransaction={(id) => handleModalSubmit(`/api/company/stock-transactions/${id}`, 'DELETE', {})}
+                  onDeleteAllStockTransactions={hasTaskPermission(user, 'INVENTORY_MANAGE') ? async () => {
+                    if (!window.confirm('Delete ALL stock transactions? This cannot be undone.')) return;
+                    try {
+                      const res = await apiRequest('/api/company/stock-transactions/clear', { method: 'DELETE' });
+                      if (res?.message) alert(res.message);
+                      await loadAll();
+                    } catch (err) {
+                      alert(err.message);
+                    }
+                  } : undefined}
                 />
               )}
 

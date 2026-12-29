@@ -348,6 +348,7 @@ export function StockTransactionsView({
   onBack,
   onOpenAddStock,
   onDeleteStockTransaction,
+  onDeleteAllStockTransactions,
 }) {
   const [preset, setPreset] = useState('Last 3 Months');
   const [customFrom, setCustomFrom] = useState(() => localIsoDate());
@@ -464,6 +465,16 @@ export function StockTransactionsView({
             <Plus size={16} />
             ADD STOCK
           </button>
+          {onDeleteAllStockTransactions && stockTransactions.length > 0 && (
+            <button
+              type="button"
+              onClick={onDeleteAllStockTransactions}
+              className="h-[40px] px-4 bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 size={15} />
+              DELETE ALL
+            </button>
+          )}
         </div>
       </div>
 

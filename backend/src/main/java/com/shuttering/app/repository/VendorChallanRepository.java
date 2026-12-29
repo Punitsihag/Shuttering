@@ -10,5 +10,7 @@ public interface VendorChallanRepository extends JpaRepository<VendorChallan, Lo
     Optional<VendorChallan> findByIdAndCompanyId(Long id, Long companyId);
     List<VendorChallan> findByCompanyIdOrderByCreatedAtDesc(Long companyId);
     List<VendorChallan> findByCompanyIdAndChallanTypeOrderByCreatedAtDesc(Long companyId, String challanType);
+    List<VendorChallan> findByCompanyIdAndInventoryItemId(Long companyId, Long inventoryItemId);
+    void deleteByCompanyIdAndInventoryItemId(Long companyId, Long inventoryItemId);
     void deleteByCompanyId(Long companyId);
 }

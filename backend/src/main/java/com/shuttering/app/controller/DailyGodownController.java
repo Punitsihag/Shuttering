@@ -74,6 +74,21 @@ public class DailyGodownController {
                 .body(dailyGodownStockService.createProductionRecord(requireCompany(user), user, req));
     }
 
+    @DeleteMapping("/godown-daily/clear")
+    public ResponseEntity<DailyStockSheetDto> clearDailyEntries(
+            @AuthenticationPrincipal AppUser user,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        taskPermissionService.requireTask(user, TaskPermissionService.DAILY_STOCK_EDIT);
+        return ResponseEntity.ok(dailyGodownStockService.clearDailySheet(requireCompany(user), date));
+    }
+
+    @DeleteMapping("/production/clear")
+    public ResponseEntity<Map<String, String>> deleteAllProduction(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PRODUCTION_MANAGE);
+        int deleted = dailyGodownStockService.deleteAllProductionRecords(requireCompany(user), user);
+        return ResponseEntity.ok(Map.of("message", "Deleted " + deleted + " production record(s) and updated godown stock."));
+    }
+
     @DeleteMapping("/production/{id}")
     public ResponseEntity<Map<String, String>> deleteProduction(
             @AuthenticationPrincipal AppUser user,
