@@ -241,7 +241,9 @@ public class AdminController {
         List<VendorDto> vendors = vendorEntities.stream().map(v -> new VendorDto(
                 v.getId(), v.getGstRegistrationType(), v.getGstin(), v.getPan(), v.getName(),
                 v.getAddress(), v.getAddressLine2(), v.getPlace(), v.getPincode(), v.getState(),
-                v.getPhone(), v.getNotes(), v.getCreatedAt()
+                v.getPhone(), v.getNotes(), v.getCreatedAt(),
+                v.getShipName(), v.getShipAddress(), v.getShipAddressLine2(),
+                v.getShipPlace(), v.getShipPincode(), v.getShipState(), v.getShipGstin()
         )).toList();
 
         List<ChallanDto> challans = challanEntities.stream().map(c -> new ChallanDto(

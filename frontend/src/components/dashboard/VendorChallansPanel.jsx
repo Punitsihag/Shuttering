@@ -13,13 +13,240 @@ import { hasTaskPermission } from '../../constants/taskPermissions';
 const TYPE_META = {
   PURCHASE: { label: 'Purchased Material', docTitle: 'PURCHASED MATERIAL', prefix: 'PC-', badge: 'bg-blue-100 text-blue-800' },
   RENTAL_IN: { label: 'Rental Material', docTitle: 'RENTAL MATERIAL', prefix: 'RM-', badge: 'bg-amber-100 text-amber-800' },
-  RETURN_VENDOR: { label: 'Return to Vendor', docTitle: 'RETURN TO VENDOR', prefix: 'IV-', badge: 'bg-rose-100 text-rose-800' },
+  RETURN_VENDOR: { label: 'Issue to Vendor', docTitle: 'ISSUE TO VENDOR', prefix: 'IV-', badge: 'bg-rose-100 text-rose-800' },
 };
 
-function VendorChallanModal({ type, vendors, inventory, existingChallans, onClose, onSaved }) {
+function extractCode(gstin, stateText, addrText) {
+  const g = String(gstin || '').trim();
+  if (/^\d{2}/.test(g)) return g.slice(0, 2);
+  const paren = `${stateText || ''} ${addrText || ''}`.match(/\((\d{2})\)/);
+  return paren ? paren[1] : '';
+}
+
+function partyToAddr(p) {
+  const addr = [p.billingAddress || p.address, p.billingAddressLine2, p.place || p.city, p.state, p.pincode]
+    .filter(Boolean)
+    .join(', ');
+  const gstin = p.gstin && p.gstin !== 'Non-GST' ? p.gstin : '';
+  return {
+    name: p.name || '',
+    address: addr,
+    gstin,
+    stateCode: extractCode(gstin, p.state, addr),
+  };
+}
+
+function getVendorAddrDefaults(vendor, type, settings, user) {
+  const isIssue = type === 'RETURN_VENDOR';
+  const billAddr = [vendor?.address, vendor?.addressLine2, vendor?.place, vendor?.state, vendor?.pincode]
+    .filter(Boolean)
+    .join(', ');
+  const billGstin = vendor?.gstin && vendor.gstin !== 'Non-GST' ? vendor.gstin : '';
+  const bill = {
+    name: vendor?.name || '',
+    address: billAddr,
+    gstin: billGstin,
+    stateCode: extractCode(billGstin, vendor?.state, billAddr),
+  };
+
+  const shipAddr = [vendor?.shipAddress, vendor?.shipAddressLine2, vendor?.shipPlace, vendor?.shipState, vendor?.shipPincode]
+    .filter(Boolean)
+    .join(', ');
+  const shipGstin = vendor?.shipGstin && vendor.shipGstin !== 'Non-GST' ? vendor.shipGstin : billGstin;
+  const s = settings || {};
+  const godownAddr = [
+    s.godownAddress1 || s.officeAddress1,
+    s.godownAddress2 || s.officeAddress2,
+    s.godownPlace || s.officePlace,
+    s.godownState || s.officeState,
+    s.godownPincode || s.officePincode,
+  ].filter(Boolean).join(', ');
+  const companyGstin = user?.gstin || '03AFMFS9648M1Z5';
+  const companyName = user?.companyName || 'SKYWINN SCAFFOLDING AND SHUTTERING';
+
+  const ship = isIssue
+    ? {
+        name: shipAddr ? (vendor?.shipName || vendor?.name || '') : bill.name,
+        address: shipAddr || billAddr,
+        gstin: shipAddr ? shipGstin : billGstin,
+        stateCode: extractCode(shipAddr ? shipGstin : billGstin, shipAddr ? vendor?.shipState : vendor?.state, shipAddr || billAddr),
+      }
+    : {
+        name: companyName,
+        address: godownAddr,
+        gstin: companyGstin,
+        stateCode: extractCode(companyGstin, s.godownState || s.officeState, godownAddr),
+      };
+
+  return { bill, ship };
+}
+
+function AddressPairEditor({ addrs, setAddrs, parties = [] }) {
+  const pickParty = (target, partyId) => {
+    const p = parties.find((x) => String(x.id) === String(partyId));
+    if (!p) return;
+    const mapped = partyToAddr(p);
+    if (target === 'bill') {
+      setAddrs((prev) => ({
+        ...prev,
+        billToName: mapped.name,
+        billToAddress: mapped.address,
+        billToGstin: mapped.gstin,
+        billToStateCode: mapped.stateCode,
+      }));
+    } else {
+      setAddrs((prev) => ({
+        ...prev,
+        placeOfSupplyName: mapped.name,
+        placeOfSupplyAddress: mapped.address,
+        placeOfSupplyGstin: mapped.gstin,
+        placeOfSupplyStateCode: mapped.stateCode,
+      }));
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+      {/* Bill To */}
+      <div className="border border-slate-200 rounded-lg p-3 bg-slate-50/70 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-bold uppercase tracking-wide text-[#0b2c59]">Bill To Address</span>
+          {parties.length > 0 && (
+            <select
+              defaultValue=""
+              onChange={(e) => {
+                if (e.target.value) pickParty('bill', e.target.value);
+                e.target.value = '';
+              }}
+              className="px-2 py-0.5 border border-blue-200 rounded bg-white text-[11px] font-semibold text-[#0b2c59]"
+            >
+              <option value="">Pick from Party...</option>
+              {parties.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        <input
+          type="text"
+          placeholder="Bill To Name"
+          value={addrs.billToName}
+          onChange={(e) => setAddrs((p) => ({ ...p, billToName: e.target.value }))}
+          className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+        />
+        <textarea
+          rows={2}
+          placeholder="Bill To Full Address"
+          value={addrs.billToAddress}
+          onChange={(e) => setAddrs((p) => ({ ...p, billToAddress: e.target.value }))}
+          className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            type="text"
+            placeholder="GSTIN"
+            value={addrs.billToGstin}
+            onChange={(e) => setAddrs((p) => ({ ...p, billToGstin: e.target.value.toUpperCase() }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono"
+          />
+          <input
+            type="text"
+            placeholder="State Code (e.g. 03)"
+            value={addrs.billToStateCode}
+            onChange={(e) => setAddrs((p) => ({ ...p, billToStateCode: e.target.value }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+          />
+        </div>
+      </div>
+
+      {/* Ship To / Place of Supply */}
+      <div className="border border-blue-200 rounded-lg p-3 bg-blue-50/40 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-bold uppercase tracking-wide text-[#0b2c59]">Ship To / Place of Supply</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                setAddrs((prev) => ({
+                  ...prev,
+                  placeOfSupplyName: prev.billToName,
+                  placeOfSupplyAddress: prev.billToAddress,
+                  placeOfSupplyGstin: prev.billToGstin,
+                  placeOfSupplyStateCode: prev.billToStateCode,
+                }))
+              }
+              className="px-2 py-0.5 border border-slate-300 rounded bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+            >
+              Copy Bill To
+            </button>
+            {parties.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  if (e.target.value) pickParty('ship', e.target.value);
+                  e.target.value = '';
+                }}
+                className="px-2 py-0.5 border border-blue-200 rounded bg-white text-[11px] font-semibold text-[#0b2c59]"
+              >
+                <option value="">Pick from Party...</option>
+                {parties.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+        <input
+          type="text"
+          placeholder="Ship To / Site Name"
+          value={addrs.placeOfSupplyName}
+          onChange={(e) => setAddrs((p) => ({ ...p, placeOfSupplyName: e.target.value }))}
+          className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+        />
+        <textarea
+          rows={2}
+          placeholder="Ship To / Place of Supply Full Address"
+          value={addrs.placeOfSupplyAddress}
+          onChange={(e) => setAddrs((p) => ({ ...p, placeOfSupplyAddress: e.target.value }))}
+          className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            type="text"
+            placeholder="GSTIN"
+            value={addrs.placeOfSupplyGstin}
+            onChange={(e) => setAddrs((p) => ({ ...p, placeOfSupplyGstin: e.target.value.toUpperCase() }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono"
+          />
+          <input
+            type="text"
+            placeholder="State Code (e.g. 03)"
+            value={addrs.placeOfSupplyStateCode}
+            onChange={(e) => setAddrs((p) => ({ ...p, placeOfSupplyStateCode: e.target.value }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function VendorChallanModal({ type, vendors, parties = [], inventory, settings, user, existingChallans, onClose, onSaved }) {
   const meta = TYPE_META[type];
-  const [vendorId, setVendorId] = useState(vendors[0]?.id ? String(vendors[0].id) : '');
-  const [vendorName, setVendorName] = useState(vendors[0]?.name || '');
+  const initVendor = vendors[0] || null;
+  const initDefaults = getVendorAddrDefaults(initVendor, type, settings, user);
+  const [vendorId, setVendorId] = useState(initVendor?.id ? String(initVendor.id) : '');
+  const [vendorName, setVendorName] = useState(initVendor?.name || '');
+  const [addrs, setAddrs] = useState({
+    billToName: initDefaults.bill.name,
+    billToAddress: initDefaults.bill.address,
+    billToGstin: initDefaults.bill.gstin,
+    billToStateCode: initDefaults.bill.stateCode,
+    placeOfSupplyName: initDefaults.ship.name,
+    placeOfSupplyAddress: initDefaults.ship.address,
+    placeOfSupplyGstin: initDefaults.ship.gstin,
+    placeOfSupplyStateCode: initDefaults.ship.stateCode,
+  });
   const [returnSourceType, setReturnSourceType] = useState('PURCHASE');
   const [challanNumber, setChallanNumber] = useState(() => {
     const used = new Set(existingChallans.map((c) => c.challanNumber));
@@ -86,6 +313,7 @@ function VendorChallanModal({ type, vendors, inventory, existingChallans, onClos
           transporterName,
           driverMobile,
           ewayBillNo,
+          ...addrs,
           items: finalRows.map((r) => ({ inventoryItemId: r.inventoryItemId, quantity: r.quantity, ratePerUnit: r.ratePerUnit })),
         }),
       });
@@ -115,7 +343,20 @@ function VendorChallanModal({ type, vendors, inventory, existingChallans, onClos
                   const id = e.target.value;
                   setVendorId(id);
                   const found = vendors.find((v) => String(v.id) === id);
-                  if (found) setVendorName(found.name);
+                  if (found) {
+                    setVendorName(found.name);
+                    const next = getVendorAddrDefaults(found, type, settings, user);
+                    setAddrs({
+                      billToName: next.bill.name,
+                      billToAddress: next.bill.address,
+                      billToGstin: next.bill.gstin,
+                      billToStateCode: next.bill.stateCode,
+                      placeOfSupplyName: next.ship.name,
+                      placeOfSupplyAddress: next.ship.address,
+                      placeOfSupplyGstin: next.ship.gstin,
+                      placeOfSupplyStateCode: next.ship.stateCode,
+                    });
+                  }
                 }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
               >
@@ -133,9 +374,11 @@ function VendorChallanModal({ type, vendors, inventory, existingChallans, onClos
             </div>
           </div>
 
+          <AddressPairEditor addrs={addrs} setAddrs={setAddrs} parties={parties} />
+
           {type === 'RETURN_VENDOR' && (
             <div className="flex items-center gap-4 text-xs font-bold bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
-              <span>Returning which material?</span>
+              <span>Issuing which material?</span>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="radio" checked={returnSourceType === 'PURCHASE'} onChange={() => setReturnSourceType('PURCHASE')} />
                 Purchased Material
@@ -228,9 +471,24 @@ function VendorChallanModal({ type, vendors, inventory, existingChallans, onClos
   );
 }
 
-function EditVendorChallanModal({ lines, type, onClose, onSaved }) {
+function EditVendorChallanModal({ lines, type, vendors = [], parties = [], settings, user, onClose, onSaved }) {
   const first = lines[0] || {};
   const meta = TYPE_META[type] || TYPE_META.PURCHASE;
+  const matchedVendor = vendors.find(
+    (v) => (first.vendorId != null && String(v.id) === String(first.vendorId))
+      || (first.vendorName && String(v.name || '').trim().toLowerCase() === String(first.vendorName).trim().toLowerCase())
+  ) || null;
+  const fallback = getVendorAddrDefaults(matchedVendor, type, settings, user);
+  const [addrs, setAddrs] = useState({
+    billToName: first.billToName || fallback.bill.name,
+    billToAddress: first.billToAddress || fallback.bill.address,
+    billToGstin: first.billToGstin || fallback.bill.gstin,
+    billToStateCode: first.billToStateCode || fallback.bill.stateCode,
+    placeOfSupplyName: first.placeOfSupplyName || fallback.ship.name,
+    placeOfSupplyAddress: first.placeOfSupplyAddress || fallback.ship.address,
+    placeOfSupplyGstin: first.placeOfSupplyGstin || fallback.ship.gstin,
+    placeOfSupplyStateCode: first.placeOfSupplyStateCode || fallback.ship.stateCode,
+  });
   const [header, setHeader] = useState({
     challanNumber: first.challanNumber || '',
     challanDate: first.challanDate || '',
@@ -276,6 +534,7 @@ function EditVendorChallanModal({ lines, type, onClose, onSaved }) {
             ewayBillNo: header.ewayBillNo,
             returnSourceType: header.returnSourceType,
             notes: header.notes,
+            ...addrs,
             quantity: Number(row.quantity),
             ratePerUnit: Number(row.ratePerUnit || 0),
           }),
@@ -305,7 +564,7 @@ function EditVendorChallanModal({ lines, type, onClose, onSaved }) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
         <div className="bg-[#0b2c59] text-white px-5 py-3.5 flex items-center justify-between">
           <h3 className="text-base font-bold">Edit {meta.label} — {first.challanNumber}</h3>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white cursor-pointer">
@@ -341,6 +600,8 @@ function EditVendorChallanModal({ lines, type, onClose, onSaved }) {
             </div>
           </div>
 
+          <AddressPairEditor addrs={addrs} setAddrs={setAddrs} parties={parties} />
+
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <input type="text" placeholder="Vehicle No." value={header.vehicleNo} onChange={(e) => setHeader({ ...header, vehicleNo: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
             <input type="text" placeholder="Driver Name" value={header.transporterName} onChange={(e) => setHeader({ ...header, transporterName: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
@@ -350,10 +611,10 @@ function EditVendorChallanModal({ lines, type, onClose, onSaved }) {
 
           {type === 'RETURN_VENDOR' && (
             <div>
-              <label className="block font-bold mb-1">Return Material Source</label>
+              <label className="block font-bold mb-1">Issued Material Source</label>
               <select value={header.returnSourceType} onChange={(e) => setHeader({ ...header, returnSourceType: e.target.value })} className="px-3 py-1.5 border border-slate-300 rounded bg-white font-semibold">
-                <option value="PURCHASE">Returned Purchased Material</option>
-                <option value="RENTAL_IN">Returned Rented Material</option>
+                <option value="PURCHASE">Issued Purchased Material</option>
+                <option value="RENTAL_IN">Issued Rented Material</option>
               </select>
             </div>
           )}
@@ -421,6 +682,7 @@ export default function VendorChallansPanel({
   type, // 'PURCHASE' | 'RENTAL_IN' | 'RETURN_VENDOR'
   user,
   vendors = [],
+  parties = [],
   inventory = [],
   settings,
   onInventoryChanged,
@@ -560,7 +822,10 @@ export default function VendorChallansPanel({
         <VendorChallanModal
           type={type}
           vendors={vendors}
+          parties={parties}
           inventory={inventory}
+          settings={settings}
+          user={user}
           existingChallans={list}
           onClose={() => setShowAdd(false)}
           onSaved={async () => {
@@ -574,6 +839,10 @@ export default function VendorChallansPanel({
         <EditVendorChallanModal
           lines={editingLines}
           type={type}
+          vendors={vendors}
+          parties={parties}
+          settings={settings}
+          user={user}
           onClose={() => setEditingLines(null)}
           onSaved={async () => {
             await loadList();

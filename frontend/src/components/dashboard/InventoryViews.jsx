@@ -105,6 +105,7 @@ function ExportActionButtons({ onExcel, onPdf }) {
 export function VendorsView({
   user,
   vendors,
+  parties = [],
   inventory = [],
   settings,
   onBack,
@@ -128,7 +129,9 @@ export function VendorsView({
       (v) =>
         v.name.toLowerCase().includes(q) ||
         (v.phone || '').includes(q) ||
-        (v.address || '').toLowerCase().includes(q)
+        (v.address || '').toLowerCase().includes(q) ||
+        (v.shipAddress || '').toLowerCase().includes(q) ||
+        (v.shipName || '').toLowerCase().includes(q)
     );
   }, [vendors, search]);
 
@@ -140,7 +143,7 @@ export function VendorsView({
       ? [
           { id: 'PURCHASE', label: 'Purchased Material' },
           { id: 'RENTAL_IN', label: 'Rental Material' },
-          { id: 'RETURN_VENDOR', label: 'Return to Vendor' },
+          { id: 'RETURN_VENDOR', label: 'Issue to Vendor' },
         ]
       : []),
   ];
@@ -161,7 +164,7 @@ export function VendorsView({
           </button>
           <div>
             <h1 className="text-[24px] font-bold text-[#223354] leading-tight">Vendors &amp; Material Challans</h1>
-            <p className="text-xs text-slate-500">Manage vendors, purchased material, rental material &amp; returns to vendors</p>
+            <p className="text-xs text-slate-500">Manage vendors, Bill To &amp; Ship To addresses, purchased/rental material &amp; issue to vendor challans</p>
           </div>
         </div>
 
@@ -226,21 +229,34 @@ export function VendorsView({
                 <tr className="h-[46px] bg-[#2c4762] text-white text-[12px] font-bold uppercase tracking-wide">
                   <th className="px-4 py-2 border-r border-white/25">VENDOR NAME</th>
                   <th className="px-4 py-2 border-r border-white/25">MOBILE NUMBER</th>
-                  <th className="px-4 py-2 border-r border-white/25">ADDRESS</th>
+                  <th className="px-4 py-2 border-r border-white/25">BILL TO ADDRESS</th>
+                  <th className="px-4 py-2 border-r border-white/25">SHIP TO ADDRESS</th>
                   <th className="px-4 py-2 text-right">ACTIONS</th>
                 </tr>
               </thead>
               {paginated.length > 0 ? (
                 <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
-                  {paginated.map((v) => (
+                  {paginated.map((v) => {
+                    const billText = [v.address, v.addressLine2, v.place, v.state, v.pincode].filter(Boolean).join(', ');
+                    const shipText = [v.shipAddress, v.shipAddressLine2, v.shipPlace, v.shipState, v.shipPincode].filter(Boolean).join(', ');
+                    return (
                     <tr key={v.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3">
                         <div className="font-bold">{v.name}</div>
                         {v.gstin && <div className="text-xs text-slate-500 font-mono">{v.gstin}</div>}
                       </td>
                       <td className="px-4 py-3">{v.phone || '—'}</td>
+                      <td className="px-4 py-3 text-xs text-slate-600">{billText || '—'}</td>
                       <td className="px-4 py-3 text-xs text-slate-600">
-                        {[v.address, v.addressLine2, v.place, v.state, v.pincode].filter(Boolean).join(', ') || '—'}
+                        {shipText ? (
+                          <div>
+                            {v.shipName && <div className="font-semibold text-[#223354]">{v.shipName}</div>}
+                            <div>{shipText}</div>
+                            {v.shipGstin && <div className="font-mono text-[11px] text-slate-500">{v.shipGstin}</div>}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 italic">Same as Bill To</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
                         <button
@@ -259,12 +275,13 @@ export function VendorsView({
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               ) : (
                 <tbody>
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-sm text-slate-500">
+                    <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">
                       No vendors found.
                     </td>
                   </tr>
@@ -320,6 +337,7 @@ export function VendorsView({
           type={activeTab}
           user={user}
           vendors={vendors}
+          parties={parties}
           inventory={inventory}
           settings={settings}
           onInventoryChanged={onInventoryChanged}

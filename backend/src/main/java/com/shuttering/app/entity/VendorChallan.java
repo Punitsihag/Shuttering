@@ -65,6 +65,14 @@ public class VendorChallan {
     private String driverMobile;
     private String ewayBillNo;
     private String returnSourceType; // For RETURN_VENDOR: PURCHASE | RENTAL_IN
+    private String billToName;
+    private String billToAddress;
+    private String billToStateCode;
+    private String billToGstin;
+    private String placeOfSupplyName;
+    private String placeOfSupplyAddress;
+    private String placeOfSupplyStateCode;
+    private String placeOfSupplyGstin;
     private String notes;
 
     @Column(nullable = false)

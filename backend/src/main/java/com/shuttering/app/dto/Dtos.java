@@ -233,7 +233,14 @@ public final class Dtos {
             String pincode,
             String state,
             String phone,
-            String notes
+            String notes,
+            String shipName,
+            String shipAddress,
+            String shipAddressLine2,
+            String shipPlace,
+            String shipPincode,
+            String shipState,
+            String shipGstin
     ) {}
     public record VendorDto(
             Long id,
@@ -248,7 +255,14 @@ public final class Dtos {
             String state,
             String phone,
             String notes,
-            Instant createdAt
+            Instant createdAt,
+            String shipName,
+            String shipAddress,
+            String shipAddressLine2,
+            String shipPlace,
+            String shipPincode,
+            String shipState,
+            String shipGstin
     ) {}
 
     // Quotation Table Configurations

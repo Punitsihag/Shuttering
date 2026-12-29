@@ -1191,6 +1191,7 @@ export default function DashboardPage() {
                 <VendorsView
                   user={user}
                   vendors={vendors}
+                  parties={parties}
                   inventory={inventory}
                   settings={settings}
                   onBack={() => setActiveView('sites')}
@@ -1624,6 +1625,7 @@ export default function DashboardPage() {
         <AddVendorModal
           key={`vendor-${editingVendor?.id || 'new'}`}
           initialVendor={editingVendor}
+          parties={parties}
           onClose={() => {
             setInvModal(null);
             setEditingVendor(null);

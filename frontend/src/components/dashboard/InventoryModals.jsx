@@ -75,7 +75,23 @@ function NavyModal({ title, maxWidth = 'max-w-lg', onClose, footer, children }) 
 /* ============================================================================
  * 1. ADD / EDIT VENDOR MODAL
  * ==========================================================================*/
-export function AddVendorModal({ initialVendor, onClose, onSubmit }) {
+function matchIndianStateOption(rawState) {
+  const s = String(rawState || '').trim().toUpperCase();
+  if (!s) return '';
+  return INDIAN_STATE_CODES.find((opt) => opt.toUpperCase() === s || opt.toUpperCase().startsWith(s)) || '';
+}
+
+export function AddVendorModal({ initialVendor, parties = [], onClose, onSubmit }) {
+  const hasExistingShip = Boolean(
+    initialVendor?.shipName
+    || initialVendor?.shipAddress
+    || initialVendor?.shipAddressLine2
+    || initialVendor?.shipPlace
+    || initialVendor?.shipPincode
+    || initialVendor?.shipState
+    || initialVendor?.shipGstin
+  );
+  const [sameAsBill, setSameAsBill] = useState(!hasExistingShip);
   const [form, setForm] = useState({
     gstRegistrationType: initialVendor?.gstRegistrationType || 'Unregistered (URP)',
     gstin: initialVendor?.gstin || '',
@@ -87,21 +103,71 @@ export function AddVendorModal({ initialVendor, onClose, onSubmit }) {
     pincode: initialVendor?.pincode || '',
     state: initialVendor?.state || '',
     phone: initialVendor?.phone || '',
+    shipName: initialVendor?.shipName || '',
+    shipAddress: initialVendor?.shipAddress || '',
+    shipAddressLine2: initialVendor?.shipAddressLine2 || '',
+    shipPlace: initialVendor?.shipPlace || '',
+    shipPincode: initialVendor?.shipPincode || '',
+    shipState: initialVendor?.shipState || '',
+    shipGstin: initialVendor?.shipGstin || '',
   });
 
   const isRegistered = form.gstRegistrationType === 'Registered';
+
+  const applyPartyToBill = (partyId) => {
+    const p = (parties || []).find((x) => String(x.id) === String(partyId));
+    if (!p) return;
+    setForm((prev) => ({
+      ...prev,
+      address: p.billingAddress || p.address || '',
+      addressLine2: p.billingAddressLine2 || '',
+      place: p.place || p.city || '',
+      pincode: p.pincode || '',
+      state: matchIndianStateOption(p.state) || prev.state,
+      gstin: prev.gstin || (p.gstin && p.gstin !== 'Non-GST' ? p.gstin : ''),
+      phone: prev.phone || p.phone || '',
+    }));
+  };
+
+  const applyPartyToShip = (partyId) => {
+    const p = (parties || []).find((x) => String(x.id) === String(partyId));
+    if (!p) return;
+    setSameAsBill(false);
+    setForm((prev) => ({
+      ...prev,
+      shipName: p.name || '',
+      shipAddress: p.billingAddress || p.address || '',
+      shipAddressLine2: p.billingAddressLine2 || '',
+      shipPlace: p.place || p.city || '',
+      shipPincode: p.pincode || '',
+      shipState: matchIndianStateOption(p.state) || '',
+      shipGstin: p.gstin && p.gstin !== 'Non-GST' ? p.gstin : '',
+    }));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const url = initialVendor ? `/api/company/vendors/${initialVendor.id}` : '/api/company/vendors';
     const method = initialVendor ? 'PUT' : 'POST';
-    await onSubmit(url, method, form);
+    const payload = sameAsBill
+      ? {
+          ...form,
+          shipName: form.name,
+          shipAddress: form.address,
+          shipAddressLine2: form.addressLine2,
+          shipPlace: form.place,
+          shipPincode: form.pincode,
+          shipState: form.state,
+          shipGstin: isRegistered ? form.gstin : '',
+        }
+      : form;
+    await onSubmit(url, method, payload);
   };
 
   return (
     <NavyModal
       title={initialVendor ? 'Edit Vendor' : 'Add Vendor'}
-      maxWidth="max-w-lg"
+      maxWidth="max-w-2xl"
       onClose={onClose}
       footer={
         <button
@@ -113,22 +179,46 @@ export function AddVendorModal({ initialVendor, onClose, onSubmit }) {
         </button>
       }
     >
-      <form id="vendor-modal-form" onSubmit={handleSubmit} className="space-y-3.5">
+      <form id="vendor-modal-form" onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Select GST Registration Type *</label>
+            <select
+              required
+              value={form.gstRegistrationType}
+              onChange={(e) => setForm({ ...form, gstRegistrationType: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+            >
+              <option value="Unregistered (URP)">Unregistered (URP)</option>
+              <option value="Registered">Registered</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Mobile (Optional)</label>
+            <input
+              type="text"
+              placeholder="10-digit mobile number"
+              value={form.phone}
+              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+            />
+          </div>
+        </div>
+
         <div>
-          <label className="block text-xs font-semibold mb-1">Select GST Registration Type *</label>
-          <select
+          <label className="block text-xs font-semibold mb-1">Vendor Name *</label>
+          <input
+            type="text"
             required
-            value={form.gstRegistrationType}
-            onChange={(e) => setForm({ ...form, gstRegistrationType: e.target.value })}
-            className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm bg-white"
-          >
-            <option value="Unregistered (URP)">Unregistered (URP)</option>
-            <option value="Registered">Registered</option>
-          </select>
+            placeholder="Vendor Name"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+          />
         </div>
 
         {isRegistered && (
-          <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold mb-1">GSTIN *</label>
               <input
@@ -150,92 +240,205 @@ export function AddVendorModal({ initialVendor, onClose, onSubmit }) {
                 className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
               />
             </div>
-          </>
+          </div>
         )}
 
-        <div>
-          <label className="block text-xs font-semibold mb-1">Name *</label>
-          <input
-            type="text"
-            required
-            placeholder="Vendor Name"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-          />
-        </div>
+        {/* Section 1: Bill To Address */}
+        <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/70 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wide text-[#0b2c59]">Bill To Address</span>
+            {parties.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  if (e.target.value) applyPartyToBill(e.target.value);
+                  e.target.value = '';
+                }}
+                className="px-2.5 py-1 border border-blue-200 rounded bg-white text-[11px] font-semibold text-[#0b2c59]"
+              >
+                <option value="">Pick from Party...</option>
+                {parties.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            )}
+          </div>
 
-        <div>
-          <label className="block text-xs font-semibold mb-1">Address *</label>
-          <input
-            type="text"
-            required
-            placeholder="Address"
-            value={form.address}
-            onChange={(e) => setForm({ ...form, address: e.target.value })}
-            className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold mb-1">Address Line 2</label>
-          <input
-            type="text"
-            placeholder="Address Line 2"
-            value={form.addressLine2}
-            onChange={(e) => setForm({ ...form, addressLine2: e.target.value })}
-            className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold mb-1">Place (Optional)</label>
+            <label className="block text-xs font-semibold mb-1">Bill To Address *</label>
             <input
               type="text"
-              placeholder="City / Place"
-              value={form.place}
-              onChange={(e) => setForm({ ...form, place: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+              required
+              placeholder="Street / Building / Area"
+              value={form.address}
+              onChange={(e) => setForm({ ...form, address: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
             />
           </div>
+
           <div>
-            <label className="block text-xs font-semibold mb-1">Pincode (Optional)</label>
+            <label className="block text-xs font-semibold mb-1">Address Line 2</label>
             <input
               type="text"
-              placeholder="Pincode"
-              value={form.pincode}
-              onChange={(e) => setForm({ ...form, pincode: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+              placeholder="Address Line 2"
+              value={form.addressLine2}
+              onChange={(e) => setForm({ ...form, addressLine2: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Place</label>
+              <input
+                type="text"
+                placeholder="City / Place"
+                value={form.place}
+                onChange={(e) => setForm({ ...form, place: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Pincode</label>
+              <input
+                type="text"
+                placeholder="Pincode"
+                value={form.pincode}
+                onChange={(e) => setForm({ ...form, pincode: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">State</label>
+              <select
+                value={form.state}
+                onChange={(e) => setForm({ ...form, state: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+              >
+                <option value="">Select State</option>
+                {INDIAN_STATE_CODES.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold mb-1">Select State</label>
-          <select
-            value={form.state}
-            onChange={(e) => setForm({ ...form, state: e.target.value })}
-            className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm bg-white"
-          >
-            <option value="">Select State</option>
-            {INDIAN_STATE_CODES.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Section 2: Ship To Address */}
+        <div className="border border-blue-200 rounded-lg p-3.5 bg-blue-50/40 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-bold uppercase tracking-wide text-[#0b2c59]">Ship To / Place of Supply Address</span>
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sameAsBill}
+                  onChange={(e) => setSameAsBill(e.target.checked)}
+                />
+                Same as Bill To
+              </label>
+            </div>
+            {parties.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  if (e.target.value) applyPartyToShip(e.target.value);
+                  e.target.value = '';
+                }}
+                className="px-2.5 py-1 border border-blue-200 rounded bg-white text-[11px] font-semibold text-[#0b2c59]"
+              >
+                <option value="">Pick from Party...</option>
+                {parties.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            )}
+          </div>
 
-        <div>
-          <label className="block text-xs font-semibold mb-1">Mobile (Optional)</label>
-          <input
-            type="text"
-            placeholder="10-digit mobile number"
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-          />
+          {!sameAsBill && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Ship To Name</label>
+                  <input
+                    type="text"
+                    placeholder="Receiver / Site / Party Name"
+                    value={form.shipName}
+                    onChange={(e) => setForm({ ...form, shipName: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Ship To GSTIN (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 03AABCA1234C1Z5"
+                    value={form.shipGstin}
+                    onChange={(e) => setForm({ ...form, shipGstin: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">Ship To Address</label>
+                <input
+                  type="text"
+                  placeholder="Street / Site / Building / Area"
+                  value={form.shipAddress}
+                  onChange={(e) => setForm({ ...form, shipAddress: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1">Ship To Address Line 2</label>
+                <input
+                  type="text"
+                  placeholder="Address Line 2 (Optional)"
+                  value={form.shipAddressLine2}
+                  onChange={(e) => setForm({ ...form, shipAddressLine2: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Place</label>
+                  <input
+                    type="text"
+                    placeholder="City / Place"
+                    value={form.shipPlace}
+                    onChange={(e) => setForm({ ...form, shipPlace: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Pincode</label>
+                  <input
+                    type="text"
+                    placeholder="Pincode"
+                    value={form.shipPincode}
+                    onChange={(e) => setForm({ ...form, shipPincode: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">State</label>
+                  <select
+                    value={form.shipState}
+                    onChange={(e) => setForm({ ...form, shipState: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                  >
+                    <option value="">Select State</option>
+                    {INDIAN_STATE_CODES.map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </form>
     </NavyModal>

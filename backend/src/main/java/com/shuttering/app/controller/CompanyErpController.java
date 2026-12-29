@@ -207,6 +207,13 @@ public class CompanyErpController {
                 .state(nvl(req.state()))
                 .phone(nvl(req.phone()))
                 .notes(nvl(req.notes()))
+                .shipName(nvl(req.shipName()))
+                .shipAddress(nvl(req.shipAddress()))
+                .shipAddressLine2(nvl(req.shipAddressLine2()))
+                .shipPlace(nvl(req.shipPlace()))
+                .shipPincode(nvl(req.shipPincode()))
+                .shipState(nvl(req.shipState()))
+                .shipGstin(nvl(req.shipGstin()).toUpperCase())
                 .build();
         return ResponseEntity.status(HttpStatus.CREATED).body(toVendorDto(vendorRepository.save(v)));
     }
@@ -240,6 +247,13 @@ public class CompanyErpController {
         if (req.state() != null) v.setState(req.state().trim());
         if (req.phone() != null) v.setPhone(req.phone().trim());
         if (req.notes() != null) v.setNotes(req.notes().trim());
+        if (req.shipName() != null) v.setShipName(req.shipName().trim());
+        if (req.shipAddress() != null) v.setShipAddress(req.shipAddress().trim());
+        if (req.shipAddressLine2() != null) v.setShipAddressLine2(req.shipAddressLine2().trim());
+        if (req.shipPlace() != null) v.setShipPlace(req.shipPlace().trim());
+        if (req.shipPincode() != null) v.setShipPincode(req.shipPincode().trim());
+        if (req.shipState() != null) v.setShipState(req.shipState().trim());
+        if (req.shipGstin() != null) v.setShipGstin(req.shipGstin().trim().toUpperCase());
         return ResponseEntity.ok(toVendorDto(vendorRepository.save(v)));
     }
 
@@ -2550,7 +2564,9 @@ public class CompanyErpController {
         return new VendorDto(
                 v.getId(), v.getGstRegistrationType(), v.getGstin(), v.getPan(), v.getName(),
                 v.getAddress(), v.getAddressLine2(), v.getPlace(), v.getPincode(), v.getState(),
-                v.getPhone(), v.getNotes(), v.getCreatedAt()
+                v.getPhone(), v.getNotes(), v.getCreatedAt(),
+                v.getShipName(), v.getShipAddress(), v.getShipAddressLine2(),
+                v.getShipPlace(), v.getShipPincode(), v.getShipState(), v.getShipGstin()
         );
     }
 

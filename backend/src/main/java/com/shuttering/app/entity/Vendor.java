@@ -34,6 +34,13 @@ public class Vendor {
     private String place;
     private String pincode;
     private String state;
+    private String shipName;
+    private String shipAddress;
+    private String shipAddressLine2;
+    private String shipPlace;
+    private String shipPincode;
+    private String shipState;
+    private String shipGstin;
     private String notes;
 
     @Column(nullable = false, updatable = false)

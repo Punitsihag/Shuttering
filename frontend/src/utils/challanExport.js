@@ -108,7 +108,8 @@ function buildChallanData(lines, ctx = {}) {
   ].filter(Boolean).join(', ') || (site?.address || '');
   const billToGstin = (party?.gstin && party.gstin !== 'Non-GST' ? party.gstin : '')
     || (site?.gstin && site.gstin !== 'Non-GST' ? site.gstin : '');
-  const billToStateCode = extractStateCode(billToGstin, party?.state, billToAddr);
+  const billToStateCode = (party?.stateCode && String(party.stateCode).trim())
+    || extractStateCode(billToGstin, party?.state, billToAddr);
 
   const shipToName = (first.placeOfSupplyName && String(first.placeOfSupplyName).trim())
     || site?.partyName || first.partyName || billToName;
@@ -197,7 +198,7 @@ export function buildVendorChallanExport(lines, type, vendors = [], settings = n
   const first = list[0] || {};
   const t = String(type || first.challanType || 'PURCHASE').toUpperCase();
   const isReturn = t === 'RETURN_VENDOR';
-  const docTitle = t === 'RENTAL_IN' ? 'RENTAL MATERIAL' : isReturn ? 'RETURN TO VENDOR' : 'PURCHASED MATERIAL';
+  const docTitle = t === 'RENTAL_IN' ? 'RENTAL MATERIAL' : isReturn ? 'ISSUE TO VENDOR' : 'PURCHASED MATERIAL';
 
   const vNameLower = String(first.vendorName || '').trim().toLowerCase();
   const vendor = (vendors || []).find(
@@ -205,7 +206,7 @@ export function buildVendorChallanExport(lines, type, vendors = [], settings = n
       || (vNameLower && String(v.name || '').trim().toLowerCase() === vNameLower)
   ) || null;
 
-  const vendorAddr = [
+  const vendorBillAddr = [
     vendor?.address,
     vendor?.addressLine2,
     vendor?.place,
@@ -213,14 +214,32 @@ export function buildVendorChallanExport(lines, type, vendors = [], settings = n
     vendor?.pincode,
   ].filter(Boolean).join(', ');
   const vendorGstin = vendor?.gstin && vendor.gstin !== 'Non-GST' ? vendor.gstin : '';
+
+  const vendorShipAddr = [
+    vendor?.shipAddress,
+    vendor?.shipAddressLine2,
+    vendor?.shipPlace,
+    vendor?.shipState,
+    vendor?.shipPincode,
+  ].filter(Boolean).join(', ');
+  const vendorShipGstin = vendor?.shipGstin && vendor.shipGstin !== 'Non-GST' ? vendor.shipGstin : vendorGstin;
+  const vendorShipName = (vendor?.shipName && String(vendor.shipName).trim()) || vendor?.name || first.vendorName || '';
+
+  const billToName = (first.billToName && String(first.billToName).trim()) || vendor?.name || first.vendorName || '';
+  const billToAddr = (first.billToAddress && String(first.billToAddress).trim()) || vendorBillAddr;
+  const billToGstin = (first.billToGstin && String(first.billToGstin).trim()) || vendorGstin;
+  const billToStateCode = (first.billToStateCode && String(first.billToStateCode).trim())
+    || extractStateCode(billToGstin, vendor?.state, billToAddr);
+
   const vendorParty = {
-    name: vendor?.name || first.vendorName || '',
-    billingAddress: vendor?.address || '',
-    billingAddressLine2: vendor?.addressLine2 || '',
-    place: vendor?.place || '',
-    state: vendor?.state || '',
-    pincode: vendor?.pincode || '',
-    gstin: vendorGstin,
+    name: billToName,
+    billingAddress: billToAddr,
+    billingAddressLine2: '',
+    place: '',
+    state: first.billToStateCode ? '' : (vendor?.state || ''),
+    pincode: '',
+    gstin: billToGstin,
+    stateCode: billToStateCode,
   };
 
   const s = settings || {};
@@ -234,12 +253,18 @@ export function buildVendorChallanExport(lines, type, vendors = [], settings = n
   const companyGstin = user?.gstin || DEFAULT_COMPANY.gstin;
   const companyName = user?.companyName || DEFAULT_COMPANY.name;
 
-  const placeOfSupplyName = isReturn ? vendorParty.name : companyName;
-  const placeOfSupplyAddress = isReturn ? vendorAddr : godownAddr;
-  const placeOfSupplyGstin = isReturn ? vendorGstin : companyGstin;
-  const placeOfSupplyStateCode = isReturn
-    ? extractStateCode(vendorGstin, vendor?.state, vendorAddr)
+  const defaultShipName = isReturn ? (vendorShipAddr ? vendorShipName : billToName) : companyName;
+  const defaultShipAddr = isReturn ? (vendorShipAddr || billToAddr) : godownAddr;
+  const defaultShipGstin = isReturn ? (vendorShipAddr ? vendorShipGstin : billToGstin) : companyGstin;
+  const defaultShipStateCode = isReturn
+    ? extractStateCode(defaultShipGstin, vendorShipAddr ? vendor?.shipState : vendor?.state, defaultShipAddr)
     : extractStateCode(companyGstin, s.godownState || s.officeState, godownAddr);
+
+  const placeOfSupplyName = (first.placeOfSupplyName && String(first.placeOfSupplyName).trim()) || defaultShipName;
+  const placeOfSupplyAddress = (first.placeOfSupplyAddress && String(first.placeOfSupplyAddress).trim()) || defaultShipAddr;
+  const placeOfSupplyGstin = (first.placeOfSupplyGstin && String(first.placeOfSupplyGstin).trim()) || defaultShipGstin;
+  const placeOfSupplyStateCode = (first.placeOfSupplyStateCode && String(first.placeOfSupplyStateCode).trim())
+    || (first.placeOfSupplyAddress ? extractStateCode(placeOfSupplyGstin, '', placeOfSupplyAddress) : defaultShipStateCode);
 
   const stdLines = list.map((l) => ({
     ...l,

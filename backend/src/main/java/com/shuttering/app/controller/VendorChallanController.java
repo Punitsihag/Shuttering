@@ -46,6 +46,14 @@ public class VendorChallanController {
             String transporterName,
             String driverMobile,
             String ewayBillNo,
+            String billToName,
+            String billToAddress,
+            String billToStateCode,
+            String billToGstin,
+            String placeOfSupplyName,
+            String placeOfSupplyAddress,
+            String placeOfSupplyStateCode,
+            String placeOfSupplyGstin,
             String notes,
             List<VendorChallanLineReq> items
     ) {}
@@ -64,6 +72,14 @@ public class VendorChallanController {
             String driverMobile,
             String ewayBillNo,
             String returnSourceType,
+            String billToName,
+            String billToAddress,
+            String billToStateCode,
+            String billToGstin,
+            String placeOfSupplyName,
+            String placeOfSupplyAddress,
+            String placeOfSupplyStateCode,
+            String placeOfSupplyGstin,
             String notes
     ) {}
 
@@ -86,6 +102,14 @@ public class VendorChallanController {
             String transporterName,
             String driverMobile,
             String ewayBillNo,
+            String billToName,
+            String billToAddress,
+            String billToStateCode,
+            String billToGstin,
+            String placeOfSupplyName,
+            String placeOfSupplyAddress,
+            String placeOfSupplyStateCode,
+            String placeOfSupplyGstin,
             String notes,
             LocalDate challanDate,
             Instant createdAt
@@ -167,6 +191,14 @@ public class VendorChallanController {
                     .transporterName(req.transporterName() != null ? req.transporterName().trim() : "")
                     .driverMobile(req.driverMobile() != null ? req.driverMobile().trim() : "")
                     .ewayBillNo(req.ewayBillNo() != null ? req.ewayBillNo().trim() : "")
+                    .billToName(req.billToName() != null ? req.billToName().trim() : "")
+                    .billToAddress(req.billToAddress() != null ? req.billToAddress().trim() : "")
+                    .billToStateCode(req.billToStateCode() != null ? req.billToStateCode().trim() : "")
+                    .billToGstin(req.billToGstin() != null ? req.billToGstin().trim().toUpperCase() : "")
+                    .placeOfSupplyName(req.placeOfSupplyName() != null ? req.placeOfSupplyName().trim() : "")
+                    .placeOfSupplyAddress(req.placeOfSupplyAddress() != null ? req.placeOfSupplyAddress().trim() : "")
+                    .placeOfSupplyStateCode(req.placeOfSupplyStateCode() != null ? req.placeOfSupplyStateCode().trim() : "")
+                    .placeOfSupplyGstin(req.placeOfSupplyGstin() != null ? req.placeOfSupplyGstin().trim().toUpperCase() : "")
                     .notes(req.notes() != null ? req.notes().trim() : "")
                     .challanDate(date)
                     .build();
@@ -209,6 +241,14 @@ public class VendorChallanController {
         if (req.transporterName() != null) vc.setTransporterName(req.transporterName().trim());
         if (req.driverMobile() != null) vc.setDriverMobile(req.driverMobile().trim());
         if (req.ewayBillNo() != null) vc.setEwayBillNo(req.ewayBillNo().trim());
+        if (req.billToName() != null) vc.setBillToName(req.billToName().trim());
+        if (req.billToAddress() != null) vc.setBillToAddress(req.billToAddress().trim());
+        if (req.billToStateCode() != null) vc.setBillToStateCode(req.billToStateCode().trim());
+        if (req.billToGstin() != null) vc.setBillToGstin(req.billToGstin().trim().toUpperCase());
+        if (req.placeOfSupplyName() != null) vc.setPlaceOfSupplyName(req.placeOfSupplyName().trim());
+        if (req.placeOfSupplyAddress() != null) vc.setPlaceOfSupplyAddress(req.placeOfSupplyAddress().trim());
+        if (req.placeOfSupplyStateCode() != null) vc.setPlaceOfSupplyStateCode(req.placeOfSupplyStateCode().trim());
+        if (req.placeOfSupplyGstin() != null) vc.setPlaceOfSupplyGstin(req.placeOfSupplyGstin().trim().toUpperCase());
         if (req.notes() != null) vc.setNotes(req.notes().trim());
         return ResponseEntity.ok(toDto(vendorChallanRepo.save(vc)));
     }
@@ -339,6 +379,14 @@ public class VendorChallanController {
                 v.getTransporterName(),
                 v.getDriverMobile(),
                 v.getEwayBillNo(),
+                v.getBillToName(),
+                v.getBillToAddress(),
+                v.getBillToStateCode(),
+                v.getBillToGstin(),
+                v.getPlaceOfSupplyName(),
+                v.getPlaceOfSupplyAddress(),
+                v.getPlaceOfSupplyStateCode(),
+                v.getPlaceOfSupplyGstin(),
                 v.getNotes(),
                 v.getChallanDate(),
                 v.getCreatedAt()

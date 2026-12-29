@@ -22,7 +22,7 @@ function n(v) {
 const TYPE_LABEL = {
   PURCHASE: { label: 'Purchased Material', badge: 'bg-blue-100 text-blue-800' },
   RENTAL_IN: { label: 'Rental Material', badge: 'bg-amber-100 text-amber-800' },
-  RETURN_VENDOR: { label: 'Return to Vendor', badge: 'bg-rose-100 text-rose-800' },
+  RETURN_VENDOR: { label: 'Issue to Vendor', badge: 'bg-rose-100 text-rose-800' },
 };
 
 export default function VendorBalanceSheetView({
