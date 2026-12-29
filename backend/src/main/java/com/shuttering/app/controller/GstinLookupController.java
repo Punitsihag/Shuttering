@@ -144,16 +144,15 @@ public class GstinLookupController {
         String pan = gstin.length() >= 12 ? gstin.substring(2, 12) : "";
         Long cid = user.getCompany().getId();
 
-        // Prefer per-company Software Settings key/provider/URL; fall back to server env vars
+        // Prefer per-company Software Settings key/provider/URL; fall back cleanly to server env vars as a unit
         CompanySettings settings = settingsRepository.findByCompanyId(cid).orElse(null);
-        String apiKey = (settings != null && !isBlank(settings.getGstApiKey()))
-                ? settings.getGstApiKey().trim()
-                : nvl(envGstApiKey);
-        String provider = (settings != null && !isBlank(settings.getGstApiProvider()))
-                ? settings.getGstApiProvider().trim().toUpperCase()
+        boolean usingCompanyKey = settings != null && !isBlank(settings.getGstApiKey());
+        String apiKey = usingCompanyKey ? settings.getGstApiKey().trim() : nvl(envGstApiKey);
+        String provider = usingCompanyKey
+                ? (isBlank(settings.getGstApiProvider()) ? "APPYFLOW" : settings.getGstApiProvider().trim().toUpperCase())
                 : (isBlank(envGstApiProvider) ? "APPYFLOW" : envGstApiProvider.trim().toUpperCase());
-        String customUrl = (settings != null && !isBlank(settings.getGstApiUrl()))
-                ? settings.getGstApiUrl().trim()
+        String customUrl = usingCompanyKey
+                ? nvl(settings.getGstApiUrl())
                 : nvl(envGstApiUrl);
         boolean hasLiveKey = !isBlank(apiKey);
 
@@ -331,10 +330,13 @@ public class GstinLookupController {
         );
         boolean isActive = sts.equalsIgnoreCase("Active");
 
-        // Support nested pradr.addr (AppyFlow/GSTINCheck) AND flat/normalized address (gstinapi.in)
+        // Support nested pradr.addr (AppyFlow/GSTINCheck), address_details (gstinapi.in), AND flat address string
         JsonNode addr = data.path("pradr").path("addr");
         if (addr.isMissingNode() || addr.isNull()) {
             addr = data.path("principal_place").path("addr");
+        }
+        if (addr.isMissingNode() || addr.isNull()) {
+            addr = data.path("address_details");
         }
         if (addr.isMissingNode() || addr.isNull()) {
             addr = data.path("address");
@@ -347,17 +349,22 @@ public class GstinLookupController {
         if (addr.isObject()) {
             addr1 = joinNonBlank(", ",
                     addr.path("bno").asString(""),
+                    addr.path("building_number").asString(""),
                     addr.path("flno").asString(""),
+                    addr.path("floor").asString(""),
                     addr.path("bnm").asString(""),
-                    addr.path("st").asString(""),
                     addr.path("building_name").asString(""),
+                    addr.path("st").asString(""),
                     addr.path("street").asString(""));
-            addr2 = firstNonBlank(addr.path("loc").asString(""), addr.path("locality").asString(""));
-            place = firstNonBlank(addr.path("dst").asString(""), addr.path("city").asString(""), addr.path("district").asString(""));
+            addr2 = firstNonBlank(addr.path("loc").asString(""), addr.path("locality").asString(""), addr.path("landmark").asString(""));
+            place = firstNonBlank(addr.path("dst").asString(""), addr.path("district").asString(""), addr.path("city").asString(""));
             pincode = firstNonBlank(addr.path("pncd").asString(""), addr.path("pincode").asString(""));
             stcd = firstNonBlank(addr.path("stcd").asString(""), addr.path("state").asString(""));
         } else if (addr.isString()) {
             addr1 = addr.asString("").trim();
+        }
+        if (isBlank(addr1) && data.path("address").isString()) {
+            addr1 = data.path("address").asString("").trim();
         }
         if (isBlank(pincode)) {
             pincode = firstNonBlank(data.path("pincode").asString(""), data.path("pncd").asString(""));
