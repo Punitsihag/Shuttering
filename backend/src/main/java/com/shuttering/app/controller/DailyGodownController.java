@@ -39,13 +39,13 @@ public class DailyGodownController {
     public ResponseEntity<DailyStockSheetDto> saveDailyEntries(
             @AuthenticationPrincipal AppUser user,
             @RequestBody SaveDailyStockRequest req) {
-        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.DAILY_STOCK_EDIT);
         return ResponseEntity.ok(dailyGodownStockService.saveDailyEntries(requireCompany(user), user, req));
     }
 
     @PostMapping("/godown-daily/import-chandigarh-template")
     public ResponseEntity<ChandigarhImportResultDto> importChandigarhTemplate(@AuthenticationPrincipal AppUser user) {
-        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.DAILY_STOCK_EDIT);
         return ResponseEntity.ok(dailyGodownStockService.importChandigarhTemplate(requireCompany(user), user));
     }
 
@@ -53,7 +53,7 @@ public class DailyGodownController {
     public ResponseEntity<ChandigarhImportResultDto> importExcelItems(
             @AuthenticationPrincipal AppUser user,
             @RequestBody BulkExcelImportRequest req) {
-        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.DAILY_STOCK_EDIT);
         return ResponseEntity.ok(dailyGodownStockService.importExcelItems(requireCompany(user), user, req));
     }
 

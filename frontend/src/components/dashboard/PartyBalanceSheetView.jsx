@@ -1,0 +1,545 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  Download,
+  FileSpreadsheet,
+  Printer,
+  Search,
+  Truck,
+} from 'lucide-react';
+import { exportBrandedPdf } from '../../utils/exportUtils';
+
+function fmtDateShort(iso) {
+  if (!iso) return '—';
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' });
+}
+
+function n(v) {
+  const num = Number(v);
+  return Number.isFinite(num) ? num : 0;
+}
+
+export default function PartyBalanceSheetView({
+  challans = [],
+  sites = [],
+  parties = [],
+  inventory = [],
+  onBack,
+}) {
+  const [search, setSearch] = useState('');
+
+  // Collect all unique party names from challans, sites, and parties directory
+  const partyNames = useMemo(() => {
+    const set = new Set();
+    for (const c of challans) if (c.partyName) set.add(c.partyName.trim());
+    for (const s of sites) if (s.partyName) set.add(s.partyName.trim());
+    for (const p of parties) if (p.name) set.add(p.name.trim());
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [challans, sites, parties]);
+
+  const [selectedParty, setSelectedParty] = useState(() => partyNames[0] || '');
+
+  const effectiveParty = partyNames.includes(selectedParty) ? selectedParty : (partyNames[0] || '');
+
+  const invMap = useMemo(() => {
+    const m = new Map();
+    for (const i of inventory) m.set(i.id, i);
+    return m;
+  }, [inventory]);
+
+  const siteMap = useMemo(() => {
+    const m = new Map();
+    for (const s of sites) m.set(s.id, s);
+    return m;
+  }, [sites]);
+
+  // Build exact VEE KAY CONSTRUCTION style balance matrix live from challans!
+  const matrix = useMemo(() => {
+    if (!effectiveParty) return null;
+    const pLower = effectiveParty.toLowerCase();
+    const partyChallans = challans.filter((c) => String(c.partyName || '').trim().toLowerCase() === pLower);
+
+    // Group items issued to this party
+    const itemMap = new Map();
+    const ensureItem = (c) => {
+      const key = String(c.inventoryItemId || c.itemName);
+      if (!itemMap.has(key)) {
+        const inv = invMap.get(c.inventoryItemId);
+        itemMap.set(key, {
+          key,
+          itemName: c.itemName || inv?.itemName || 'Item',
+          wtPerPc: n(inv?.unitWeightKg),
+          issuedQty: 0,
+        });
+      }
+      return itemMap.get(key);
+    };
+
+    const issues = partyChallans.filter((c) => c.type === 'ISSUE' || c.type === 'TRANSFER_IN');
+    const returns = partyChallans.filter(
+      (c) => c.type === 'RECEIVE' || c.type === 'RECEIVE_EXCESS' || c.type === 'TRANSFER_OUT' || c.type === 'LOST'
+    );
+
+    for (const c of issues) {
+      ensureItem(c).issuedQty += n(c.quantity);
+    }
+    for (const c of returns) {
+      ensureItem(c); // include even if returned without prior issue entry
+    }
+
+    // Group return challans chronologically by challanNumber + date
+    const retGroupMap = new Map();
+    for (const c of returns) {
+      const gKey = `${c.challanDate || ''}::${c.challanNumber || c.id}`;
+      if (!retGroupMap.has(gKey)) {
+        const site = siteMap.get(c.siteId);
+        retGroupMap.set(gKey, {
+          key: gKey,
+          challanDate: c.challanDate || '',
+          challanNumber: c.challanNumber || '',
+          location: c.siteName || site?.siteName || '',
+          transporter: c.transporterName || '',
+          vehicleNo: c.vehicleNo || '',
+          driverName: c.transporterName || '',
+          driverMobile: c.driverMobile || '',
+          builtyNo: c.ewayBillNo || 'NA',
+          kataWeight: n(c.estimateWeight),
+          itemsReturned: new Map(),
+        });
+      }
+      const grp = retGroupMap.get(gKey);
+      const iKey = String(c.inventoryItemId || c.itemName);
+      grp.itemsReturned.set(iKey, (grp.itemsReturned.get(iKey) || 0) + n(c.quantity));
+      if (!grp.kataWeight && n(c.estimateWeight) > 0) grp.kataWeight = n(c.estimateWeight);
+    }
+
+    const retCols = Array.from(retGroupMap.values()).sort((a, b) =>
+      String(a.challanDate).localeCompare(String(b.challanDate)) ||
+      String(a.challanNumber).localeCompare(String(b.challanNumber))
+    );
+
+    const q = search.trim().toLowerCase();
+    const rawItems = Array.from(itemMap.values()).filter(
+      (it) => !q || it.itemName.toLowerCase().includes(q)
+    );
+
+    let totalIssuedQty = 0;
+    let totalIssuedWt = 0;
+    let finalPendingQty = 0;
+    let finalPendingWt = 0;
+
+    const rows = rawItems.map((it) => {
+      const startWt = it.issuedQty * it.wtPerPc;
+      let runningBal = it.issuedQty;
+      const steps = retCols.map((col) => {
+        const retQty = col.itemsReturned.get(it.key) || 0;
+        const retWt = retQty * it.wtPerPc;
+        runningBal = Math.max(0, runningBal - retQty);
+        const balWt = runningBal * it.wtPerPc;
+        return { retQty, retWt, balQty: runningBal, balWt };
+      });
+      totalIssuedQty += it.issuedQty;
+      totalIssuedWt += startWt;
+      finalPendingQty += runningBal;
+      finalPendingWt += runningBal * it.wtPerPc;
+      return { ...it, startWt, steps, finalBalQty: runningBal, finalBalWt: runningBal * it.wtPerPc };
+    });
+
+    // Column totals
+    const colTotals = retCols.map((_, cIdx) => ({
+      retQty: rows.reduce((s, r) => s + r.steps[cIdx].retQty, 0),
+      retWt: rows.reduce((s, r) => s + r.steps[cIdx].retWt, 0),
+      balQty: rows.reduce((s, r) => s + r.steps[cIdx].balQty, 0),
+      balWt: rows.reduce((s, r) => s + r.steps[cIdx].balWt, 0),
+    }));
+
+    const totalReturnedWt = totalIssuedWt - finalPendingWt;
+    const totalKataWeight = retCols.reduce((s, c) => s + (c.kataWeight || 0), 0);
+
+    return {
+      partyName: effectiveParty,
+      rows,
+      retCols,
+      colTotals,
+      totalIssuedQty,
+      totalIssuedWt,
+      totalReturnedWt: Math.max(0, totalReturnedWt),
+      finalPendingQty,
+      finalPendingWt,
+      totalKataWeight,
+      issueCount: new Set(issues.map((c) => c.challanNumber)).size,
+      returnCount: retCols.length,
+    };
+  }, [effectiveParty, challans, invMap, siteMap, search]);
+
+  const handleExportExcel = async () => {
+    if (!matrix) return;
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'SKYWINN SCAFFOLDING AND SHUTTERING CHANDIGARH';
+    const ws = wb.addWorksheet(matrix.partyName.replace(/[\\/*?:[\]]/g, '-').slice(0, 28) || 'Balance Sheet');
+
+    const totalCols = 5 + matrix.retCols.length * 4;
+    ws.mergeCells(1, 1, 1, Math.max(5, totalCols));
+    ws.getCell(1, 1).value = `SKYWINN SCAFFOLDING AND SHUTTERING CHANDIGARH — ${matrix.partyName.toUpperCase()} BALANCE SHEET`;
+    ws.getCell(1, 1).font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    ws.getCell(1, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B2C59' } };
+    ws.getRow(1).height = 26;
+
+    ws.getCell(2, 1).value = 'TOTAL DISPATCH';
+    ws.getCell(2, 2).value = `${Math.round(matrix.totalIssuedWt)} KG`;
+    ws.getCell(3, 1).value = 'PENDING MATERIAL';
+    ws.getCell(3, 2).value = `${Math.round(matrix.finalPendingWt)} KG`;
+    ws.getRow(2).font = { bold: true };
+    ws.getRow(3).font = { bold: true, color: { argb: 'FFB91C1C' } };
+
+    // Row 5: Headers
+    const headers = ['S.NO', 'ITEM', 'QTY', 'WT PER PC', 'TOTAL WT'];
+    for (const col of matrix.retCols) {
+      headers.push(fmtDateShort(col.challanDate), 'RETURN WT', 'BALANCE', 'BALANCE WT');
+    }
+    const hRow = ws.getRow(5);
+    hRow.height = 24;
+    headers.forEach((h, i) => {
+      const c = hRow.getCell(i + 1);
+      c.value = h;
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCE6F1' } };
+      c.font = { bold: true, size: 9, color: { argb: 'FF0D2C54' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle' };
+      c.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
+    });
+
+    // Data rows with live formulas
+    matrix.rows.forEach((r, idx) => {
+      const rn = 6 + idx;
+      const exRow = ws.getRow(rn);
+      exRow.getCell(1).value = idx + 1;
+      exRow.getCell(2).value = r.itemName;
+      exRow.getCell(3).value = r.issuedQty;
+      exRow.getCell(4).value = r.wtPerPc;
+      exRow.getCell(5).value = { formula: `C${rn}*D${rn}`, result: r.startWt };
+      r.steps.forEach((st, ci) => {
+        const base = 6 + ci * 4;
+        const prevBalLet = ws.getColumn(ci === 0 ? 3 : base - 2).letter;
+        const retLet = ws.getColumn(base).letter;
+        const balLet = ws.getColumn(base + 2).letter;
+        exRow.getCell(base).value = st.retQty;
+        exRow.getCell(base + 1).value = { formula: `${retLet}${rn}*D${rn}`, result: st.retWt };
+        exRow.getCell(base + 2).value = { formula: `MAX(0,${prevBalLet}${rn}-${retLet}${rn})`, result: st.balQty };
+        exRow.getCell(base + 3).value = { formula: `${balLet}${rn}*D${rn}`, result: st.balWt };
+      });
+    });
+
+    const totRowNum = 6 + matrix.rows.length;
+    const tRow = ws.getRow(totRowNum);
+    tRow.font = { bold: true };
+    tRow.getCell(1).value = 'TOTAL';
+    tRow.getCell(3).value = { formula: `SUM(C6:C${Math.max(6, totRowNum - 1)})`, result: matrix.totalIssuedQty };
+    tRow.getCell(5).value = { formula: `SUM(E6:E${Math.max(6, totRowNum - 1)})`, result: matrix.totalIssuedWt };
+    matrix.colTotals.forEach((ct, ci) => {
+      const base = 6 + ci * 4;
+      for (let off = 0; off < 4; off += 1) {
+        const letName = ws.getColumn(base + off).letter;
+        const val = off === 0 ? ct.retQty : off === 1 ? ct.retWt : off === 2 ? ct.balQty : ct.balWt;
+        tRow.getCell(base + off).value = { formula: `SUM(${letName}6:${letName}${Math.max(6, totRowNum - 1)})`, result: val };
+      }
+    });
+
+    // Metadata footer rows matching Excel template
+    const metaFields = [
+      ['LOCATION', (c) => c.location],
+      ['CH NO.', (c) => c.challanNumber],
+      ['NAME OF TPT', (c) => c.transporter],
+      ['VEHICLE NO.', (c) => c.vehicleNo],
+      ['DRIVER NAME', (c) => c.driverName],
+      ['MOB NO.', (c) => c.driverMobile],
+      ['BUILTY / E-WAY', (c) => c.builtyNo],
+      ['WEIGHT (KANTA PARCHI)', (c) => (c.kataWeight > 0 ? `${c.kataWeight} KGS` : '')],
+    ];
+    metaFields.forEach(([label, getter], mIdx) => {
+      const rn = totRowNum + 1 + mIdx;
+      matrix.retCols.forEach((col, ci) => {
+        const base = 6 + ci * 4;
+        ws.getCell(rn, base).value = label;
+        ws.getCell(rn, base).font = { bold: true, size: 8.5 };
+        ws.getCell(rn, base + 1).value = getter(col);
+      });
+    });
+
+    ws.columns = [{ width: 7 }, { width: 28 }, { width: 10 }, { width: 11 }, { width: 12 }, ...Array.from({ length: matrix.retCols.length * 4 }, () => ({ width: 13 }))];
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `SKYWINN-BALANCE-SHEET-${matrix.partyName.replace(/\s+/g, '_')}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleExportPdf = () => {
+    if (!matrix) return;
+    exportBrandedPdf(
+      `${matrix.partyName} — Balance Sheet (Issued: ${Math.round(matrix.totalIssuedWt)} KG | Pending: ${Math.round(matrix.finalPendingWt)} KG)`,
+      ['#', 'Item', 'Issued Qty', 'Wt/Pc', 'Total Wt (KG)', 'Returned Qty', 'Pending Qty', 'Pending Wt (KG)'],
+      matrix.rows.map((r, idx) => [
+        idx + 1,
+        r.itemName,
+        r.issuedQty,
+        r.wtPerPc,
+        r.startWt.toFixed(1),
+        r.issuedQty - r.finalBalQty,
+        r.finalBalQty,
+        r.finalBalWt.toFixed(1),
+      ])
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-9 h-9 rounded-full bg-[#1261d4] hover:bg-[#0e4ead] text-white flex items-center justify-center cursor-pointer"
+          >
+            <ArrowLeft size={18} />
+          </button>
+          <div>
+            <h1 className="text-[24px] font-extrabold text-[#0d2c54] flex items-center gap-2">
+              <FileSpreadsheet size={22} className="text-[#1261d4]" />
+              Party Balance Sheet
+            </h1>
+            <p className="text-xs text-slate-500">
+              Auto-updated live whenever any Issue or Receive challan is added, edited, or deleted
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={effectiveParty}
+            onChange={(e) => setSelectedParty(e.target.value)}
+            className="px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-[#0d2c54] bg-white min-w-[210px]"
+          >
+            {partyNames.length === 0 ? (
+              <option value="">No parties yet</option>
+            ) : (
+              partyNames.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))
+            )}
+          </select>
+
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-2.5 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Filter item..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-8 pr-3 py-2 border border-slate-300 rounded-lg text-sm bg-white w-40"
+            />
+          </div>
+
+          <button
+            type="button"
+            disabled={!matrix}
+            onClick={handleExportExcel}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#15803d] hover:bg-[#166534] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+          >
+            <Download size={13} /> Excel (.xlsx)
+          </button>
+          <button
+            type="button"
+            disabled={!matrix}
+            onClick={handleExportPdf}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0b2c59] hover:bg-[#082447] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+          >
+            <Printer size={13} /> PDF
+          </button>
+        </div>
+      </div>
+
+      {!matrix ? (
+        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500 text-sm">
+          Add a Party and Issue/Receive challans to generate live Balance Sheets automatically.
+        </div>
+      ) : (
+        <>
+          {/* Summary Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-blue-700 uppercase">Total Dispatch</div>
+              <div className="text-xl font-extrabold text-[#0d2c54] mt-0.5 tabular-nums">
+                {Math.round(matrix.totalIssuedWt).toLocaleString('en-IN')} KG
+              </div>
+              <div className="text-[11px] text-slate-600">{matrix.totalIssuedQty.toLocaleString('en-IN')} PCS ({matrix.issueCount} challans)</div>
+            </div>
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-emerald-700 uppercase">Returned Material</div>
+              <div className="text-xl font-extrabold text-emerald-900 mt-0.5 tabular-nums">
+                {Math.round(matrix.totalReturnedWt).toLocaleString('en-IN')} KG
+              </div>
+              <div className="text-[11px] text-slate-600">{matrix.returnCount} return vehicle(s)</div>
+            </div>
+            <div className="bg-red-50/70 border border-red-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-red-700 uppercase">Pending Material</div>
+              <div className="text-xl font-extrabold text-red-800 mt-0.5 tabular-nums">
+                {Math.round(matrix.finalPendingWt).toLocaleString('en-IN')} KG
+              </div>
+              <div className="text-[11px] text-slate-600">{matrix.finalPendingQty.toLocaleString('en-IN')} PCS remaining</div>
+            </div>
+            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5">
+              <div className="text-[11px] font-bold text-amber-800 uppercase">Total Kata Parchi Wt</div>
+              <div className="text-xl font-extrabold text-amber-900 mt-0.5 tabular-nums">
+                {Math.round(matrix.totalKataWeight).toLocaleString('en-IN')} KG
+              </div>
+              <div className="text-[11px] text-slate-600">Across recorded returns</div>
+            </div>
+          </div>
+
+          {/* Horizontal Excel-style Balance Matrix */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="bg-[#0b2c59] text-white px-4 py-2.5 text-sm font-bold flex items-center justify-between">
+              <span>{matrix.partyName.toUpperCase()} — DISPATCH &amp; RETURN BALANCE SCHEDULE</span>
+              <span className="text-xs font-normal text-sky-200">Scroll right to see all return challans →</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[11.5px] whitespace-nowrap">
+                <thead>
+                  <tr className="bg-slate-100 text-[#0d2c54] font-bold border-b border-slate-300">
+                    <th className="px-2.5 py-2 border-r border-slate-200">S.NO</th>
+                    <th className="px-2.5 py-2 border-r border-slate-200 min-w-[180px]">ITEM</th>
+                    <th className="px-2.5 py-2 border-r border-slate-200 text-right">QTY</th>
+                    <th className="px-2.5 py-2 border-r border-slate-200 text-right">WT/PC</th>
+                    <th className="px-2.5 py-2 border-r border-slate-300 text-right">TOTAL WT</th>
+                    {matrix.retCols.map((col) => (
+                      <React.Fragment key={col.key}>
+                        <th className="px-2.5 py-2 bg-emerald-50 text-emerald-900 border-r border-slate-200 text-right">
+                          {fmtDateShort(col.challanDate)}
+                        </th>
+                        <th className="px-2.5 py-2 bg-emerald-50 text-emerald-900 border-r border-slate-200 text-right">RET WT</th>
+                        <th className="px-2.5 py-2 bg-amber-50 text-amber-900 border-r border-slate-200 text-right">BALANCE</th>
+                        <th className="px-2.5 py-2 bg-amber-50 text-amber-900 border-r border-slate-300 text-right">BAL WT</th>
+                      </React.Fragment>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {matrix.rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5 + matrix.retCols.length * 4} className="py-10 text-center text-slate-400">
+                        No challan items recorded for {matrix.partyName} yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    matrix.rows.map((r, idx) => (
+                      <tr key={r.key} className="hover:bg-slate-50">
+                        <td className="px-2.5 py-1.5 border-r border-slate-200 text-slate-500">{idx + 1}</td>
+                        <td className="px-2.5 py-1.5 border-r border-slate-200 font-semibold text-[#0d2c54]">{r.itemName}</td>
+                        <td className="px-2.5 py-1.5 border-r border-slate-200 text-right font-bold tabular-nums">{r.issuedQty}</td>
+                        <td className="px-2.5 py-1.5 border-r border-slate-200 text-right tabular-nums">{r.wtPerPc}</td>
+                        <td className="px-2.5 py-1.5 border-r border-slate-300 text-right font-bold tabular-nums">{r.startWt.toFixed(1)}</td>
+                        {r.steps.map((st, ci) => (
+                          <React.Fragment key={ci}>
+                            <td className={`px-2.5 py-1.5 border-r border-slate-200 text-right tabular-nums ${st.retQty > 0 ? 'font-bold text-emerald-700 bg-emerald-50/40' : 'text-slate-300'}`}>
+                              {st.retQty}
+                            </td>
+                            <td className="px-2.5 py-1.5 border-r border-slate-200 text-right tabular-nums text-slate-600">{st.retWt.toFixed(1)}</td>
+                            <td className="px-2.5 py-1.5 border-r border-slate-200 text-right font-semibold tabular-nums text-[#0d2c54]">{st.balQty}</td>
+                            <td className="px-2.5 py-1.5 border-r border-slate-300 text-right tabular-nums text-slate-700">{st.balWt.toFixed(1)}</td>
+                          </React.Fragment>
+                        ))}
+                      </tr>
+                    ))
+                  )}
+
+                  {/* TOTAL row */}
+                  {matrix.rows.length > 0 && (
+                    <tr className="bg-slate-100 font-extrabold text-[#0d2c54] border-t-2 border-slate-300">
+                      <td className="px-2.5 py-2 border-r border-slate-200" colSpan={2}>TOTAL</td>
+                      <td className="px-2.5 py-2 border-r border-slate-200 text-right tabular-nums">{matrix.totalIssuedQty}</td>
+                      <td className="px-2.5 py-2 border-r border-slate-200" />
+                      <td className="px-2.5 py-2 border-r border-slate-300 text-right tabular-nums">{matrix.totalIssuedWt.toFixed(1)}</td>
+                      {matrix.colTotals.map((ct, ci) => (
+                        <React.Fragment key={ci}>
+                          <td className="px-2.5 py-2 border-r border-slate-200 text-right tabular-nums text-emerald-800">{ct.retQty}</td>
+                          <td className="px-2.5 py-2 border-r border-slate-200 text-right tabular-nums text-emerald-800">{ct.retWt.toFixed(1)}</td>
+                          <td className="px-2.5 py-2 border-r border-slate-200 text-right tabular-nums">{ct.balQty}</td>
+                          <td className="px-2.5 py-2 border-r border-slate-300 text-right tabular-nums">{ct.balWt.toFixed(1)}</td>
+                        </React.Fragment>
+                      ))}
+                    </tr>
+                  )}
+
+                  {/* Return Challan Metadata Rows (aligned beneath each 4-col return block) */}
+                  {matrix.retCols.length > 0 && [
+                    ['CH NO.', (c) => c.challanNumber],
+                    ['LOCATION', (c) => c.location],
+                    ['VEHICLE NO.', (c) => c.vehicleNo],
+                    ['DRIVER / TPT', (c) => c.driverName],
+                    ['MOB NO.', (c) => c.driverMobile],
+                    ['KANTA PARCHI WT', (c) => (c.kataWeight > 0 ? `${c.kataWeight} KGS` : '—')],
+                  ].map(([lbl, getter]) => (
+                    <tr key={lbl} className="bg-slate-50/70 text-[10.5px]">
+                      <td colSpan={5} className="px-2.5 py-1 border-r border-slate-300 font-bold text-slate-500 text-right">
+                        {lbl}
+                      </td>
+                      {matrix.retCols.map((col) => (
+                        <td key={col.key} colSpan={4} className="px-2.5 py-1 border-r border-slate-300 font-semibold text-[#0d2c54] text-center">
+                          {getter(col) || '—'}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Return Vehicles Summary Table */}
+          {matrix.retCols.length > 0 && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden max-w-2xl">
+              <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 font-bold text-xs text-[#0d2c54] flex items-center gap-2">
+                <Truck size={14} /> RETURN VEHICLES SUMMARY
+              </div>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                    <th className="px-3 py-2">VEHICLE #</th>
+                    <th className="px-3 py-2">DATE</th>
+                    <th className="px-3 py-2">CHALLAN NO.</th>
+                    <th className="px-3 py-2">VEHICLE NO.</th>
+                    <th className="px-3 py-2 text-right">KATA WT (KG)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {matrix.retCols.map((col, idx) => (
+                    <tr key={col.key}>
+                      <td className="px-3 py-1.5 font-semibold">{idx + 1}</td>
+                      <td className="px-3 py-1.5">{fmtDateShort(col.challanDate)}</td>
+                      <td className="px-3 py-1.5 font-mono font-bold text-[#1261d4]">{col.challanNumber}</td>
+                      <td className="px-3 py-1.5">{col.vehicleNo || '—'}</td>
+                      <td className="px-3 py-1.5 text-right font-bold tabular-nums">{col.kataWeight || 0}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-slate-100 font-extrabold text-[#0d2c54]">
+                    <td colSpan={4} className="px-3 py-2">TOTAL</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{Math.round(matrix.totalKataWeight)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

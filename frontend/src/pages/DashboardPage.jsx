@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -22,7 +22,6 @@ import { useBranding } from '../context/BrandingContext';
 import { SIDEBAR_TASK_MAP, hasTaskPermission } from '../constants/taskPermissions';
 import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
 import DashboardHomeView from '../components/dashboard/DashboardHomeView';
-import MasterDataView from '../components/dashboard/MasterDataView';
 import { CoreActionModal } from '../components/dashboard/CoreModals';
 import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
 import { BulkInvoicesView } from '../components/dashboard/BulkInvoicesView';
@@ -33,10 +32,15 @@ import {
   StockTransactionsView,
   VendorsView,
 } from '../components/dashboard/InventoryViews';
-import {
-  DailyGodownStockView,
-  ProductionLogView,
-} from '../components/dashboard/DailyGodownStockView';
+
+const MasterDataView = lazy(() => import('../components/dashboard/MasterDataView'));
+const PartyBalanceSheetView = lazy(() => import('../components/dashboard/PartyBalanceSheetView'));
+const DailyGodownStockView = lazy(() =>
+  import('../components/dashboard/DailyGodownStockView').then((m) => ({ default: m.DailyGodownStockView }))
+);
+const ProductionLogView = lazy(() =>
+  import('../components/dashboard/DailyGodownStockView').then((m) => ({ default: m.ProductionLogView }))
+);
 import {
   AddCategorySizesModal,
   AddEditCategoryModal,
@@ -296,11 +300,23 @@ export default function DashboardPage() {
     }
   }, [loadAll, user?.role, user?.companyName, displayBrand]);
 
+  const REPORT_VIEWS = useMemo(() => new Set([
+    'daily-register',
+    'party-ledger',
+    'party-pending',
+    'party-pending-inv',
+    'month-billing',
+    'month-bills-payment',
+    'estimated-rent',
+    'gstr1',
+    'gstr3b',
+  ]), []);
+
   useEffect(() => {
-    if (user?.role === 'COMPANY') {
+    if (user?.role === 'COMPANY' && REPORT_VIEWS.has(activeView)) {
       loadReports();
     }
-  }, [loadReports, user?.role, sites.length, challans.length, invoices.length, payments.length, saleInvoices.length]);
+  }, [loadReports, user?.role, activeView, REPORT_VIEWS, sites.length, challans.length, invoices.length, payments.length, saleInvoices.length]);
 
   // Keyboard shortcuts matching screenshot labels (respecting Admin task permissions)
   useEffect(() => {
@@ -351,6 +367,11 @@ export default function DashboardPage() {
       ...g,
       items: g.items.filter((i) => {
         if (i.isLogout || i.externalRoute || i.id === 'contact-support') return true;
+        if (i.id === 'vendors') {
+          if (!hasTaskPermission(user, 'VENDORS_MANAGE') && !hasTaskPermission(user, 'VENDOR_CHALLANS_VIEW')) return false;
+          if (!q) return true;
+          return i.label.toLowerCase().includes(q);
+        }
         const requiredTask = SIDEBAR_TASK_MAP[i.id];
         if (!hasTaskPermission(user, requiredTask)) return false;
         if (!q) return true;
@@ -438,7 +459,10 @@ export default function DashboardPage() {
 
   const handleModalSubmit = async (url, method, body) => {
     try {
-      await apiRequest(url, { method, body: JSON.stringify(body) });
+      const opts = method === 'DELETE'
+        ? { method }
+        : { method, body: JSON.stringify(body) };
+      await apiRequest(url, opts);
       setModalType(null);
       setSpModal(null);
       setInvModal(null);
@@ -449,13 +473,44 @@ export default function DashboardPage() {
       setSizingCategory(null);
       setEditingItem(null);
       await loadAll();
-      await loadReports();
+      if (REPORT_VIEWS.has(activeView)) {
+        await loadReports();
+      }
       if (activeView === 'item-history' && itemHistoryData?.item?.id) {
         const refreshed = await apiRequest(`/api/company/inventory/${itemHistoryData.item.id}/history`);
         setItemHistoryData(refreshed);
       }
     } catch (err) {
       alert(err.message);
+    }
+  };
+
+  const canForceDelete = !user?.isStaffAccount || hasTaskPermission(user, 'OWNER_FORCE_DELETE');
+
+  const handleDeleteWithForce = async (baseUrl, confirmText) => {
+    if (confirmText && !window.confirm(confirmText)) return;
+    try {
+      await apiRequest(baseUrl, { method: 'DELETE' });
+      await loadAll();
+      if (REPORT_VIEWS.has(activeView)) await loadReports();
+    } catch (err) {
+      const msg = String(err?.message || 'Delete failed.');
+      if (canForceDelete && /force\s*delete|linked|cannot delete/i.test(msg)) {
+        const proceed = window.confirm(
+          `${msg}\n\nFORCE DELETE (Owner): Permanently delete this record AND all its linked challans/bills/entries? This cannot be undone.`
+        );
+        if (!proceed) return;
+        try {
+          const sep = baseUrl.includes('?') ? '&' : '?';
+          await apiRequest(`${baseUrl}${sep}force=true`, { method: 'DELETE' });
+          await loadAll();
+          if (REPORT_VIEWS.has(activeView)) await loadReports();
+        } catch (err2) {
+          alert(err2.message || 'Force delete failed.');
+        }
+      } else {
+        alert(msg);
+      }
     }
   };
 
@@ -824,7 +879,9 @@ export default function DashboardPage() {
 
           {loading && !hasLoadedOnce ? (
             <div className="p-12 text-center text-slate-500 text-sm">Loading ERP workspace...</div>
-          ) : (SIDEBAR_TASK_MAP[activeView] && !hasTaskPermission(user, SIDEBAR_TASK_MAP[activeView])) ? (
+          ) : (activeView === 'vendors'
+              ? (!hasTaskPermission(user, 'VENDORS_MANAGE') && !hasTaskPermission(user, 'VENDOR_CHALLANS_VIEW'))
+              : (SIDEBAR_TASK_MAP[activeView] && !hasTaskPermission(user, SIDEBAR_TASK_MAP[activeView]))) ? (
             <div className="bg-white rounded-lg border border-red-200 p-8 max-w-xl mx-auto text-center space-y-3">
               <div className="text-lg font-bold text-red-700">Task Permission Denied</div>
               <p className="text-sm text-slate-600">
@@ -832,7 +889,7 @@ export default function DashboardPage() {
               </p>
             </div>
           ) : (
-            <>
+            <Suspense fallback={<div className="p-12 text-center text-slate-500 text-sm">Loading view...</div>}>
               {/* 0. DASHBOARD OVERVIEW */}
               {activeView === 'dashboard' && (
                 <DashboardHomeView
@@ -866,6 +923,17 @@ export default function DashboardPage() {
                 />
               )}
 
+              {/* 0C. PARTY BALANCE SHEET (Dispatch Schedule Excel View) */}
+              {activeView === 'party-balance-sheet' && (
+                <PartyBalanceSheetView
+                  challans={challans}
+                  sites={sites}
+                  parties={parties}
+                  inventory={inventory}
+                  onBack={() => setActiveView('parties')}
+                />
+              )}
+
               {/* 1. SITES (Alt+F2) */}
               {activeView === 'sites' && (
                 <SitesView
@@ -884,9 +952,7 @@ export default function DashboardPage() {
                     setSpModal('open-site');
                   } : undefined}
                   onDeleteSite={hasTaskPermission(user, 'SITES_MANAGE') ? (s) => {
-                    if (window.confirm(`Delete site "${s.siteName}" (${s.partyName})?`)) {
-                      handleModalSubmit(`/api/company/sites/${s.id}`, 'DELETE', {});
-                    }
+                    handleDeleteWithForce(`/api/company/sites/${s.id}`, `Delete site "${s.siteName}" (${s.partyName})?`);
                   } : undefined}
                   onDeleteAllSites={hasTaskPermission(user, 'SITES_MANAGE') ? async () => {
                     if (!window.confirm('Delete ALL unlinked sites? Sites with challans, invoices, or payments will be skipped safely.')) return;
@@ -894,7 +960,7 @@ export default function DashboardPage() {
                       const res = await apiRequest('/api/company/sites/clear', { method: 'DELETE' });
                       if (res?.message) alert(res.message);
                       await loadAll();
-                      await loadReports();
+                      if (REPORT_VIEWS.has(activeView)) await loadReports();
                     } catch (err) {
                       alert(err.message);
                     }
@@ -978,7 +1044,6 @@ export default function DashboardPage() {
                         body: JSON.stringify(payload),
                       });
                       await loadAll();
-                      await loadReports();
                       if (!created || created.length === 0) {
                         alert('No billable rent found for the selected sites (ensure items are issued to the sites first).');
                       } else {
@@ -994,7 +1059,10 @@ export default function DashboardPage() {
               {/* 5. VENDORS (/stock/vendors) */}
               {activeView === 'vendors' && (
                 <VendorsView
+                  user={user}
                   vendors={vendors}
+                  inventory={inventory}
+                  settings={settings}
                   onBack={() => setActiveView('sites')}
                   onOpenAddVendor={() => {
                     setEditingVendor(null);
@@ -1004,7 +1072,22 @@ export default function DashboardPage() {
                     setEditingVendor(v);
                     setInvModal('vendor');
                   }}
-                  onDeleteVendor={(id) => handleModalSubmit(`/api/company/vendors/${id}`, 'DELETE', {})}
+                  onDeleteVendor={(id) => {
+                    if (window.confirm('Delete this vendor?')) {
+                      handleModalSubmit(`/api/company/vendors/${id}`, 'DELETE', {});
+                    }
+                  }}
+                  onDeleteAllVendors={hasTaskPermission(user, 'VENDORS_MANAGE') ? async () => {
+                    if (!window.confirm('Delete ALL vendors? Linked stock transactions will be kept safely.')) return;
+                    try {
+                      const res = await apiRequest('/api/company/vendors/clear', { method: 'DELETE' });
+                      if (res?.message) alert(res.message);
+                      await loadAll();
+                    } catch (err) {
+                      alert(err.message);
+                    }
+                  } : undefined}
+                  onInventoryChanged={loadAll}
                 />
               )}
 
@@ -1037,14 +1120,14 @@ export default function DashboardPage() {
                     setEditingItem(item);
                     setInvModal('edit-item');
                   }}
-                  onDeleteItem={(id) => handleModalSubmit(`/api/company/inventory/${id}`, 'DELETE', {})}
+                  onDeleteItem={(id) => handleDeleteWithForce(`/api/company/inventory/${id}`, 'Delete this inventory item?')}
                   onDeleteAllItems={hasTaskPermission(user, 'INVENTORY_MANAGE') ? async () => {
                     if (!window.confirm('Delete ALL unissued & unlinked inventory items? Items linked to challans or currently issued will be skipped safely.')) return;
                     try {
                       const res = await apiRequest('/api/company/inventory/clear', { method: 'DELETE' });
                       if (res?.message) alert(res.message);
                       await loadAll();
-                      await loadReports();
+                      if (REPORT_VIEWS.has(activeView)) await loadReports();
                     } catch (err) {
                       alert(err.message);
                     }
@@ -1132,7 +1215,6 @@ export default function DashboardPage() {
                             body: JSON.stringify(payload),
                           });
                           await loadAll();
-                          await loadReports();
                         }
                       : undefined
                   }
@@ -1141,7 +1223,6 @@ export default function DashboardPage() {
                       ? async (id) => {
                           await apiRequest(`/api/company/challans/${id}`, { method: 'DELETE' });
                           await loadAll();
-                          await loadReports();
                         }
                       : undefined
                   }
@@ -1155,7 +1236,6 @@ export default function DashboardPage() {
                               { method: 'DELETE' }
                             );
                             await loadAll();
-                            await loadReports();
                           } catch (err) {
                             alert(err.message);
                           }
@@ -1172,7 +1252,6 @@ export default function DashboardPage() {
                             const res = await apiRequest(`/api/company/challans/clear?mode=${mode}`, { method: 'DELETE' });
                             if (res?.message) alert(res.message);
                             await loadAll();
-                            await loadReports();
                           } catch (err) {
                             alert(err.message);
                           }
@@ -1329,14 +1408,12 @@ export default function DashboardPage() {
                     });
                     if (res?.message) setImportResult(res.message);
                     await loadAll();
-                    await loadReports();
                     return res;
                   }}
                   onClearAll={async () => {
                     const res = await apiRequest('/api/company/import-data/clear-all', { method: 'POST' });
                     if (res?.message) setImportResult(res.message);
                     await loadAll();
-                    await loadReports();
                   }}
                 />
               )}
@@ -1372,7 +1449,7 @@ export default function DashboardPage() {
                   onBack={() => setActiveView('sites')}
                 />
               )}
-            </>
+            </Suspense>
           )}
         </main>
       </div>

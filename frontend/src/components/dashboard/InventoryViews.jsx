@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 
 import { exportBrandedExcel, exportBrandedPdf } from '../../utils/exportUtils';
+import VendorChallansPanel from './VendorChallansPanel';
+import { hasTaskPermission } from '../../constants/taskPermissions';
 
 function exportCsv(filename, headers, rows) {
   return exportBrandedExcel(filename, headers, rows);
@@ -99,7 +101,21 @@ function ExportActionButtons({ onExcel, onPdf }) {
 /* ============================================================================
  * 1. VENDORS VIEW (/stock/vendors)
  * ==========================================================================*/
-export function VendorsView({ vendors, onBack, onOpenAddVendor, onEditVendor, onDeleteVendor }) {
+export function VendorsView({
+  user,
+  vendors,
+  inventory = [],
+  settings,
+  onBack,
+  onOpenAddVendor,
+  onEditVendor,
+  onDeleteVendor,
+  onDeleteAllVendors,
+  onInventoryChanged,
+}) {
+  const canManageVendors = hasTaskPermission(user, 'VENDORS_MANAGE');
+  const canViewVendorChallans = hasTaskPermission(user, 'VENDOR_CHALLANS_VIEW');
+  const [tab, setTab] = useState(() => (canManageVendors ? 'directory' : 'PURCHASE'));
   const [search, setSearch] = useState('');
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
@@ -117,6 +133,19 @@ export function VendorsView({ vendors, onBack, onOpenAddVendor, onEditVendor, on
 
   const paginated = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
 
+  const tabs = [
+    ...(canManageVendors ? [{ id: 'directory', label: `Vendors Directory (${vendors.length})` }] : []),
+    ...(canViewVendorChallans
+      ? [
+          { id: 'PURCHASE', label: 'Purchased Material' },
+          { id: 'RENTAL_IN', label: 'Rental Material' },
+          { id: 'RETURN_VENDOR', label: 'Return to Vendor' },
+        ]
+      : []),
+  ];
+
+  const activeTab = tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id || 'directory');
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -129,119 +158,172 @@ export function VendorsView({ vendors, onBack, onOpenAddVendor, onEditVendor, on
           >
             <ArrowLeft size={18} />
           </button>
-          <h1 className="text-[24px] font-bold text-[#223354]">Vendors</h1>
+          <div>
+            <h1 className="text-[24px] font-bold text-[#223354] leading-tight">Vendors &amp; Material Challans</h1>
+            <p className="text-xs text-slate-500">Manage vendors, purchased material, rental material &amp; returns to vendors</p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            type="text"
-            placeholder="Search (Ctrl+F)"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-            className="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-[4px] w-48 sm:w-56 focus:outline-none focus:border-[#2c4762]"
-          />
-          <button
-            type="button"
-            aria-label="Add Vendor (Ctrl+N)"
-            onClick={onOpenAddVendor}
-            className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={16} />
-            ADD VENDOR
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-[4px] border border-[#e0e0e0] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="h-[46px] bg-[#2c4762] text-white text-[12px] font-bold uppercase tracking-wide">
-                <th className="px-4 py-2 border-r border-white/25">VENDOR NAME</th>
-                <th className="px-4 py-2 border-r border-white/25">MOBILE NUMBER</th>
-                <th className="px-4 py-2 border-r border-white/25">ADDRESS</th>
-                <th className="px-4 py-2 text-right">ACTIONS</th>
-              </tr>
-            </thead>
-            {paginated.length > 0 && (
-              <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
-                {paginated.map((v) => (
-                  <tr key={v.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <div className="font-bold">{v.name}</div>
-                      {v.gstin && <div className="text-xs text-slate-500 font-mono">{v.gstin}</div>}
-                    </td>
-                    <td className="px-4 py-3">{v.phone || '—'}</td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      {[v.address, v.addressLine2, v.place, v.state, v.pincode].filter(Boolean).join(', ') || '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onEditVendor(v)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer hover:bg-blue-100"
-                      >
-                        <Edit2 size={13} /> Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteVendor(v.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
-                      >
-                        <Trash2 size={13} /> Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            )}
-          </table>
-        </div>
-
-        <div className="px-4 py-2.5 border-t border-slate-200 flex items-center justify-end gap-6 text-xs text-slate-600">
-          <div className="flex items-center gap-2">
-            <span>Rows per page:</span>
-            <select
-              value={rowsPerPage}
+        {activeTab === 'directory' && canManageVendors && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              type="text"
+              placeholder="Search (Ctrl+F)"
+              value={search}
               onChange={(e) => {
-                setRowsPerPage(Number(e.target.value));
+                setSearch(e.target.value);
                 setPage(0);
               }}
-              className="border border-slate-300 rounded px-1.5 py-0.5 bg-white"
+              className="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-[4px] w-48 sm:w-56 focus:outline-none focus:border-[#2c4762]"
+            />
+            {onDeleteAllVendors && vendors.length > 0 && (
+              <button
+                type="button"
+                onClick={onDeleteAllVendors}
+                className="h-[40px] px-4 bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 size={15} />
+                DELETE ALL
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Add Vendor (Ctrl+N)"
+              onClick={onOpenAddVendor}
+              className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
+              <Plus size={16} />
+              ADD VENDOR
+            </button>
           </div>
-          <span>
-            {filtered.length === 0
-              ? '0–0 of 0'
-              : `${page * rowsPerPage + 1}–${Math.min((page + 1) * rowsPerPage, filtered.length)} of ${filtered.length}`}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              disabled={page === 0}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="p-1 rounded disabled:opacity-30 hover:bg-slate-100 cursor-pointer"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <button
-              type="button"
-              disabled={(page + 1) * rowsPerPage >= filtered.length}
-              onClick={() => setPage((p) => p + 1)}
-              className="p-1 rounded disabled:opacity-30 hover:bg-slate-100 cursor-pointer"
-            >
-              <ChevronRight size={16} />
-            </button>
+        )}
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+              activeTab === t.id
+                ? 'bg-[#0b2c59] text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-[#223354] hover:bg-slate-50'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'directory' ? (
+        <div className="bg-white rounded-[4px] border border-[#e0e0e0] overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="h-[46px] bg-[#2c4762] text-white text-[12px] font-bold uppercase tracking-wide">
+                  <th className="px-4 py-2 border-r border-white/25">VENDOR NAME</th>
+                  <th className="px-4 py-2 border-r border-white/25">MOBILE NUMBER</th>
+                  <th className="px-4 py-2 border-r border-white/25">ADDRESS</th>
+                  <th className="px-4 py-2 text-right">ACTIONS</th>
+                </tr>
+              </thead>
+              {paginated.length > 0 ? (
+                <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
+                  {paginated.map((v) => (
+                    <tr key={v.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3">
+                        <div className="font-bold">{v.name}</div>
+                        {v.gstin && <div className="text-xs text-slate-500 font-mono">{v.gstin}</div>}
+                      </td>
+                      <td className="px-4 py-3">{v.phone || '—'}</td>
+                      <td className="px-4 py-3 text-xs text-slate-600">
+                        {[v.address, v.addressLine2, v.place, v.state, v.pincode].filter(Boolean).join(', ') || '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => onEditVendor(v)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer hover:bg-blue-100"
+                        >
+                          <Edit2 size={13} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteVendor(v.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
+                        >
+                          <Trash2 size={13} /> Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              ) : (
+                <tbody>
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-sm text-slate-500">
+                      No vendors found.
+                    </td>
+                  </tr>
+                </tbody>
+              )}
+            </table>
+          </div>
+
+          <div className="px-4 py-2.5 border-t border-slate-200 flex items-center justify-end gap-6 text-xs text-slate-600">
+            <div className="flex items-center gap-2">
+              <span>Rows per page:</span>
+              <select
+                value={rowsPerPage}
+                onChange={(e) => {
+                  setRowsPerPage(Number(e.target.value));
+                  setPage(0);
+                }}
+                className="border border-slate-300 rounded px-1.5 py-0.5 bg-white"
+              >
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+            </div>
+            <span>
+              {filtered.length === 0
+                ? '0–0 of 0'
+                : `${page * rowsPerPage + 1}–${Math.min((page + 1) * rowsPerPage, filtered.length)} of ${filtered.length}`}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                className="p-1 rounded disabled:opacity-30 hover:bg-slate-100 cursor-pointer"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                disabled={(page + 1) * rowsPerPage >= filtered.length}
+                onClick={() => setPage((p) => p + 1)}
+                className="p-1 rounded disabled:opacity-30 hover:bg-slate-100 cursor-pointer"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <VendorChallansPanel
+          key={activeTab}
+          type={activeTab}
+          user={user}
+          vendors={vendors}
+          inventory={inventory}
+          settings={settings}
+          onInventoryChanged={onInventoryChanged}
+        />
+      )}
     </div>
   );
 }

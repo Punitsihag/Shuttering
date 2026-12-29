@@ -30,6 +30,7 @@ public class MasterSheetController {
     private final MasterSheetEntryRepository masterRepo;
     private final ShutteringCompanyRepository companyRepository;
     private final ObjectMapper objectMapper;
+    private final com.shuttering.app.service.TaskPermissionService taskPermissionService;
 
     public record MasterEntryRequest(
             String sheetMonth,
@@ -103,6 +104,7 @@ public class MasterSheetController {
     public ResponseEntity<Map<String, Object>> list(
             @AuthenticationPrincipal AppUser user,
             @RequestParam(required = false, defaultValue = "2026-11") String month) {
+        taskPermissionService.requireTask(user, com.shuttering.app.service.TaskPermissionService.MASTER_DATA_VIEW);
         ShutteringCompany company = requireCompany(user);
         String targetMonth = (month == null || month.isBlank()) ? "2026-11" : month.trim();
         List<String> months = new ArrayList<>(masterRepo.findDistinctMonthsByCompanyId(company.getId()));
@@ -127,6 +129,7 @@ public class MasterSheetController {
     public ResponseEntity<MasterEntryDto> create(
             @AuthenticationPrincipal AppUser user,
             @RequestBody MasterEntryRequest req) {
+        taskPermissionService.requireTask(user, com.shuttering.app.service.TaskPermissionService.MASTER_DATA_MANAGE);
         ShutteringCompany company = requireCompany(user);
         if (req == null || req.section() == null || req.section().isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Section is required.");
@@ -152,6 +155,7 @@ public class MasterSheetController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody MasterEntryRequest req) {
+        taskPermissionService.requireTask(user, com.shuttering.app.service.TaskPermissionService.MASTER_DATA_MANAGE);
         ShutteringCompany company = requireCompany(user);
         MasterSheetEntry e = masterRepo.findByIdAndCompanyId(id, company.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Master sheet entry not found."));
@@ -167,6 +171,7 @@ public class MasterSheetController {
     public ResponseEntity<Map<String, String>> delete(
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id) {
+        taskPermissionService.requireTask(user, com.shuttering.app.service.TaskPermissionService.MASTER_DATA_MANAGE);
         ShutteringCompany company = requireCompany(user);
         MasterSheetEntry e = masterRepo.findByIdAndCompanyId(id, company.getId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Master sheet entry not found."));
@@ -180,6 +185,7 @@ public class MasterSheetController {
             @AuthenticationPrincipal AppUser user,
             @RequestParam String month,
             @RequestParam String section) {
+        taskPermissionService.requireTask(user, com.shuttering.app.service.TaskPermissionService.MASTER_DATA_MANAGE);
         ShutteringCompany company = requireCompany(user);
         masterRepo.deleteByCompanyIdAndSheetMonthAndSection(company.getId(), month.trim(), section.trim().toUpperCase());
         return ResponseEntity.ok(Map.of("message", "Section cleared."));
@@ -190,6 +196,7 @@ public class MasterSheetController {
     public ResponseEntity<Map<String, String>> deleteMonth(
             @AuthenticationPrincipal AppUser user,
             @RequestParam String month) {
+        taskPermissionService.requireTask(user, com.shuttering.app.service.TaskPermissionService.MASTER_DATA_MANAGE);
         ShutteringCompany company = requireCompany(user);
         masterRepo.deleteByCompanyIdAndSheetMonth(company.getId(), month.trim());
         return ResponseEntity.ok(Map.of("message", "Month deleted."));
@@ -201,6 +208,7 @@ public class MasterSheetController {
             @AuthenticationPrincipal AppUser user,
             @RequestParam(required = false, defaultValue = "2026-11") String month,
             @RequestParam(required = false, defaultValue = "false") boolean replace) {
+        taskPermissionService.requireTask(user, com.shuttering.app.service.TaskPermissionService.MASTER_DATA_MANAGE);
         ShutteringCompany company = requireCompany(user);
         String targetMonth = (month == null || month.isBlank()) ? "2026-11" : month.trim();
         if (replace) {

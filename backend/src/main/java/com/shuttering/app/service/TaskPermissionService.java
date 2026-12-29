@@ -34,8 +34,15 @@ public class TaskPermissionService {
     public static final String SITE_TRANSFER = "SITE_TRANSFER";
     public static final String INVENTORY_VIEW = "INVENTORY_VIEW";
     public static final String INVENTORY_MANAGE = "INVENTORY_MANAGE";
+    public static final String DAILY_STOCK_EDIT = "DAILY_STOCK_EDIT";
     public static final String PRODUCTION_MANAGE = "PRODUCTION_MANAGE";
     public static final String VENDORS_MANAGE = "VENDORS_MANAGE";
+    public static final String VENDOR_CHALLANS_VIEW = "VENDOR_CHALLANS_VIEW";
+    public static final String VENDOR_CHALLANS_MANAGE = "VENDOR_CHALLANS_MANAGE";
+    public static final String MASTER_DATA_VIEW = "MASTER_DATA_VIEW";
+    public static final String MASTER_DATA_MANAGE = "MASTER_DATA_MANAGE";
+    public static final String PARTY_BALANCE_VIEW = "PARTY_BALANCE_VIEW";
+    public static final String OWNER_FORCE_DELETE = "OWNER_FORCE_DELETE";
     public static final String INVOICES_VIEW = "INVOICES_VIEW";
     public static final String INVOICES_CREATE = "INVOICES_CREATE";
     public static final String PAYMENTS_VIEW = "PAYMENTS_VIEW";
@@ -50,22 +57,31 @@ public class TaskPermissionService {
 
     private static final List<TaskDefinitionDto> ALL_TASKS = List.of(
             new TaskDefinitionDto(SITES_VIEW, "View Sites", "Sites & Parties", "View active/closed sites and pending stock summary"),
-            new TaskDefinitionDto(SITES_MANAGE, "Add / Update Sites", "Sites & Parties", "Create sites and close/reopen site accounts"),
+            new TaskDefinitionDto(SITES_MANAGE, "Add / Edit / Delete Sites", "Sites & Parties", "Create, edit, delete, and close/reopen site accounts"),
             new TaskDefinitionDto(PARTIES_VIEW, "View Parties", "Sites & Parties", "View customer party directory"),
             new TaskDefinitionDto(PARTIES_MANAGE, "Add / Edit / Delete Parties", "Sites & Parties", "Create, update, or delete parties"),
+            new TaskDefinitionDto(PARTY_BALANCE_VIEW, "View Party Balance Sheet", "Sites & Parties", "Access live party-wise dispatch, return & balance sheet"),
             new TaskDefinitionDto(QUOTATIONS_VIEW, "View Quotations & Agreements", "Sites & Parties", "View quotations, table configs, and agreements"),
             new TaskDefinitionDto(QUOTATIONS_MANAGE, "Manage Quotations & Agreements", "Sites & Parties", "Create, clone, convert, or delete quotations & agreements"),
 
             new TaskDefinitionDto(CHALLANS_VIEW, "View Challans", "Challans & Transfers", "View delivery and receiving challan registers"),
-            new TaskDefinitionDto(CHALLANS_ISSUE, "Issue Items (F4)", "Challans & Transfers", "Create delivery challans to issue stock to sites"),
-            new TaskDefinitionDto(CHALLANS_RECEIVE, "Receive / Excess Items (F5)", "Challans & Transfers", "Record material returns and excess returns"),
+            new TaskDefinitionDto(CHALLANS_ISSUE, "Issue Items (F4)", "Challans & Transfers", "Create, edit, or delete delivery challans"),
+            new TaskDefinitionDto(CHALLANS_RECEIVE, "Receive / Excess Items (F5)", "Challans & Transfers", "Create, edit, or delete material returns"),
             new TaskDefinitionDto(CHALLANS_LOST, "Lost / Damaged Items (F6)", "Challans & Transfers", "Record lost or damaged items at sites"),
             new TaskDefinitionDto(SITE_TRANSFER, "Site-to-Site Transfer", "Challans & Transfers", "Transfer rented stock between sites"),
 
             new TaskDefinitionDto(INVENTORY_VIEW, "View Godown Stock & History", "Inventory & Vendors", "View godown items, daily stock sheet, and stock transactions"),
             new TaskDefinitionDto(INVENTORY_MANAGE, "Manage Categories, Items & Stock", "Inventory & Vendors", "Add/edit/delete categories, products, received/issued stock"),
+            new TaskDefinitionDto(DAILY_STOCK_EDIT, "Edit Daily Godown Sheet", "Inventory & Vendors", "Edit opening, received, and issued values on daily Excel sheet"),
             new TaskDefinitionDto(PRODUCTION_MANAGE, "Manage Production Entries", "Inventory & Vendors", "Record and delete daily workshop production items"),
             new TaskDefinitionDto(VENDORS_MANAGE, "Manage Vendors", "Inventory & Vendors", "View, add, edit, and delete material vendors"),
+            new TaskDefinitionDto(VENDOR_CHALLANS_VIEW, "View Vendor Challans", "Inventory & Vendors", "View purchase, rental material & return-to-vendor challans"),
+            new TaskDefinitionDto(VENDOR_CHALLANS_MANAGE, "Manage Vendor Challans", "Inventory & Vendors", "Create, edit, delete purchase, rental & return-to-vendor challans"),
+
+            new TaskDefinitionDto(MASTER_DATA_VIEW, "View Master Data Sheet", "Master Data & Reports", "View monthly master sheet & production tracker"),
+            new TaskDefinitionDto(MASTER_DATA_MANAGE, "Manage Master Data Sheet", "Master Data & Reports", "Add, edit, delete, import, or clear monthly master data rows"),
+            new TaskDefinitionDto(REPORTS_VIEW, "View Reports & Registers", "Master Data & Reports", "View daily register, monthly billing, and rent charts"),
+            new TaskDefinitionDto(GST_REPORTS, "View GSTR-1 & GSTR-3B Reports", "Master Data & Reports", "Access GST filing reports"),
 
             new TaskDefinitionDto(INVOICES_VIEW, "View Rental Invoices", "Billing & Payments", "View rental invoice register and usage bills"),
             new TaskDefinitionDto(INVOICES_CREATE, "Create Rental & Bulk Invoices (F10)", "Billing & Payments", "Generate single or bulk rental invoices"),
@@ -74,18 +90,17 @@ public class TaskPermissionService {
             new TaskDefinitionDto(OTHER_CHARGES, "Add Other Charges (F9)", "Billing & Payments", "Add loading, transport, or security charges"),
             new TaskDefinitionDto(SALE_INVOICES, "Manage Sale Invoices", "Billing & Payments", "View, create, mark paid, and delete sale invoices"),
 
-            new TaskDefinitionDto(REPORTS_VIEW, "View Reports & Registers", "Reports & GST", "View daily register, monthly billing, and rent charts"),
-            new TaskDefinitionDto(GST_REPORTS, "View GSTR-1 & GSTR-3B Reports", "Reports & GST", "Access GST filing reports"),
-
             new TaskDefinitionDto(SETTINGS_MANAGE, "Business Profile & Settings", "Settings & Users", "Update company profile, logo/signature, and settings"),
             new TaskDefinitionDto(IMPORT_DATA, "Import / Clear Data", "Settings & Users", "Bulk CSV import or clear workspace records"),
-            new TaskDefinitionDto(USERS_MANAGE, "Staff Users Management", "Settings & Users", "View, add, edit, and delete staff user accounts")
+            new TaskDefinitionDto(OWNER_FORCE_DELETE, "Force Delete Linked Items / Sites", "Settings & Users", "Delete any item or site even if linked to challans or bills"),
+            new TaskDefinitionDto(USERS_MANAGE, "Staff Users Management", "Settings & Users", "Owner only: create sub-users and toggle access")
     );
 
     private static final Map<String, String> TASK_LABEL_MAP;
     private static final Set<String> VIEW_TASKS = Set.of(
-            SITES_VIEW, PARTIES_VIEW, QUOTATIONS_VIEW, CHALLANS_VIEW,
-            INVENTORY_VIEW, INVOICES_VIEW, PAYMENTS_VIEW, REPORTS_VIEW, GST_REPORTS
+            SITES_VIEW, PARTIES_VIEW, PARTY_BALANCE_VIEW, QUOTATIONS_VIEW, CHALLANS_VIEW,
+            INVENTORY_VIEW, VENDOR_CHALLANS_VIEW, MASTER_DATA_VIEW,
+            INVOICES_VIEW, PAYMENTS_VIEW, REPORTS_VIEW, GST_REPORTS
     );
 
     static {

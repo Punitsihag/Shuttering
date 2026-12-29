@@ -147,6 +147,12 @@ public class CompanyErpController {
         Long cid = requireCompany(user).getId();
         Party p = partyRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Party not found."));
+        siteRepository.findByCompanyIdOrderByUpdatedAtDesc(cid).stream()
+                .filter(s -> id.equals(s.getPartyId()))
+                .forEach(s -> {
+                    s.setPartyId(null);
+                    siteRepository.save(s);
+                });
         partyRepository.delete(p);
         return ResponseEntity.ok(Map.of("message", "Party deleted."));
     }
@@ -157,6 +163,12 @@ public class CompanyErpController {
         taskPermissionService.requireTask(user, TaskPermissionService.PARTIES_MANAGE);
         Long cid = requireCompany(user).getId();
         long count = partyRepository.countByCompanyId(cid);
+        siteRepository.findByCompanyIdOrderByUpdatedAtDesc(cid).stream()
+                .filter(s -> s.getPartyId() != null)
+                .forEach(s -> {
+                    s.setPartyId(null);
+                    siteRepository.save(s);
+                });
         partyRepository.deleteByCompanyId(cid);
         return ResponseEntity.ok(Map.of("message", "Deleted " + count + " party record(s)."));
     }
@@ -234,8 +246,31 @@ public class CompanyErpController {
         Long cid = requireCompany(user).getId();
         Vendor v = vendorRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vendor not found."));
+        // Unlink vendor from any stock transactions first to prevent FK 500 error
+        stockTxRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream()
+                .filter(tx -> tx.getVendor() != null && id.equals(tx.getVendor().getId()))
+                .forEach(tx -> {
+                    tx.setVendor(null);
+                    stockTxRepository.save(tx);
+                });
         vendorRepository.delete(v);
         return ResponseEntity.ok(Map.of("message", "Vendor deleted."));
+    }
+
+    @DeleteMapping("/vendors/clear")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteAllVendors(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.VENDORS_MANAGE);
+        Long cid = requireCompany(user).getId();
+        stockTxRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream()
+                .filter(tx -> tx.getVendor() != null)
+                .forEach(tx -> {
+                    tx.setVendor(null);
+                    stockTxRepository.save(tx);
+                });
+        long count = vendorRepository.countByCompanyId(cid);
+        vendorRepository.deleteByCompanyId(cid);
+        return ResponseEntity.ok(Map.of("message", "Deleted " + count + " vendor(s)."));
     }
 
     // --- Quotation Table Configurations ---
@@ -532,18 +567,33 @@ public class CompanyErpController {
     @Transactional
     public ResponseEntity<Map<String, String>> deleteSite(
             @AuthenticationPrincipal AppUser user,
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean force) {
         taskPermissionService.requireTask(user, TaskPermissionService.SITES_MANAGE);
-        Long companyId = requireCompany(user).getId();
+        ShutteringCompany company = requireCompany(user);
+        Long companyId = company.getId();
         SiteAccount site = siteRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Site not found."));
-        boolean hasChallans = !challanRepository.findByCompanyIdAndSiteIdOrderByCreatedAtDesc(companyId, id).isEmpty();
-        boolean hasInvoices = invoiceRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
-                .anyMatch(inv -> inv.getSite() != null && id.equals(inv.getSite().getId()));
-        boolean hasPayments = paymentRecordRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
-                .anyMatch(pay -> pay.getSite() != null && id.equals(pay.getSite().getId()));
-        if (hasChallans || hasInvoices || hasPayments) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot delete site with linked challans, invoices, or payments. Delete them first or mark the site Closed.");
+        List<Challan> siteChallans = challanRepository.findByCompanyIdAndSiteIdOrderByCreatedAtDesc(companyId, id);
+        List<RentalInvoice> siteInvoices = invoiceRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                .filter(inv -> inv.getSite() != null && id.equals(inv.getSite().getId())).toList();
+        List<PaymentRecord> sitePayments = paymentRecordRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                .filter(pay -> pay.getSite() != null && id.equals(pay.getSite().getId())).toList();
+        List<OtherCharge> siteCharges = otherChargeRepository.findByCompanyIdAndSiteIdOrderByCreatedAtDesc(companyId, id);
+        if (!force && (!siteChallans.isEmpty() || !siteInvoices.isEmpty() || !sitePayments.isEmpty())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot delete site with linked challans, invoices, or payments. Use Force Delete as Owner to remove it.");
+        }
+        if (force) {
+            if (user.getStaffUserId() != null) {
+                taskPermissionService.requireTask(user, TaskPermissionService.OWNER_FORCE_DELETE);
+            }
+            for (PaymentRecord p : sitePayments) paymentRecordRepository.delete(p);
+            for (OtherCharge oc : siteCharges) otherChargeRepository.delete(oc);
+            for (RentalInvoice inv : siteInvoices) invoiceRepository.delete(inv);
+            for (Challan c : siteChallans) {
+                reverseChallanStock(company, c);
+                challanRepository.delete(c);
+            }
         }
         siteRepository.delete(site);
         return ResponseEntity.ok(Map.of("message", "Site deleted."));
@@ -782,14 +832,27 @@ public class CompanyErpController {
 
     @DeleteMapping("/inventory/{id}")
     @Transactional
-    public ResponseEntity<Map<String, String>> deleteInventoryItem(@AuthenticationPrincipal AppUser user, @PathVariable Long id) {
+    public ResponseEntity<Map<String, String>> deleteInventoryItem(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean force) {
         taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
         Long companyId = requireCompany(user).getId();
         InventoryItem item = inventoryRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Inventory item not found."));
-        if (item.getIssuedQty() > 0) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot delete an item currently issued to sites.");
+        List<Challan> linkedChallans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                .filter(c -> c.getInventoryItem() != null && id.equals(c.getInventoryItem().getId()))
+                .toList();
+        if (!force && (item.getIssuedQty() > 0 || !linkedChallans.isEmpty())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This item is linked to challans or currently issued. Use Force Delete as Owner to remove it.");
         }
+        if (force && user.getStaffUserId() != null) {
+            taskPermissionService.requireTask(user, TaskPermissionService.OWNER_FORCE_DELETE);
+        }
+        stockTxRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
+                .filter(tx -> tx.getInventoryItem() != null && id.equals(tx.getInventoryItem().getId()))
+                .forEach(stockTxRepository::delete);
+        for (Challan c : linkedChallans) challanRepository.delete(c);
         dailyStockEntryRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
         productionRecordRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
         inventoryRepository.delete(item);

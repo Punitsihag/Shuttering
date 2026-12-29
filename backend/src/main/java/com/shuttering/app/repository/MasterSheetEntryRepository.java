@@ -15,6 +15,7 @@ public interface MasterSheetEntryRepository extends JpaRepository<MasterSheetEnt
     long countByCompanyIdAndSheetMonth(Long companyId, String sheetMonth);
     void deleteByCompanyIdAndSheetMonth(Long companyId, String sheetMonth);
     void deleteByCompanyIdAndSheetMonthAndSection(Long companyId, String sheetMonth, String section);
+    void deleteByCompanyId(Long companyId);
 
     @Query("SELECT DISTINCT m.sheetMonth FROM MasterSheetEntry m WHERE m.company.id = :companyId ORDER BY m.sheetMonth DESC")
     List<String> findDistinctMonthsByCompanyId(@Param("companyId") Long companyId);

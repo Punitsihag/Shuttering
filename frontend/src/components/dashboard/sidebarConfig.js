@@ -54,6 +54,7 @@ export const SIDEBAR_GROUPS = [
       { id: 'delivery-challans', label: 'Issue Challans (F4)', icon: Truck },
       { id: 'receiving-challans', label: 'Receive Challans (F5)', icon: PackagePlus },
       { id: 'parties', label: 'Party Management (Alt+F3)', icon: Users },
+      { id: 'party-balance-sheet', label: 'Party Balance Sheet', icon: FileSpreadsheet },
       { id: 'daily-godown-stock', label: 'Godown Sheet (Excel)', icon: FileSpreadsheet },
       { id: 'production-log', label: 'Production Entries', icon: Factory },
     ],

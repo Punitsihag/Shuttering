@@ -49,6 +49,8 @@ public class CompanyReportsController {
     private final DailyStockEntryRepository dailyStockEntryRepository;
     private final DailyStockMetaRepository dailyStockMetaRepository;
     private final ProductionRecordRepository productionRecordRepository;
+    private final VendorChallanRepository vendorChallanRepository;
+    private final MasterSheetEntryRepository masterSheetEntryRepository;
     private final PasswordEncoder passwordEncoder;
     private final CloudinaryService cloudinaryService;
     private final TaskPermissionService taskPermissionService;
@@ -940,6 +942,8 @@ public class CompanyReportsController {
         dailyStockEntryRepository.deleteByCompanyId(cid);
         dailyStockMetaRepository.deleteByCompanyId(cid);
         productionRecordRepository.deleteByCompanyId(cid);
+        vendorChallanRepository.deleteByCompanyId(cid);
+        masterSheetEntryRepository.deleteByCompanyId(cid);
         agreementRepository.deleteByCompanyId(cid);
         quotationRepository.deleteByCompanyId(cid);
         quotationTableConfigRepository.deleteByCompanyId(cid);

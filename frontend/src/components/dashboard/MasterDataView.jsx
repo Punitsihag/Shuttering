@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import ExcelJS from 'exceljs';
 import {
   ArrowLeft,
   Calendar,
@@ -543,6 +542,7 @@ async function fetchLogoPngBase64() {
 }
 
 async function exportMasterSheetExcel(month, entries) {
+  const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'SKYWINN SCAFFOLDING AND SHUTTERING CHANDIGARH';
   const monthLabel = formatMonthLabel(month);

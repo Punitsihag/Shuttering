@@ -51,7 +51,7 @@ export function DailyGodownStockView({
   onInventoryChanged,
   onGoToProduction,
 }) {
-  const canManageStock = hasTaskPermission(user, 'INVENTORY_MANAGE');
+  const canManageStock = hasTaskPermission(user, 'DAILY_STOCK_EDIT');
   const [stockDate, setStockDate] = useState(() => localIsoDate());
   const [sheet, setSheet] = useState(null);
   const [loading, setLoading] = useState(true);

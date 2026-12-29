@@ -1,5 +1,3 @@
-import ExcelJS from 'exceljs';
-
 const DEFAULT_COMPANY = {
   name: 'SKYWINN SCAFFOLDING AND SHUTTERING',
   gstin: '03AFMFS9648M1Z5',
@@ -154,7 +152,7 @@ function buildChallanData(lines, ctx = {}) {
 
   return {
     isReceive,
-    docTitle: isReceive ? 'RECEIVED GOODS' : 'DELIVERY CHALLAN',
+    docTitle: first.customDocTitle || (isReceive ? 'RECEIVED GOODS' : 'DELIVERY CHALLAN'),
     tagCode: isReceive ? 'RH' : 'IH',
     companyName: DEFAULT_COMPANY.name,
     companyGstin: ctx.user?.gstin || DEFAULT_COMPANY.gstin,
@@ -786,6 +784,7 @@ export async function exportChallanExcel(challanGroups, ctx = {}) {
   const groups = Array.isArray(challanGroups?.[0]) ? challanGroups : [challanGroups];
   if (!groups.length || !groups[0]?.length) return;
 
+  const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = DEFAULT_COMPANY.name;
   wb.created = new Date();

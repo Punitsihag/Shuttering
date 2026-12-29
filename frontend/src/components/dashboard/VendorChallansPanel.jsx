@@ -1,0 +1,398 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Edit2,
+  Plus,
+  Printer,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { apiRequest } from '../../api/client';
+import { exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
+import { hasTaskPermission } from '../../constants/taskPermissions';
+
+const TYPE_META = {
+  PURCHASE: { label: 'Purchased Material', docTitle: 'PURCHASED MATERIAL', prefix: 'PC-', badge: 'bg-blue-100 text-blue-800' },
+  RENTAL_IN: { label: 'Rental Material', docTitle: 'RENTAL MATERIAL', prefix: 'RM-', badge: 'bg-amber-100 text-amber-800' },
+  RETURN_VENDOR: { label: 'Return to Vendor', docTitle: 'RETURN TO VENDOR', prefix: 'RV-', badge: 'bg-rose-100 text-rose-800' },
+};
+
+function toStandardChallanShape(lines, type) {
+  const meta = TYPE_META[type] || TYPE_META.PURCHASE;
+  return lines.map((l) => ({
+    ...l,
+    partyName: l.vendorName,
+    siteName: meta.docTitle,
+    ratePerDay: l.ratePerUnit,
+    type: type === 'RETURN_VENDOR' ? 'ISSUE' : 'RECEIVE',
+    customDocTitle: meta.docTitle,
+  }));
+}
+
+function VendorChallanModal({ type, vendors, inventory, existingChallans, onClose, onSaved }) {
+  const meta = TYPE_META[type];
+  const [vendorId, setVendorId] = useState(vendors[0]?.id ? String(vendors[0].id) : '');
+  const [vendorName, setVendorName] = useState(vendors[0]?.name || '');
+  const [returnSourceType, setReturnSourceType] = useState('PURCHASE');
+  const [challanNumber, setChallanNumber] = useState(() => {
+    const used = new Set(existingChallans.map((c) => c.challanNumber));
+    let i = 1;
+    while (used.has(`${meta.prefix}${String(i).padStart(3, '0')}`)) i += 1;
+    return `${meta.prefix}${String(i).padStart(3, '0')}`;
+  });
+  const [challanDate, setChallanDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [hsnCode, setHsnCode] = useState('730890');
+  const [cartage, setCartage] = useState('');
+  const [estimateValue, setEstimateValue] = useState('');
+  const [estimateWeight, setEstimateWeight] = useState('');
+  const [vehicleNo, setVehicleNo] = useState('');
+  const [transporterName, setTransporterName] = useState('');
+  const [driverMobile, setDriverMobile] = useState('');
+  const [ewayBillNo, setEwayBillNo] = useState('');
+  const [draftItemId, setDraftItemId] = useState('');
+  const [draftQty, setDraftQty] = useState('');
+  const [draftRate, setDraftRate] = useState('');
+  const [rows, setRows] = useState([]);
+  const [saving, setSaving] = useState(false);
+
+  const addLine = () => {
+    const inv = inventory.find((i) => String(i.id) === draftItemId);
+    if (!inv || Number(draftQty) <= 0) return;
+    setRows((prev) => [
+      ...prev,
+      { uid: `${Date.now()}-${Math.random()}`, inventoryItemId: inv.id, itemName: inv.itemName, quantity: Number(draftQty), ratePerUnit: Number(draftRate || 0) },
+    ]);
+    setDraftItemId('');
+    setDraftQty('');
+    setDraftRate('');
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    let finalRows = [...rows];
+    if (finalRows.length === 0 && draftItemId && Number(draftQty) > 0) {
+      const inv = inventory.find((i) => String(i.id) === draftItemId);
+      if (inv) {
+        finalRows = [{ inventoryItemId: inv.id, itemName: inv.itemName, quantity: Number(draftQty), ratePerUnit: Number(draftRate || 0) }];
+      }
+    }
+    if (finalRows.length === 0) {
+      alert('Please add at least one item.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiRequest('/api/company/vendor-challans/batch', {
+        method: 'POST',
+        body: JSON.stringify({
+          vendorId: vendorId ? Number(vendorId) : null,
+          vendorName: vendorName || 'Vendor',
+          challanType: type,
+          returnSourceType,
+          challanNumber: challanNumber.trim() || undefined,
+          challanDate,
+          hsnCode: hsnCode || '730890',
+          transportCharge: cartage ? Number(cartage) : 0,
+          estimateValue: estimateValue !== '' ? Number(estimateValue) : null,
+          estimateWeight: estimateWeight !== '' ? Number(estimateWeight) : null,
+          vehicleNo,
+          transporterName,
+          driverMobile,
+          ewayBillNo,
+          items: finalRows.map((r) => ({ inventoryItemId: r.inventoryItemId, quantity: r.quantity, ratePerUnit: r.ratePerUnit })),
+        }),
+      });
+      await onSaved();
+      onClose();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="bg-[#0b2c59] text-white px-5 py-3.5 flex items-center justify-between">
+          <h3 className="text-base font-bold">{meta.docTitle} CHALLAN</h3>
+          <button type="button" onClick={onClose} className="text-white/80 hover:text-white cursor-pointer"><X size={20} /></button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto space-y-4 text-sm text-[#223354]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold mb-1">Select Vendor / Party</label>
+              <select
+                value={vendorId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setVendorId(id);
+                  const found = vendors.find((v) => String(v.id) === id);
+                  if (found) setVendorName(found.name);
+                }}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+              >
+                <option value="">Manual Name...</option>
+                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">Vendor / Party Name *</label>
+              <input type="text" required value={vendorName} onChange={(e) => setVendorName(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">Date</label>
+              <input type="date" value={challanDate} onChange={(e) => setChallanDate(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+          </div>
+
+          {type === 'RETURN_VENDOR' && (
+            <div className="flex items-center gap-4 text-xs font-bold bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+              <span>Returning which material?</span>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" checked={returnSourceType === 'PURCHASE'} onChange={() => setReturnSourceType('PURCHASE')} />
+                Purchased Material
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" checked={returnSourceType === 'RENTAL_IN'} onChange={() => setReturnSourceType('RENTAL_IN')} />
+                Rental / Hired Material
+              </label>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
+            <div>
+              <label className="block text-xs font-bold mb-1">Challan No.</label>
+              <input type="text" value={challanNumber} onChange={(e) => setChallanNumber(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold bg-white" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">HSN Code</label>
+              <input type="text" value={hsnCode} onChange={(e) => setHsnCode(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">Cartage (₹)</label>
+              <input type="number" min="0" step="0.01" value={cartage} onChange={(e) => setCartage(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">Estimate Value (₹)</label>
+              <input type="number" min="0" step="0.01" value={estimateValue} onChange={(e) => setEstimateValue(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1">Kata Parchi Wt (KG)</label>
+              <input type="number" min="0" step="0.01" value={estimateWeight} onChange={(e) => setEstimateWeight(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+            <div className="sm:col-span-5">
+              <label className="block text-xs font-bold mb-1">Select Item *</label>
+              <select value={draftItemId} onChange={(e) => setDraftItemId(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                <option value="">Choose item...</option>
+                {inventory.map((i) => <option key={i.id} value={i.id}>{i.itemName} (Avail: {i.availableQty})</option>)}
+              </select>
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-xs font-bold mb-1">Qty *</label>
+              <input type="number" min="1" value={draftQty} onChange={(e) => setDraftQty(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold mb-1">Rate (₹)</label>
+              <input type="number" min="0" step="0.01" value={draftRate} onChange={(e) => setDraftRate(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+            </div>
+            <div className="sm:col-span-2">
+              <button type="button" onClick={addLine} className="w-full h-[38px] bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold cursor-pointer">+ Add</button>
+            </div>
+          </div>
+
+          {rows.length > 0 && (
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-100 font-bold"><tr><th className="px-3 py-2">Item</th><th className="px-3 py-2">Qty</th><th className="px-3 py-2">Rate</th><th className="px-3 py-2 text-right">Remove</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rows.map((r) => (
+                    <tr key={r.uid}>
+                      <td className="px-3 py-1.5 font-semibold">{r.itemName}</td>
+                      <td className="px-3 py-1.5">{r.quantity}</td>
+                      <td className="px-3 py-1.5">₹{r.ratePerUnit}</td>
+                      <td className="px-3 py-1.5 text-right"><button type="button" onClick={() => setRows((p) => p.filter((x) => x.uid !== r.uid))} className="text-red-600 cursor-pointer"><Trash2 size={14} /></button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <input type="text" placeholder="Vehicle No." value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg" />
+            <input type="text" placeholder="Driver Name" value={transporterName} onChange={(e) => setTransporterName(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg" />
+            <input type="text" placeholder="Driver Mobile" value={driverMobile} onChange={(e) => setDriverMobile(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg" />
+            <input type="text" placeholder="E-Way Bill No." value={ewayBillNo} onChange={(e) => setEwayBillNo(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg" />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" onClick={onClose} className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-bold cursor-pointer">Cancel</button>
+            <button type="submit" disabled={saving} className="px-5 py-2 bg-[#1261d4] hover:bg-[#0e4ead] text-white rounded-lg text-xs font-bold cursor-pointer disabled:opacity-60">
+              {saving ? 'Saving...' : 'Save Challan'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default function VendorChallansPanel({
+  type, // 'PURCHASE' | 'RENTAL_IN' | 'RETURN_VENDOR'
+  user,
+  vendors = [],
+  inventory = [],
+  settings,
+  onInventoryChanged,
+}) {
+  const [list, setList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showAdd, setShowAdd] = useState(false);
+  const canManage = hasTaskPermission(user, 'VENDOR_CHALLANS_MANAGE');
+  const meta = TYPE_META[type];
+
+  const loadList = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await apiRequest(`/api/company/vendor-challans?type=${type}`);
+      setList(data || []);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [type]);
+
+  useEffect(() => { loadList(); }, [loadList]);
+
+  const grouped = useMemo(() => {
+    const map = new Map();
+    for (const c of list) {
+      const k = c.challanNumber || String(c.id);
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(c);
+    }
+    return Array.from(map.values());
+  }, [list]);
+
+  const exportCtx = {
+    mode: type === 'RETURN_VENDOR' ? 'OUT' : 'IN',
+    settings,
+    user,
+    inventoryMap: new Map(inventory.map((i) => [i.id, i])),
+  };
+
+  const handleDeleteGroup = async (challanNumber) => {
+    if (!window.confirm(`Delete ${meta.label} challan ${challanNumber} and restore godown stock?`)) return;
+    try {
+      await apiRequest(`/api/company/vendor-challans/group?challanNumber=${encodeURIComponent(challanNumber)}&type=${type}`, { method: 'DELETE' });
+      await loadList();
+      await onInventoryChanged?.();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (!window.confirm(`Delete ALL ${meta.label} challans and restore godown stock?`)) return;
+    try {
+      const res = await apiRequest(`/api/company/vendor-challans/clear?type=${type}`, { method: 'DELETE' });
+      if (res?.message) alert(res.message);
+      await loadList();
+      await onInventoryChanged?.();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${meta.badge}`}>{meta.docTitle}</span>
+          <span className="text-xs text-slate-500">{grouped.length} challan(s)</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {canManage && (
+            <>
+              <button type="button" disabled={grouped.length === 0} onClick={handleClearAll} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 text-xs font-bold cursor-pointer">
+                <Trash2 size={13} /> Delete All
+              </button>
+              <button type="button" onClick={() => setShowAdd(true)} className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#2ea043] hover:bg-[#27893a] text-white text-xs font-bold cursor-pointer">
+                <Plus size={14} /> Add {meta.label}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-lg border border-slate-200 overflow-x-auto">
+        {loading ? (
+          <div className="p-8 text-center text-sm text-slate-500">Loading...</div>
+        ) : (
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="bg-[#0b2c59] text-white text-xs font-bold uppercase">
+                <th className="px-4 py-2.5">Challan No</th>
+                <th className="px-4 py-2.5">Date</th>
+                <th className="px-4 py-2.5">Vendor / Party</th>
+                <th className="px-4 py-2.5 text-right">Total Qty</th>
+                <th className="px-4 py-2.5 text-right">Kata Wt</th>
+                <th className="px-4 py-2.5 text-right">Actions &amp; Download</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {grouped.length === 0 ? (
+                <tr><td colSpan={6} className="py-10 text-center text-xs text-slate-400">No {meta.label} challans yet.</td></tr>
+              ) : (
+                grouped.map((lines) => {
+                  const f = lines[0];
+                  const totQty = lines.reduce((s, x) => s + Number(x.quantity || 0), 0);
+                  const stdLines = toStandardChallanShape(lines, type);
+                  return (
+                    <tr key={f.challanNumber} className="hover:bg-slate-50">
+                      <td className="px-4 py-2.5 font-mono font-bold text-[#0d2c54]">
+                        {f.challanNumber}
+                        <div className="text-[11px] font-sans font-normal text-slate-500">
+                          {lines.length === 1 ? `${f.itemName} × ${f.quantity}` : `${lines.length} items`}
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-xs">{f.challanDate}</td>
+                      <td className="px-4 py-2.5 font-semibold">{f.vendorName}</td>
+                      <td className="px-4 py-2.5 text-right font-bold">{totQty} PCS</td>
+                      <td className="px-4 py-2.5 text-right text-xs">{f.estimateWeight ? `${f.estimateWeight} KG` : '—'}</td>
+                      <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                        <button type="button" onClick={() => exportChallanExcel(stdLines, exportCtx)} className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer">Excel</button>
+                        <button type="button" onClick={() => exportChallanPdf(stdLines, exportCtx)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-[#0d2c54] border border-blue-200 text-xs font-bold cursor-pointer"><Printer size={12} /> PDF</button>
+                        {canManage && (
+                          <button type="button" onClick={() => handleDeleteGroup(f.challanNumber)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold cursor-pointer"><Trash2 size={12} /> Delete</button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {showAdd && (
+        <VendorChallanModal
+          type={type}
+          vendors={vendors}
+          inventory={inventory}
+          existingChallans={list}
+          onClose={() => setShowAdd(false)}
+          onSaved={async () => {
+            await loadList();
+            await onInventoryChanged?.();
+          }}
+        />
+      )}
+    </div>
+  );
+}

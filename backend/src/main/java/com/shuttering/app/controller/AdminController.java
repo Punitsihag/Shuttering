@@ -44,6 +44,11 @@ public class AdminController {
     private final StaffUserRepository staffUserRepository;
     private final PlatformBrandingRepository brandingRepository;
     private final AuditLogRepository auditLogRepository;
+    private final DailyStockEntryRepository dailyStockEntryRepository;
+    private final DailyStockMetaRepository dailyStockMetaRepository;
+    private final ProductionRecordRepository productionRecordRepository;
+    private final VendorChallanRepository vendorChallanRepository;
+    private final MasterSheetEntryRepository masterSheetEntryRepository;
     private final CloudinaryService cloudinaryService;
     private final TaskPermissionService taskPermissionService;
     private final AuditLogService auditLogService;
@@ -392,6 +397,11 @@ public class AdminController {
         invoiceRepository.deleteByCompanyId(id);
         saleInvoiceRepository.deleteByCompanyId(id);
         stockTxRepository.deleteByCompanyId(id);
+        dailyStockEntryRepository.deleteByCompanyId(id);
+        dailyStockMetaRepository.deleteByCompanyId(id);
+        productionRecordRepository.deleteByCompanyId(id);
+        vendorChallanRepository.deleteByCompanyId(id);
+        masterSheetEntryRepository.deleteByCompanyId(id);
         agreementRepository.deleteByCompanyId(id);
         quotationRepository.deleteByCompanyId(id);
         quotationTableConfigRepository.deleteByCompanyId(id);

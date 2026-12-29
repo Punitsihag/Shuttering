@@ -1,5 +1,3 @@
-import ExcelJS from 'exceljs';
-
 export const EXPORT_COMPANY_NAME = 'SKYWINN SCAFFOLDING AND SHUTTERING CHANDIGARH';
 export const DEFAULT_EXPORT_LOGO_PNG = '/images/brand-logo.png';
 export const DEFAULT_EXPORT_LOGO_SVG = '/images/brand-logo.svg';
@@ -173,6 +171,7 @@ export async function exportBrandedExcel(filename, headers, rows, options = {}) 
   const title = options.title || filename.replace(/\.(csv|xlsx)$/i, '').replace(/[-_]+/g, ' ').toUpperCase();
   const reportDate = options.reportDate || new Date().toISOString().slice(0, 10);
 
+  const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
   workbook.creator = EXPORT_COMPANY_NAME;
   workbook.created = new Date();
@@ -233,6 +232,7 @@ export async function exportBrandedExcel(filename, headers, rows, options = {}) 
  */
 export async function exportDailyStockExcel(sheet, reportDate) {
   const date = reportDate || sheet?.stockDate || new Date().toISOString().slice(0, 10);
+  const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
   workbook.creator = EXPORT_COMPANY_NAME;
   workbook.created = new Date();
@@ -664,6 +664,7 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl) {
  */
 export async function parseDailyStockExcelFile(file) {
   const buf = await file.arrayBuffer();
+  const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
   // Use the last worksheet (latest daily report tab)

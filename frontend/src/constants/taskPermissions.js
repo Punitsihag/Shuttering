@@ -1,21 +1,30 @@
 export const TASK_DEFINITIONS = [
   { key: 'SITES_VIEW', label: 'View Sites', group: 'Sites & Parties', description: 'View active/closed sites and pending stock summary' },
-  { key: 'SITES_MANAGE', label: 'Add / Update Sites', group: 'Sites & Parties', description: 'Create sites and close/reopen site accounts' },
+  { key: 'SITES_MANAGE', label: 'Add / Edit / Delete Sites', group: 'Sites & Parties', description: 'Create, edit, delete, and close/reopen site accounts' },
   { key: 'PARTIES_VIEW', label: 'View Parties', group: 'Sites & Parties', description: 'View customer party directory' },
   { key: 'PARTIES_MANAGE', label: 'Add / Edit / Delete Parties', group: 'Sites & Parties', description: 'Create, update, or delete parties' },
+  { key: 'PARTY_BALANCE_VIEW', label: 'View Party Balance Sheet', group: 'Sites & Parties', description: 'Access live party-wise dispatch, return & balance sheet' },
   { key: 'QUOTATIONS_VIEW', label: 'View Quotations & Agreements', group: 'Sites & Parties', description: 'View quotations, table configs, and agreements' },
   { key: 'QUOTATIONS_MANAGE', label: 'Manage Quotations & Agreements', group: 'Sites & Parties', description: 'Create, clone, convert, or delete quotations & agreements' },
 
   { key: 'CHALLANS_VIEW', label: 'View Challans', group: 'Challans & Transfers', description: 'View delivery and receiving challan registers' },
-  { key: 'CHALLANS_ISSUE', label: 'Issue Items (F4)', group: 'Challans & Transfers', description: 'Create delivery challans to issue stock to sites' },
-  { key: 'CHALLANS_RECEIVE', label: 'Receive / Excess Items (F5)', group: 'Challans & Transfers', description: 'Record material returns and excess returns' },
+  { key: 'CHALLANS_ISSUE', label: 'Issue Items (F4)', group: 'Challans & Transfers', description: 'Create, edit, or delete delivery challans' },
+  { key: 'CHALLANS_RECEIVE', label: 'Receive / Excess Items (F5)', group: 'Challans & Transfers', description: 'Create, edit, or delete material returns' },
   { key: 'CHALLANS_LOST', label: 'Lost / Damaged Items (F6)', group: 'Challans & Transfers', description: 'Record lost or damaged items at sites' },
   { key: 'SITE_TRANSFER', label: 'Site-to-Site Transfer', group: 'Challans & Transfers', description: 'Transfer rented stock between sites' },
 
   { key: 'INVENTORY_VIEW', label: 'View Godown Stock & History', group: 'Inventory & Vendors', description: 'View godown items, daily stock sheet, and stock transactions' },
   { key: 'INVENTORY_MANAGE', label: 'Manage Categories, Items & Stock', group: 'Inventory & Vendors', description: 'Add/edit/delete categories, products, received/issued stock' },
+  { key: 'DAILY_STOCK_EDIT', label: 'Edit Daily Godown Sheet', group: 'Inventory & Vendors', description: 'Edit opening, received, and issued values on daily Excel sheet' },
   { key: 'PRODUCTION_MANAGE', label: 'Manage Production Entries', group: 'Inventory & Vendors', description: 'Record and delete daily workshop production items' },
   { key: 'VENDORS_MANAGE', label: 'Manage Vendors', group: 'Inventory & Vendors', description: 'View, add, edit, and delete material vendors' },
+  { key: 'VENDOR_CHALLANS_VIEW', label: 'View Vendor Challans', group: 'Inventory & Vendors', description: 'View purchase, rental material & return-to-vendor challans' },
+  { key: 'VENDOR_CHALLANS_MANAGE', label: 'Manage Vendor Challans', group: 'Inventory & Vendors', description: 'Create, edit, delete purchase, rental & return-to-vendor challans' },
+
+  { key: 'MASTER_DATA_VIEW', label: 'View Master Data Sheet', group: 'Master Data & Reports', description: 'View monthly master sheet & production tracker' },
+  { key: 'MASTER_DATA_MANAGE', label: 'Manage Master Data Sheet', group: 'Master Data & Reports', description: 'Add, edit, delete, import, or clear monthly master data rows' },
+  { key: 'REPORTS_VIEW', label: 'View Reports & Registers', group: 'Master Data & Reports', description: 'View daily register, monthly billing, and rent charts' },
+  { key: 'GST_REPORTS', label: 'View GSTR-1 & GSTR-3B Reports', group: 'Master Data & Reports', description: 'Access GST filing reports' },
 
   { key: 'INVOICES_VIEW', label: 'View Rental Invoices', group: 'Billing & Payments', description: 'View rental invoice register and usage bills' },
   { key: 'INVOICES_CREATE', label: 'Create Rental & Bulk Invoices (F10)', group: 'Billing & Payments', description: 'Generate single or bulk rental invoices' },
@@ -24,15 +33,15 @@ export const TASK_DEFINITIONS = [
   { key: 'OTHER_CHARGES', label: 'Add Other Charges (F9)', group: 'Billing & Payments', description: 'Add loading, transport, or security charges' },
   { key: 'SALE_INVOICES', label: 'Manage Sale Invoices', group: 'Billing & Payments', description: 'View, create, mark paid, and delete sale invoices' },
 
-  { key: 'REPORTS_VIEW', label: 'View Reports & Registers', group: 'Reports & GST', description: 'View daily register, monthly billing, and rent charts' },
-  { key: 'GST_REPORTS', label: 'View GSTR-1 & GSTR-3B Reports', group: 'Reports & GST', description: 'Access GST filing reports' },
-
   { key: 'SETTINGS_MANAGE', label: 'Business Profile & Settings', group: 'Settings & Users', description: 'Update company profile, logo/signature, and settings' },
   { key: 'IMPORT_DATA', label: 'Import / Clear Data', group: 'Settings & Users', description: 'Bulk CSV import or clear workspace records' },
+  { key: 'OWNER_FORCE_DELETE', label: 'Force Delete Linked Items / Sites', group: 'Settings & Users', description: 'Delete any item or site even if linked to challans or bills' },
   { key: 'USERS_MANAGE', label: 'Staff Users Management', group: 'Settings & Users', description: 'Owner only: create sub-users and toggle access' },
 ];
 
 export const SIDEBAR_TASK_MAP = {
+  'master-data': 'MASTER_DATA_VIEW',
+  'party-balance-sheet': 'PARTY_BALANCE_VIEW',
   sites: 'SITES_VIEW',
   parties: 'PARTIES_VIEW',
   quotations: 'QUOTATIONS_VIEW',
@@ -84,6 +93,10 @@ export function hasTaskPermission(user, taskKey) {
   if (user.role === 'ADMIN') return true;
   // Sub-users can NEVER access USERS_MANAGE (owner-only).
   if (taskKey === 'USERS_MANAGE' && user.isStaffAccount) return false;
+  // Force delete defaults to Owner-only unless explicitly toggled ON for sub-user
+  if (taskKey === 'OWNER_FORCE_DELETE' && user.isStaffAccount) {
+    return Boolean(user.allowedTasks?.OWNER_FORCE_DELETE);
+  }
   if (!user.allowedTasks || typeof user.allowedTasks !== 'object') return true;
   if (Object.prototype.hasOwnProperty.call(user.allowedTasks, taskKey)) {
     return Boolean(user.allowedTasks[taskKey]);
