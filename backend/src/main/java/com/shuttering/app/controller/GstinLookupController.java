@@ -79,6 +79,7 @@ public class GstinLookupController {
 
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
 
     private final PartyRepository partyRepository;
@@ -239,15 +240,16 @@ public class GstinLookupController {
                     ));
                 } catch (Exception ex) {
                     log.warn("Live GSTIN lookup failed for {} (provider={}): {}", gstin, provider, ex.getMessage());
+                    String errHint = ex.getMessage() != null && ex.getMessage().startsWith("GST API:")
+                            ? ex.getMessage().substring(8).trim()
+                            : "Live GST lookup could not connect — check your API key in Software Settings or edit manually.";
                     return ResponseEntity.ok(new GstinLookupResponse(
                             false, validFormat, checksumValid, looksWrong,
                             looksWrong ? (!validFormat ? "INVALID_FORMAT" : "INVALID_CHECKSUM") : "UNVERIFIED",
                             "OFFLINE_DECODE", gstin, pan, stateCode, stateName, stateWithCode,
                             "", "", "", "", "", "", "", "", "", "", "", "", "",
                             true, GST_PORTAL_URL,
-                            looksWrong
-                                    ? wrongReason
-                                    : "PAN & State auto-filled. Live GST lookup could not connect — check your API key in Software Settings or edit manually."
+                            looksWrong ? wrongReason : "PAN & State auto-filled. " + errHint
                     ));
                 }
             }
@@ -294,6 +296,15 @@ public class GstinLookupController {
         HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() == 404) {
             return null;
+        }
+        if (response.statusCode() == 401 || response.statusCode() == 403) {
+            throw new IllegalStateException("GST API: Invalid API key — please check the key saved in Software Settings.");
+        }
+        if (response.statusCode() == 402) {
+            throw new IllegalStateException("GST API: Free quota/credits exhausted on your API provider account.");
+        }
+        if (response.statusCode() == 429) {
+            throw new IllegalStateException("GST API: Rate limit reached — wait a moment and click Fetch again.");
         }
         if (response.statusCode() < 200 || response.statusCode() >= 300 || isBlank(response.body())) {
             throw new IllegalStateException("HTTP " + response.statusCode());
@@ -347,6 +358,15 @@ public class GstinLookupController {
             stcd = firstNonBlank(addr.path("stcd").asString(""), addr.path("state").asString(""));
         } else if (addr.isString()) {
             addr1 = addr.asString("").trim();
+        }
+        if (isBlank(pincode)) {
+            pincode = firstNonBlank(data.path("pincode").asString(""), data.path("pncd").asString(""));
+        }
+        if (isBlank(place)) {
+            place = firstNonBlank(data.path("city").asString(""), data.path("district").asString(""), data.path("dst").asString(""));
+        }
+        if (isBlank(stcd)) {
+            stcd = firstNonBlank(data.path("state").asString(""), data.path("stcd").asString(""));
         }
         if (isBlank(addr1) && isBlank(addr2)) {
             String flat = firstNonBlank(
