@@ -9,5 +9,6 @@ import java.util.Optional;
 public interface VendorRepository extends JpaRepository<Vendor, Long> {
     List<Vendor> findByCompanyIdOrderByCreatedAtDesc(Long companyId);
     Optional<Vendor> findByIdAndCompanyId(Long id, Long companyId);
+    long countByCompanyId(Long companyId);
     void deleteByCompanyId(Long companyId);
 }
