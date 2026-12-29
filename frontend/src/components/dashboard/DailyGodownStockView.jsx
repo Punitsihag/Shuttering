@@ -878,6 +878,7 @@ export function ProductionLogView({
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const [filterDate, setFilterDate] = useState('');
+  const [search, setSearch] = useState('');
   const [form, setForm] = useState({
     inventoryItemId: '',
     productionDate: localIsoDate(),
@@ -909,6 +910,16 @@ export function ProductionLogView({
     loadRecords();
   }, [loadRecords]);
 
+  const filteredRecords = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return records;
+    return records.filter((r) =>
+      `${r.itemName || ''} ${r.category || ''} ${r.batchNo || ''} ${r.notes || ''} ${r.productionDate || ''} ${r.createdBy || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [records, search]);
+
   const selectedItem = useMemo(
     () => (inventory || []).find((i) => String(i.id) === String(form.inventoryItemId)),
     [inventory, form.inventoryItemId]
@@ -919,7 +930,7 @@ export function ProductionLogView({
   const summary = useMemo(() => {
     const today = localIsoDate();
     let todayQty = 0, todayWt = 0, totalQty = 0, totalWt = 0;
-    for (const r of records) {
+    for (const r of filteredRecords) {
       totalQty += Number(r.quantity || 0);
       totalWt += Number(r.totalWeightKg || 0);
       if (r.productionDate === today) {
@@ -928,7 +939,7 @@ export function ProductionLogView({
       }
     }
     return { todayQty, todayWt, totalQty, totalWt };
-  }, [records]);
+  }, [filteredRecords]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -1000,6 +1011,16 @@ export function ProductionLogView({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search item, category, batch..."
+              className="pl-8 pr-3 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white w-52"
+            />
+          </div>
           <input
             type="date"
             value={filterDate}
@@ -1030,7 +1051,7 @@ export function ProductionLogView({
               exportBrandedExcel(
                 `SKYWINN-Production-Report-${filterDate || localIsoDate()}.xlsx`,
                 ['Date', 'Item Name', 'Category', 'Quantity (Pcs)', 'Wt/Pc (kg)', 'Total Wt (kg)', 'Batch No', 'Notes', 'Entered By'],
-                records.map((r) => [
+                filteredRecords.map((r) => [
                   r.productionDate,
                   r.itemName,
                   r.category,
@@ -1054,7 +1075,7 @@ export function ProductionLogView({
               exportBrandedPdf(
                 'Workshop Production Report',
                 ['Date', 'Item Name', 'Category', 'Qty (Pcs)', 'Wt/Pc (kg)', 'Total Wt (kg)', 'Batch', 'Notes'],
-                records.map((r) => [
+                filteredRecords.map((r) => [
                   formatReportDate(r.productionDate),
                   r.itemName,
                   r.category,
@@ -1199,10 +1220,10 @@ export function ProductionLogView({
             <tbody className="divide-y divide-slate-200">
               {loading ? (
                 <tr><td colSpan={8} className="py-10 text-center text-slate-500">Loading production records...</td></tr>
-              ) : records.length === 0 ? (
-                <tr><td colSpan={8} className="py-10 text-center text-slate-500">No production entries recorded yet.</td></tr>
+              ) : filteredRecords.length === 0 ? (
+                <tr><td colSpan={8} className="py-10 text-center text-slate-500">{records.length === 0 ? 'No production entries recorded yet.' : 'No matching production entries.'}</td></tr>
               ) : (
-                records.map((r) => (
+                filteredRecords.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td className="px-3 py-2 font-semibold whitespace-nowrap">{formatReportDate(r.productionDate)}</td>
                     <td className="px-3 py-2 font-bold text-[#01276B]">{r.itemName}</td>

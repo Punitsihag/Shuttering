@@ -12,7 +12,7 @@ import {
 import { apiRequest } from '../../api/client';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 import { exportBrandedPdf, EXPORT_COMPANY_NAME, formatReportDate } from '../../utils/exportUtils';
-import { buildVendorChallanExport, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
+import { buildVendorChallanExport, compareChallanNumberAsc, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
 
 function n(v) {
   const num = Number(v);
@@ -102,18 +102,20 @@ export default function VendorBalanceSheetView({
 
   const filteredChallans = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return challans.filter((c) => {
-      if (selectedVendor !== 'ALL' && (c.vendorName || '').trim().toLowerCase() !== selectedVendor.toLowerCase()) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        (c.vendorName || '').toLowerCase().includes(q) ||
-        (c.itemName || '').toLowerCase().includes(q) ||
-        (c.challanNumber || '').toLowerCase().includes(q) ||
-        (c.vehicleNo || '').toLowerCase().includes(q)
-      );
-    });
+    return challans
+      .filter((c) => {
+        if (selectedVendor !== 'ALL' && (c.vendorName || '').trim().toLowerCase() !== selectedVendor.toLowerCase()) {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          (c.vendorName || '').toLowerCase().includes(q) ||
+          (c.itemName || '').toLowerCase().includes(q) ||
+          (c.challanNumber || '').toLowerCase().includes(q) ||
+          (c.vehicleNo || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => compareChallanNumberAsc(a.challanNumber, b.challanNumber));
   }, [challans, selectedVendor, search]);
 
   // Aggregate item-wise balance rows for selected vendor (or all vendors)

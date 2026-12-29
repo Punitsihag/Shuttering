@@ -10,11 +10,13 @@ import {
   Mail,
   Plus,
   Printer,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { formatLookupAddress } from '../../utils/gstinHelper';
+import { compareChallanNumberAsc } from '../../utils/challanExport';
 import GstinLookupInput from './GstinLookupInput';
 
 const DATE_PRESETS = [
@@ -323,16 +325,20 @@ export function DailyRegisterReportView({
 /* ============================================================================
  * 2 & 3. DELIVERY / RECEIVING CHALLAN REGISTERS (/more/all-challans/OUT|IN)
  * ==========================================================================*/
-function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
+function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDeleteLine }) {
   const first = lines[0] || {};
   const isIssue = String(first.type || '').toUpperCase() === 'ISSUE';
+  const lineIds = useMemo(() => new Set(lines.map((l) => l.id)), [lines]);
+  const firstEstVal = lines.find((x) => x.estimateValue != null && Number(x.estimateValue) > 0)?.estimateValue ?? '';
+  const firstEstWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight ?? '';
+  const firstTransport = lines.find((x) => Number(x.transportCharge || 0) > 0)?.transportCharge ?? (first.transportCharge ?? '');
   const [header, setHeader] = useState({
     challanNumber: first.challanNumber || '',
     challanDate: first.challanDate || '',
     hsnCode: first.hsnCode || '730890',
-    transportCharge: first.transportCharge ?? '',
-    estimateValue: first.estimateValue ?? '',
-    estimateWeight: first.estimateWeight ?? '',
+    transportCharge: firstTransport,
+    estimateValue: firstEstVal,
+    estimateWeight: firstEstWt,
     vehicleNo: first.vehicleNo || '',
     transporterName: first.transporterName || '',
     driverMobile: first.driverMobile || '',
@@ -354,10 +360,26 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
   );
   const [saving, setSaving] = useState(false);
 
+  const duplicateChallan = useMemo(() => {
+    const q = header.challanNumber.trim().toLowerCase();
+    if (!q) return null;
+    return (allChallans || []).find(
+      (c) => !lineIds.has(c.id) && String(c.challanNumber || '').trim().toLowerCase() === q
+    ) || null;
+  }, [allChallans, header.challanNumber, lineIds]);
+
   const handleSave = async (e) => {
     e.preventDefault();
+    if (duplicateChallan) {
+      const proceed = window.confirm(
+        `Duplicate Challan No. "${header.challanNumber.trim()}" already exists for ${duplicateChallan.partyName || 'another party'} (${duplicateChallan.challanDate || ''}). Save anyway?`
+      );
+      if (!proceed) return;
+    }
     setSaving(true);
     try {
+      const estValNum = header.estimateValue !== '' ? Number(header.estimateValue) : null;
+      const estWtNum = header.estimateWeight !== '' ? Number(header.estimateWeight) : null;
       for (let i = 0; i < itemRows.length; i += 1) {
         const row = itemRows[i];
         await onSaveLine(row.id, {
@@ -365,8 +387,8 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
           challanDate: header.challanDate || first.challanDate,
           hsnCode: header.hsnCode.trim() || '730890',
           transportCharge: i === 0 ? (header.transportCharge === '' ? 0 : Number(header.transportCharge)) : 0,
-          estimateValue: i === 0 && header.estimateValue !== '' ? Number(header.estimateValue) : null,
-          estimateWeight: i === 0 && header.estimateWeight !== '' ? Number(header.estimateWeight) : null,
+          estimateValue: estValNum,
+          estimateWeight: estWtNum,
           vehicleNo: header.vehicleNo,
           transporterName: header.transporterName,
           driverMobile: header.driverMobile,
@@ -421,8 +443,13 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
                 required
                 value={header.challanNumber}
                 onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold text-[#0d2c54] bg-white"
+                className={`w-full px-2.5 py-1.5 border rounded font-mono font-bold text-[#0d2c54] bg-white ${duplicateChallan ? 'border-red-500 ring-1 ring-red-300' : 'border-slate-300'}`}
               />
+              {duplicateChallan && (
+                <div className="mt-1 text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
+                  Duplicate Challan No. exists ({duplicateChallan.partyName || 'Party'}, {duplicateChallan.challanDate || '—'})
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">Date</label>
@@ -673,6 +700,7 @@ export function ChallanRegisterView({
 }) {
   const [gstFilter, setGstFilter] = useState('All'); // GST | Non GST | All
   const [fy, setFy] = useState('2026-27');
+  const [search, setSearch] = useState('');
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
   const [editingLines, setEditingLines] = useState(null);
@@ -713,16 +741,29 @@ export function ChallanRegisterView({
     });
   }, [challans, siteMap, mode, gstFilter, fy]);
 
-  // Group multi-item challan rows by challanNumber so one challan prints/exports as a single sheet!
+  // Group multi-item challan rows by challanNumber so one challan prints/exports as a single sheet, sorted ascending!
   const grouped = useMemo(() => {
+    const q = search.trim().toLowerCase();
     const map = new Map();
     for (const c of filtered) {
       const key = `${c.challanNumber || c.id}::${c.siteId}`;
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(c);
     }
-    return Array.from(map.values());
-  }, [filtered]);
+    const groups = Array.from(map.values());
+    const matched = q
+      ? groups.filter((lines) =>
+          lines.some((c) =>
+            `${c.challanNumber || ''} ${c.partyName || ''} ${c.siteName || ''} ${c.itemName || ''} ${c.vehicleNo || ''} ${c.challanDate || ''} ${c.hsnCode || ''}`
+              .toLowerCase()
+              .includes(q)
+          )
+        )
+      : groups;
+    return matched.sort((a, b) =>
+      compareChallanNumberAsc(a[0]?.challanNumber, b[0]?.challanNumber)
+    );
+  }, [filtered, search]);
 
   const paginated = grouped.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
   const heading = mode === 'OUT' ? 'Delivery Challan Register' : 'Receiving Challan Register';
@@ -737,6 +778,17 @@ export function ChallanRegisterView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(0); }}
+              placeholder="Search challan, party, site, item..."
+              className="pl-8 pr-3 py-2 border border-slate-300 rounded-[4px] text-xs bg-white w-56"
+            />
+          </div>
+
           <select
             aria-label="Challan GST Filter"
             value={gstFilter}
@@ -815,13 +867,14 @@ export function ChallanRegisterView({
                 <th className="px-4 py-2">Party</th>
                 <th className="px-4 py-2">Site</th>
                 <th className="px-4 py-2 text-right">Total Qty</th>
+                <th className="px-4 py-2 text-right">Est. Val / Kata Wt</th>
                 <th className="px-4 py-2 text-right">Actions &amp; Download</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
               {paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="h-[160px] text-center text-slate-500 text-sm">
+                  <td colSpan={8} className="h-[160px] text-center text-slate-500 text-sm">
                     No rows
                   </td>
                 </tr>
@@ -830,6 +883,8 @@ export function ChallanRegisterView({
                   const c = lines[0];
                   const s = siteMap.get(c.siteId);
                   const totalQty = lines.reduce((sum, x) => sum + Number(x.quantity || 0), 0);
+                  const estVal = lines.find((x) => x.estimateValue != null && Number(x.estimateValue) > 0)?.estimateValue;
+                  const estWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight;
                   const summaryText = lines.length === 1
                     ? `${c.itemName} × ${c.quantity}`
                     : `${lines.length} items (${lines.slice(0, 2).map((x) => x.itemName).join(', ')}${lines.length > 2 ? '…' : ''})`;
@@ -844,6 +899,10 @@ export function ChallanRegisterView({
                       <td className="px-4 py-3 font-semibold">{c.partyName}</td>
                       <td className="px-4 py-3">{c.siteName}</td>
                       <td className="px-4 py-3 text-right font-bold text-[#01276B]">{totalQty} PCS</td>
+                      <td className="px-4 py-3 text-right text-xs whitespace-nowrap">
+                        <div>{estVal ? `₹${Number(estVal).toLocaleString('en-IN')}` : '—'}</div>
+                        <div className="text-slate-500">{estWt ? `${estWt} KG` : '—'}</div>
+                      </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
                         {onUpdateChallanLine && (
                           <button
@@ -918,6 +977,7 @@ export function ChallanRegisterView({
       {editingLines && (
         <EditChallanModal
           lines={editingLines}
+          allChallans={challans}
           onClose={() => setEditingLines(null)}
           onSaveLine={onUpdateChallanLine}
           onDeleteLine={onDeleteChallanLine}
@@ -943,6 +1003,7 @@ export function InvoiceRegisterView({
   const [preset, setPreset] = useState('Last 3 Months');
   const [customFrom, setCustomFrom] = useState(localIsoDate);
   const [customTo, setCustomTo] = useState(localIsoDate);
+  const [search, setSearch] = useState('');
 
   const range = useMemo(() => computeDateRange(preset, customFrom, customTo), [preset, customFrom, customTo]);
 
@@ -953,6 +1014,7 @@ export function InvoiceRegisterView({
   }, [sites]);
 
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     let list = (invoices || []).filter((inv) => {
       const d = inv.billingTo || '';
       if ((range.from && d < range.from) || (range.to && d > range.to)) return false;
@@ -960,6 +1022,10 @@ export function InvoiceRegisterView({
       const isGst = Number(inv.gstPercent || 0) > 0 && isSiteGst(site);
       if (gstFilter === 'GST' && !isGst) return false;
       if (gstFilter === 'Non GST' && isGst) return false;
+      if (q) {
+        const hay = `${inv.invoiceNumber || ''} ${inv.partyName || ''} ${inv.siteName || ''} ${inv.billingFrom || ''} ${inv.billingTo || ''} ${inv.status || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
     if (sortMode === 'CREATE_DESC') {
@@ -968,7 +1034,7 @@ export function InvoiceRegisterView({
       list = [...list].sort((a, b) => Number(b.id) - Number(a.id));
     }
     return list;
-  }, [invoices, siteMap, range, gstFilter, sortMode]);
+  }, [invoices, siteMap, range, gstFilter, sortMode, search]);
 
   const totalSum = filtered.reduce((acc, inv) => acc + Number(inv.totalAmount || 0), 0);
 
@@ -981,6 +1047,16 @@ export function InvoiceRegisterView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 relative">
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search invoice, party, site..."
+              className="pl-8 pr-3 py-2 border border-slate-300 rounded-[4px] text-xs bg-white w-52"
+            />
+          </div>
           <button
             type="button"
             title="Sort Options"
@@ -1222,6 +1298,7 @@ export function PaymentRegisterView({
   const [preset, setPreset] = useState('Last 3 Months');
   const [customFrom, setCustomFrom] = useState(localIsoDate);
   const [customTo, setCustomTo] = useState(localIsoDate);
+  const [search, setSearch] = useState('');
 
   const range = useMemo(() => computeDateRange(preset, customFrom, customTo), [preset, customFrom, customTo]);
 
@@ -1232,6 +1309,7 @@ export function PaymentRegisterView({
   }, [sites]);
 
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return (payments || []).filter((p) => {
       const d = p.paymentDate || '';
       if ((range.from && d < range.from) || (range.to && d > range.to)) return false;
@@ -1240,9 +1318,13 @@ export function PaymentRegisterView({
       if (payFilter === 'Received (Rent)' && isHire) return false;
       if (payFilter === 'Paid (Hire)' && !isHire) return false;
       if (payFilter === 'TDS Only' && Number(p.tdsAmount || 0) <= 0) return false;
+      if (q) {
+        const hay = `${p.partyName || ''} ${p.siteName || ''} ${p.receiptNumber || ''} ${p.referenceNo || ''} ${p.paymentMode || ''} ${p.paymentDate || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [payments, siteMap, range, payFilter]);
+  }, [payments, siteMap, range, payFilter, search]);
 
   const sumAmount = filtered.reduce((acc, p) => acc + Number(p.amount || 0), 0);
   const sumTds = filtered.reduce((acc, p) => acc + Number(p.tdsAmount || 0), 0);
@@ -1256,6 +1338,17 @@ export function PaymentRegisterView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search party, site, receipt, ref..."
+              className="pl-8 pr-3 py-2 border border-slate-300 rounded-[4px] text-xs bg-white w-56"
+            />
+          </div>
+
           <select
             aria-label="Payments"
             value={payFilter}
@@ -1401,6 +1494,19 @@ export function PaymentRegisterView({
  * 6. PARTY-WISE LEDGER (/charts/ledger-summary)
  * ==========================================================================*/
 export function PartyWiseLedgerSummaryView({ rows, onBack }) {
+  const [search, setSearch] = useState('');
+
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = rows || [];
+    if (!q) return list;
+    return list.filter((r) =>
+      `${r.partyName || ''} ${r.siteAddress || ''} ${r.siteNumber || ''} ${r.siteId || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [rows, search]);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1409,7 +1515,17 @@ export function PartyWiseLedgerSummaryView({ rows, onBack }) {
           <h1 className="text-[24px] font-bold text-[#223354]">Party-Wise Ledger</h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search party, site, site no..."
+              className="pl-8 pr-3 py-2 border border-slate-300 rounded-[4px] text-xs bg-white w-56"
+            />
+          </div>
           <button
             type="button"
             title="Export Excel"
@@ -1418,7 +1534,7 @@ export function PartyWiseLedgerSummaryView({ rows, onBack }) {
               exportCsv(
                 'party-wise-ledger.csv',
                 ['S.N.', 'Site Address', 'Site No', 'Party', 'Billing', 'Payment(Inc tds)', 'Balance'],
-                (rows || []).map((r, i) => [i + 1, r.siteAddress, r.siteNumber || r.siteId, r.partyName, r.billing, r.paymentIncTds, r.balance])
+                filteredRows.map((r, i) => [i + 1, r.siteAddress, r.siteNumber || r.siteId, r.partyName, r.billing, r.paymentIncTds, r.balance])
               )
             }
             className="w-9 h-9 rounded-full bg-[#1976d2] hover:bg-[#1565c0] text-white text-[12px] font-bold flex items-center justify-center cursor-pointer"
@@ -1433,7 +1549,7 @@ export function PartyWiseLedgerSummaryView({ rows, onBack }) {
               exportPrintPdf(
                 'Party-Wise Ledger',
                 ['S.N.', 'Site Address', 'Site No', 'Billing', 'Payment(Inc tds)', 'Balance'],
-                (rows || []).map((r, i) => [
+                filteredRows.map((r, i) => [
                   i + 1,
                   `${r.siteAddress} (${r.partyName})`,
                   r.siteNumber || r.siteId,
@@ -1463,9 +1579,9 @@ export function PartyWiseLedgerSummaryView({ rows, onBack }) {
                 <th className="px-4 py-2 text-right">Balance</th>
               </tr>
             </thead>
-            {(rows || []).length > 0 && (
+            {filteredRows.length > 0 && (
               <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
-                {rows.map((r, idx) => (
+                {filteredRows.map((r, idx) => (
                   <tr key={r.siteId} className="hover:bg-slate-50">
                     <td className="px-4 py-3 font-semibold">{idx + 1}</td>
                     <td className="px-4 py-3">
@@ -1499,6 +1615,7 @@ export function MonthWiseBillingView({ onBack }) {
   const [preset, setPreset] = useState('Last 6 Months');
   const [customFrom, setCustomFrom] = useState(localIsoDate);
   const [customTo, setCustomTo] = useState(localIsoDate);
+  const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
 
   const range = useMemo(() => computeDateRange(preset, customFrom, customTo), [preset, customFrom, customTo]);
@@ -1515,7 +1632,17 @@ export function MonthWiseBillingView({ onBack }) {
     return () => { cancelled = true; };
   }, [range.from, range.to]);
 
-  const grandTotal = rows.reduce((acc, r) => acc + Number(r.billing || 0), 0);
+  const filteredRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) =>
+      `${r.partyName || ''} ${r.siteName || ''} ${r.siteNumber || ''} ${r.siteId || ''} ${r.month || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [rows, search]);
+
+  const grandTotal = filteredRows.reduce((acc, r) => acc + Number(r.billing || 0), 0);
 
   return (
     <div className="space-y-4">
@@ -1526,6 +1653,17 @@ export function MonthWiseBillingView({ onBack }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search party, site, month..."
+              className="pl-8 pr-3 py-2 border border-slate-300 rounded-[4px] text-xs bg-white w-52"
+            />
+          </div>
+
           <label className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#223354] cursor-pointer">
             <input
               type="checkbox"
@@ -1544,7 +1682,7 @@ export function MonthWiseBillingView({ onBack }) {
               exportPrintPdf(
                 `Month-Wise Billing (${formatDMY(range.from)} - ${formatDMY(range.to)})`,
                 ['S.N.', 'Party Name', 'Site', 'Site ID', 'Month', 'Billing'],
-                rows.map((r, i) => [i + 1, r.partyName, r.siteName, r.siteNumber || r.siteId, r.month, `₹${Number(r.billing).toLocaleString('en-IN')}`])
+                filteredRows.map((r, i) => [i + 1, r.partyName, r.siteName, r.siteNumber || r.siteId, r.month, `₹${Number(r.billing).toLocaleString('en-IN')}`])
               )
             }
             className="w-9 h-9 rounded-full bg-[#1976d2] hover:bg-[#1565c0] text-white text-[10px] font-bold flex items-center justify-center cursor-pointer"
@@ -1591,7 +1729,7 @@ export function MonthWiseBillingView({ onBack }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
-              {rows.map((r, i) => (
+              {filteredRows.map((r, i) => (
                 <tr key={`${r.siteId}-${r.month}`} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-semibold">{i + 1}</td>
                   <td className="px-4 py-3 font-bold">{r.partyName}</td>

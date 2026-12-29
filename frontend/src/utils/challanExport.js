@@ -88,6 +88,10 @@ export function numberToWordsIndian(num) {
   return `${words.trim()} ONLY`;
 }
 
+export function compareChallanNumberAsc(a, b) {
+  return String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+}
+
 function buildChallanData(lines, ctx = {}) {
   const list = Array.isArray(lines) ? lines : [lines];
   const first = list[0] || {};

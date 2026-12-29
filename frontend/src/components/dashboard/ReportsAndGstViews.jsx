@@ -279,6 +279,21 @@ export function MonthlyChartsView({ title, mode, data }) {
 }
 
 export function GstReportsView({ mode, gstr1, gstr3b, onGoToInvoiceRegister }) {
+  const [search, setSearch] = React.useState('');
+  const filteredGstr1 = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = gstr1 || [];
+    if (!q) return list;
+    return list.filter(
+      (r) =>
+        (r.invoiceNumber || '').toLowerCase().includes(q) ||
+        (r.partyName || '').toLowerCase().includes(q) ||
+        (r.customerGstin || '').toLowerCase().includes(q) ||
+        (r.hsnOrSac || '').toLowerCase().includes(q) ||
+        (r.date || '').toLowerCase().includes(q)
+    );
+  }, [gstr1, search]);
+
   return (
     <div className="space-y-6">
       {/* Live Integrated GST Filing Card matching /reports/gstr1 & /reports/gstr-3b */}
@@ -313,10 +328,17 @@ export function GstReportsView({ mode, gstr1, gstr3b, onGoToInvoiceRegister }) {
               <h2 className="text-lg font-bold text-[#1e3a8a]">GSTR-1 Outward Supplies Report</h2>
               <p className="text-xs text-slate-500">Includes all GST Rental &amp; Sale Invoices</p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                placeholder="Search invoice, party, GSTIN..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded w-48 sm:w-56 focus:outline-none focus:border-[#1e3a8a]"
+              />
               <button
                 type="button"
-                onClick={() => downloadJson('gstr1-report.json', gstr1)}
+                onClick={() => downloadJson('gstr1-report.json', filteredGstr1)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1e3a8a] text-white rounded text-xs font-bold cursor-pointer"
               >
                 <Download size={14} /> Export JSON
@@ -327,7 +349,7 @@ export function GstReportsView({ mode, gstr1, gstr3b, onGoToInvoiceRegister }) {
                   downloadCsv(
                     'gstr1-report.csv',
                     ['Invoice #', 'Party', 'GSTIN', 'HSN/SAC', 'Date', 'Taxable', 'GST %', 'CGST', 'SGST', 'Total'],
-                    gstr1.map((r) => [r.invoiceNumber, r.partyName, r.customerGstin, r.hsnOrSac, r.date, r.taxableValue, r.gstPercent, r.cgst, r.sgst, r.totalValue])
+                    filteredGstr1.map((r) => [r.invoiceNumber, r.partyName, r.customerGstin, r.hsnOrSac, r.date, r.taxableValue, r.gstPercent, r.cgst, r.sgst, r.totalValue])
                   )
                 }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#4CAF50] text-white rounded text-xs font-bold cursor-pointer"
@@ -337,8 +359,8 @@ export function GstReportsView({ mode, gstr1, gstr3b, onGoToInvoiceRegister }) {
             </div>
           </div>
 
-          {gstr1.length === 0 ? (
-            <div className="p-8 text-center text-slate-500 text-sm">No GST invoices found yet.</div>
+          {filteredGstr1.length === 0 ? (
+            <div className="p-8 text-center text-slate-500 text-sm">No GST invoices found.</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm border-collapse">
@@ -355,7 +377,7 @@ export function GstReportsView({ mode, gstr1, gstr3b, onGoToInvoiceRegister }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {gstr1.map((r) => (
+                  {filteredGstr1.map((r) => (
                     <tr key={r.invoiceNumber}>
                       <td className="p-3 font-mono font-bold text-[#1e3a8a]">{r.invoiceNumber}</td>
                       <td className="p-3 font-semibold">{r.partyName}</td>

@@ -551,10 +551,12 @@ export function SaleInvoiceRegisterView({
   const [customTo, setCustomTo] = useState(localIsoDate);
   const [sortOpen, setSortOpen] = useState(false);
   const [sortMode, setSortMode] = useState('INV_DESC');
+  const [search, setSearch] = useState('');
 
   const range = useMemo(() => computeDateRange(preset, customFrom, customTo), [preset, customFrom, customTo]);
 
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     let list = (saleInvoices || []).filter((s) => {
       const d = s.saleDate || '';
       const inRange = (!range.from || d >= range.from) && (!range.to || d <= range.to);
@@ -562,6 +564,15 @@ export function SaleInvoiceRegisterView({
       const isGst = Number(s.gstPercent || 0) > 0 && s.gstType !== 'NO GST';
       if (gstFilter === 'GST' && !isGst) return false;
       if (gstFilter === 'Non GST' && isGst) return false;
+      if (q) {
+        return (
+          (s.invoiceNumber || '').toLowerCase().includes(q) ||
+          (s.partyName || '').toLowerCase().includes(q) ||
+          (s.itemName || '').toLowerCase().includes(q) ||
+          (s.customerGstin || '').toLowerCase().includes(q) ||
+          (s.status || '').toLowerCase().includes(q)
+        );
+      }
       return true;
     });
     if (sortMode === 'DATE_DESC') {
@@ -570,7 +581,7 @@ export function SaleInvoiceRegisterView({
       list = [...list].sort((a, b) => Number(b.id) - Number(a.id));
     }
     return list;
-  }, [saleInvoices, range, gstFilter, sortMode]);
+  }, [saleInvoices, range, gstFilter, sortMode, search]);
 
   return (
     <div className="space-y-4">
@@ -588,6 +599,13 @@ export function SaleInvoiceRegisterView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 relative">
+          <input
+            type="text"
+            placeholder="Search invoice, party, item..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-[4px] w-48 sm:w-56 focus:outline-none focus:border-[#2c4762]"
+          />
           <button
             type="button"
             title="Sort Options"

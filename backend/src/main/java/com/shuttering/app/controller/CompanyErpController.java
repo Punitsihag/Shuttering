@@ -1412,8 +1412,8 @@ public class CompanyErpController {
             int excessQty = line.excessQuantity() != null ? Math.max(0, line.excessQuantity()) : 0;
             BigDecimal lineAdv = i == 0 ? advanceOrDeposit : BigDecimal.ZERO;
             BigDecimal lineCartage = i == 0 ? cartage : BigDecimal.ZERO;
-            BigDecimal lineEstVal = i == 0 ? req.estimateValue() : null;
-            Double lineEstWt = i == 0 ? req.estimateWeight() : null;
+            BigDecimal lineEstVal = req.estimateValue();
+            Double lineEstWt = req.estimateWeight();
 
             if (baseType == ChallanType.RECEIVE && excessQty > 0) {
                 Challan rec = applyChallanLine(

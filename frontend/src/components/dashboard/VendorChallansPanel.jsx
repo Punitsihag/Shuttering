@@ -3,11 +3,12 @@ import {
   Edit2,
   Plus,
   Printer,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
-import { buildVendorChallanExport, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
+import { buildVendorChallanExport, compareChallanNumberAsc, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 import { formatLookupAddress } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
@@ -317,6 +318,14 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
     setDraftRate('');
   };
 
+  const duplicateVendorChallan = useMemo(() => {
+    const num = challanNumber.trim().toLowerCase();
+    if (!num) return null;
+    return (existingChallans || []).find(
+      (c) => String(c.challanNumber || '').trim().toLowerCase() === num
+    ) || null;
+  }, [challanNumber, existingChallans]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     let finalRows = [...rows];
@@ -329,6 +338,12 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
     if (finalRows.length === 0) {
       alert('Please add at least one item.');
       return;
+    }
+    if (duplicateVendorChallan) {
+      const proceed = window.confirm(
+        `DUPLICATE ENTRY WARNING!\n\nChallan No. "${challanNumber.trim()}" already exists in ${meta.label}.\nExisting Vendor: ${duplicateVendorChallan.vendorName || '—'}\nExisting Date: ${duplicateVendorChallan.challanDate || '—'}\n\nDo you still want to save this duplicate challan?`
+      );
+      if (!proceed) return;
     }
     setSaving(true);
     try {
@@ -429,7 +444,19 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
             <div>
               <label className="block text-xs font-bold mb-1">Challan No.</label>
-              <input type="text" value={challanNumber} onChange={(e) => setChallanNumber(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold bg-white" />
+              <input
+                type="text"
+                value={challanNumber}
+                onChange={(e) => setChallanNumber(e.target.value)}
+                className={`w-full px-2.5 py-1.5 border rounded font-mono font-bold bg-white ${
+                  duplicateVendorChallan ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                }`}
+              />
+              {duplicateVendorChallan && (
+                <div className="mt-1 px-2 py-1 rounded bg-red-50 border border-red-300 text-[10px] font-bold text-red-700 leading-tight">
+                  Duplicate! Already used by {duplicateVendorChallan.vendorName || '—'} ({duplicateVendorChallan.challanDate || '—'}).
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-xs font-bold mb-1">HSN Code</label>
@@ -507,9 +534,10 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
   );
 }
 
-function EditVendorChallanModal({ lines, type, vendors = [], parties = [], settings, user, onClose, onSaved }) {
+function EditVendorChallanModal({ lines, type, vendors = [], parties = [], existingChallans = [], settings, user, onClose, onSaved }) {
   const first = lines[0] || {};
   const meta = TYPE_META[type] || TYPE_META.PURCHASE;
+  const lineIds = useMemo(() => new Set(lines.map((l) => l.id)), [lines]);
   const matchedVendor = vendors.find(
     (v) => (first.vendorId != null && String(v.id) === String(first.vendorId))
       || (first.vendorName && String(v.name || '').trim().toLowerCase() === String(first.vendorName).trim().toLowerCase())
@@ -525,13 +553,15 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], setti
     placeOfSupplyGstin: first.placeOfSupplyGstin || fallback.ship.gstin,
     placeOfSupplyStateCode: first.placeOfSupplyStateCode || fallback.ship.stateCode,
   });
+  const firstEstVal = lines.find((x) => x.estimateValue != null && Number(x.estimateValue) > 0)?.estimateValue ?? '';
+  const firstEstWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight ?? '';
   const [header, setHeader] = useState({
     challanNumber: first.challanNumber || '',
     challanDate: first.challanDate || '',
     hsnCode: first.hsnCode || '730890',
-    transportCharge: first.transportCharge ?? '',
-    estimateValue: first.estimateValue ?? '',
-    estimateWeight: first.estimateWeight ?? '',
+    transportCharge: lines.find((x) => Number(x.transportCharge || 0) > 0)?.transportCharge ?? (first.transportCharge ?? ''),
+    estimateValue: firstEstVal,
+    estimateWeight: firstEstWt,
     vehicleNo: first.vehicleNo || '',
     transporterName: first.transporterName || '',
     driverMobile: first.driverMobile || '',
@@ -549,10 +579,26 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], setti
   );
   const [saving, setSaving] = useState(false);
 
+  const duplicateChallan = useMemo(() => {
+    const q = header.challanNumber.trim().toLowerCase();
+    if (!q) return null;
+    return (existingChallans || []).find(
+      (c) => !lineIds.has(c.id) && String(c.challanNumber || '').trim().toLowerCase() === q
+    ) || null;
+  }, [existingChallans, header.challanNumber, lineIds]);
+
   const handleSave = async (e) => {
     e.preventDefault();
+    if (duplicateChallan) {
+      const proceed = window.confirm(
+        `Duplicate ${meta.label} Challan No. "${header.challanNumber.trim()}" already exists for ${duplicateChallan.vendorName || 'another vendor'} (${duplicateChallan.challanDate || ''}). Save anyway?`
+      );
+      if (!proceed) return;
+    }
     setSaving(true);
     try {
+      const estValNum = header.estimateValue !== '' ? Number(header.estimateValue) : null;
+      const estWtNum = header.estimateWeight !== '' ? Number(header.estimateWeight) : null;
       for (let i = 0; i < itemRows.length; i += 1) {
         const row = itemRows[i];
         await apiRequest(`/api/company/vendor-challans/${row.id}`, {
@@ -562,8 +608,8 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], setti
             challanDate: header.challanDate || first.challanDate,
             hsnCode: header.hsnCode.trim() || '730890',
             transportCharge: i === 0 ? (header.transportCharge === '' ? 0 : Number(header.transportCharge)) : 0,
-            estimateValue: i === 0 && header.estimateValue !== '' ? Number(header.estimateValue) : null,
-            estimateWeight: i === 0 && header.estimateWeight !== '' ? Number(header.estimateWeight) : null,
+            estimateValue: estValNum,
+            estimateWeight: estWtNum,
             vehicleNo: header.vehicleNo,
             transporterName: header.transporterName,
             driverMobile: header.driverMobile,
@@ -612,7 +658,12 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], setti
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
             <div>
               <label className="block font-bold mb-1">Challan No.</label>
-              <input type="text" required value={header.challanNumber} onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold bg-white" />
+              <input type="text" required value={header.challanNumber} onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })} className={`w-full px-2.5 py-1.5 border rounded font-mono font-bold bg-white ${duplicateChallan ? 'border-red-500 ring-1 ring-red-300' : 'border-slate-300'}`} />
+              {duplicateChallan && (
+                <div className="mt-1 text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
+                  Duplicate Challan No. exists ({duplicateChallan.vendorName || 'Vendor'}, {duplicateChallan.challanDate || '—'})
+                </div>
+              )}
             </div>
             <div>
               <label className="block font-bold mb-1">Date</label>
@@ -724,6 +775,7 @@ export default function VendorChallansPanel({
   onInventoryChanged,
 }) {
   const [list, setList] = useState([]);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [editingLines, setEditingLines] = useState(null);
@@ -745,14 +797,27 @@ export default function VendorChallansPanel({
   useEffect(() => { loadList(); }, [loadList]);
 
   const grouped = useMemo(() => {
+    const q = search.trim().toLowerCase();
     const map = new Map();
     for (const c of list) {
       const k = c.challanNumber || String(c.id);
       if (!map.has(k)) map.set(k, []);
       map.get(k).push(c);
     }
-    return Array.from(map.values());
-  }, [list]);
+    const groups = Array.from(map.values());
+    const filteredGroups = q
+      ? groups.filter((lines) =>
+          lines.some((c) =>
+            `${c.challanNumber || ''} ${c.vendorName || ''} ${c.itemName || ''} ${c.vehicleNo || ''} ${c.challanDate || ''} ${c.hsnCode || ''}`
+              .toLowerCase()
+              .includes(q)
+          )
+        )
+      : groups;
+    return filteredGroups.sort((a, b) =>
+      compareChallanNumberAsc(a[0]?.challanNumber, b[0]?.challanNumber)
+    );
+  }, [list, search]);
 
   const invMap = useMemo(() => new Map(inventory.map((i) => [i.id, i])), [inventory]);
 
@@ -782,14 +847,24 @@ export default function VendorChallansPanel({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${meta.badge}`}>{meta.docTitle}</span>
           <span className="text-xs text-slate-500">{grouped.length} challan(s)</span>
+          <div className="relative">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search challan, vendor, item, vehicle..."
+              className="pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white w-60"
+            />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {canManage && (
             <>
-              <button type="button" disabled={grouped.length === 0} onClick={handleClearAll} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 text-xs font-bold cursor-pointer">
+              <button type="button" disabled={list.length === 0} onClick={handleClearAll} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 text-xs font-bold cursor-pointer">
                 <Trash2 size={13} /> Delete All
               </button>
               <button type="button" onClick={() => setShowAdd(true)} className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#2ea043] hover:bg-[#27893a] text-white text-xs font-bold cursor-pointer">
@@ -811,17 +886,20 @@ export default function VendorChallansPanel({
                 <th className="px-4 py-2.5">Date</th>
                 <th className="px-4 py-2.5">Vendor / Party</th>
                 <th className="px-4 py-2.5 text-right">Total Qty</th>
+                <th className="px-4 py-2.5 text-right">Est. Value</th>
                 <th className="px-4 py-2.5 text-right">Kata Wt</th>
                 <th className="px-4 py-2.5 text-right">Actions &amp; Download</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {grouped.length === 0 ? (
-                <tr><td colSpan={6} className="py-10 text-center text-xs text-slate-400">No {meta.label} challans yet.</td></tr>
+                <tr><td colSpan={7} className="py-10 text-center text-xs text-slate-400">No {meta.label} challans found.</td></tr>
               ) : (
                 grouped.map((lines) => {
                   const f = lines[0];
                   const totQty = lines.reduce((s, x) => s + Number(x.quantity || 0), 0);
+                  const estVal = lines.find((x) => x.estimateValue != null && Number(x.estimateValue) > 0)?.estimateValue;
+                  const estWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight;
                   const { stdLines, ctx: exportCtx } = buildVendorChallanExport(lines, type, vendors, settings, user, invMap);
                   return (
                     <tr key={f.challanNumber} className="hover:bg-slate-50">
@@ -834,7 +912,8 @@ export default function VendorChallansPanel({
                       <td className="px-4 py-2.5 text-xs">{f.challanDate}</td>
                       <td className="px-4 py-2.5 font-semibold">{f.vendorName}</td>
                       <td className="px-4 py-2.5 text-right font-bold">{totQty} PCS</td>
-                      <td className="px-4 py-2.5 text-right text-xs">{f.estimateWeight ? `${f.estimateWeight} KG` : '—'}</td>
+                      <td className="px-4 py-2.5 text-right text-xs">{estVal ? `₹${Number(estVal).toLocaleString('en-IN')}` : '—'}</td>
+                      <td className="px-4 py-2.5 text-right text-xs">{estWt ? `${estWt} KG` : '—'}</td>
                       <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
                         {canManage && (
                           <button type="button" onClick={() => setEditingLines(lines)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[#0d2c54] border border-slate-300 text-xs font-bold cursor-pointer"><Edit2 size={12} /> Edit</button>
@@ -877,6 +956,7 @@ export default function VendorChallansPanel({
           type={type}
           vendors={vendors}
           parties={parties}
+          existingChallans={list}
           settings={settings}
           user={user}
           onClose={() => setEditingLines(null)}

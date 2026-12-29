@@ -208,6 +208,14 @@ function MultiChallanModal({
   const [timeSlot, setTimeSlot] = useState(config.defaultTime);
   const [submitting, setSubmitting] = useState(false);
 
+  const duplicateChallan = useMemo(() => {
+    const num = challanNumber.trim().toLowerCase();
+    if (!num || isTransfer) return null;
+    return (challans || []).find(
+      (c) => String(c.challanNumber || '').trim().toLowerCase() === num
+    ) || null;
+  }, [challanNumber, challans, isTransfer]);
+
   // Auto-fill Place of Supply from selected site (still freely editable separately from Party Bill To)
   useEffect(() => {
     const s = sites.find((x) => String(x.id) === String(siteId));
@@ -338,6 +346,13 @@ function MultiChallanModal({
       return;
     }
 
+    if (duplicateChallan) {
+      const proceed = window.confirm(
+        `DUPLICATE ENTRY WARNING!\n\nChallan No. "${challanNumber.trim()}" already exists.\nExisting Party: ${duplicateChallan.partyName || '—'}\nExisting Date: ${duplicateChallan.challanDate || '—'}\n\nDo you still want to save this duplicate challan?`
+      );
+      if (!proceed) return;
+    }
+
     setSubmitting(true);
     try {
       if (isTransfer) {
@@ -450,8 +465,15 @@ function MultiChallanModal({
                 placeholder={isReceive || isExcess ? 'RH-001' : isLost ? 'LC-001' : 'IH-001'}
                 value={challanNumber}
                 onChange={(e) => setChallanNumber(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-mono font-bold text-[#0d2c54] bg-white focus:outline-none focus:border-[#1261d4]"
+                className={`w-full px-3 py-2 border rounded-[4px] text-sm font-mono font-bold text-[#0d2c54] bg-white focus:outline-none focus:border-[#1261d4] ${
+                  duplicateChallan ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                }`}
               />
+              {duplicateChallan && (
+                <div className="mt-1 px-2 py-1 rounded bg-red-50 border border-red-300 text-[10px] font-bold text-red-700 leading-tight">
+                  Duplicate! Already used by {duplicateChallan.partyName || '—'} ({duplicateChallan.challanDate || '—'}).
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">HSN Code</label>
@@ -500,7 +522,7 @@ function MultiChallanModal({
               />
             </div>
 
-            <div className="sm:col-span-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-slate-200">
+            <div className="sm:col-span-3 lg:col-span-5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-slate-200">
               <div className="sm:col-span-3">
                 <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — Name</label>
                 <input
