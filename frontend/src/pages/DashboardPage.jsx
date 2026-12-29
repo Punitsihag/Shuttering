@@ -35,6 +35,7 @@ import {
 
 const MasterDataView = lazy(() => import('../components/dashboard/MasterDataView'));
 const PartyBalanceSheetView = lazy(() => import('../components/dashboard/PartyBalanceSheetView'));
+const VendorBalanceSheetView = lazy(() => import('../components/dashboard/VendorBalanceSheetView'));
 const DailyGodownStockView = lazy(() =>
   import('../components/dashboard/DailyGodownStockView').then((m) => ({ default: m.DailyGodownStockView }))
 );
@@ -934,6 +935,18 @@ export default function DashboardPage() {
                 />
               )}
 
+              {/* 0D. VENDOR BALANCE SHEET (Purchase / Rental / Return) */}
+              {activeView === 'vendor-balance-sheet' && (
+                <VendorBalanceSheetView
+                  user={user}
+                  vendors={vendors}
+                  inventory={inventory}
+                  settings={settings}
+                  onBack={() => setActiveView('vendors')}
+                  onInventoryChanged={loadAll}
+                />
+              )}
+
               {/* 1. SITES (Alt+F2) */}
               {activeView === 'sites' && (
                 <SitesView
@@ -1163,6 +1176,13 @@ export default function DashboardPage() {
                   onBack={() => setActiveView('godown-stock')}
                   onInventoryChanged={loadAll}
                   onGoToProduction={() => setActiveView('production-log')}
+                  onEditItem={(itemId) => {
+                    const found = inventory.find((x) => x.id === itemId);
+                    if (found) {
+                      setEditingItem(found);
+                      setInvModal('edit-item');
+                    }
+                  }}
                 />
               )}
 

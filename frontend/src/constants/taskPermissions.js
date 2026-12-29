@@ -44,6 +44,7 @@ export const TASK_DEFINITIONS = [
 export const SIDEBAR_TASK_MAP = {
   'master-data': 'MASTER_DATA_VIEW',
   'party-balance-sheet': 'PARTY_BALANCE_VIEW',
+  'vendor-balance-sheet': 'VENDOR_CHALLANS_VIEW',
   sites: 'SITES_VIEW',
   parties: 'PARTIES_VIEW',
   quotations: 'QUOTATIONS_VIEW',
