@@ -227,17 +227,209 @@ export async function exportBrandedExcel(filename, headers, rows, options = {}) 
   triggerWorkbookDownload(buffer, filename);
 }
 
+function populateGodownRunningSheet(ws, startRow, inventory = []) {
+  const headers = [
+    'CATEGORY',
+    'ITEM NAME',
+    'WT/PC (KG)',
+    'GODOWN STOCK (QTY)',
+    'RUNNING MATERIAL (QTY)',
+    'HIRED (QTY)',
+    'LOST (QTY)',
+    'SOLD (QTY)',
+    'TOTAL STOCK (QTY)',
+    'GODOWN WT (KG)',
+    'RUNNING WT (KG)',
+    'TOTAL WT (KG)',
+  ];
+
+  const hRow = ws.getRow(startRow);
+  hRow.height = 28;
+  headers.forEach((h, i) => {
+    const cell = hRow.getCell(i + 1);
+    cell.value = h;
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF01276B' } };
+    cell.alignment = { horizontal: i <= 1 ? 'left' : 'center', vertical: 'middle', wrapText: true };
+    applyThinBorder(cell, '0F172A');
+  });
+
+  let curRow = startRow + 1;
+  const firstDataRow = curRow;
+  let totAvail = 0;
+  let totRun = 0;
+  let totHired = 0;
+  let totLost = 0;
+  let totSold = 0;
+  let totQty = 0;
+  let totGodownWt = 0;
+  let totRunWt = 0;
+  let totAllWt = 0;
+
+  for (const item of inventory) {
+    const avail = Number(item.availableQty || 0);
+    const run = Number(item.issuedQty || 0);
+    const hired = Number(item.hiredQty || 0);
+    const lost = Number(item.lostQty || 0);
+    const sold = Number(item.soldQty || 0);
+    const unitWt = Number(item.unitWeightKg || 0);
+    const rowTotalQty = avail + run + lost;
+    const godownWt = Math.round(avail * unitWt * 100) / 100;
+    const runWt = Math.round(run * unitWt * 100) / 100;
+    const allWt = Math.round((godownWt + runWt) * 100) / 100;
+
+    totAvail += avail;
+    totRun += run;
+    totHired += hired;
+    totLost += lost;
+    totSold += sold;
+    totQty += rowTotalQty;
+    totGodownWt += godownWt;
+    totRunWt += runWt;
+    totAllWt += allWt;
+
+    const r = ws.getRow(curRow);
+    r.height = 19;
+    r.getCell(1).value = item.category || 'General';
+    r.getCell(2).value = item.itemName || '';
+    r.getCell(3).value = unitWt;
+    r.getCell(4).value = avail;
+    r.getCell(5).value = run;
+    r.getCell(6).value = hired;
+    r.getCell(7).value = lost;
+    r.getCell(8).value = sold;
+    r.getCell(9).value = { formula: `D${curRow}+E${curRow}+G${curRow}`, result: rowTotalQty };
+    r.getCell(10).value = { formula: `D${curRow}*C${curRow}`, result: godownWt };
+    r.getCell(11).value = { formula: `E${curRow}*C${curRow}`, result: runWt };
+    r.getCell(12).value = { formula: `J${curRow}+K${curRow}`, result: allWt };
+
+    for (let c = 1; c <= 12; c++) {
+      const cell = r.getCell(c);
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        bold: c === 4 || c === 5 || c === 9 || c === 12,
+        color: { argb: 'FF0F172A' },
+      };
+      cell.alignment = { horizontal: c <= 2 ? 'left' : 'right', vertical: 'middle' };
+      if (c === 3 || c >= 10) cell.numFmt = '#,##0.00';
+      else if (c >= 4 && c <= 9) cell.numFmt = '#,##0';
+      applyThinBorder(cell, 'CBD5E1');
+    }
+    curRow++;
+  }
+  const lastDataRow = curRow - 1;
+
+  const totalRowNum = curRow++;
+  const tRow = ws.getRow(totalRowNum);
+  tRow.height = 23;
+  ws.mergeCells(`A${totalRowNum}:C${totalRowNum}`);
+  tRow.getCell(1).value = 'TOTAL (GODOWN + RUNNING MATERIAL)';
+  const sumSpecs = [
+    [4, totAvail, '#,##0'],
+    [5, totRun, '#,##0'],
+    [6, totHired, '#,##0'],
+    [7, totLost, '#,##0'],
+    [8, totSold, '#,##0'],
+    [9, totQty, '#,##0'],
+    [10, Math.round(totGodownWt * 100) / 100, '#,##0.00'],
+    [11, Math.round(totRunWt * 100) / 100, '#,##0.00'],
+    [12, Math.round(totAllWt * 100) / 100, '#,##0.00'],
+  ];
+  for (const [col, res, fmt] of sumSpecs) {
+    const cl = colLetter(col);
+    tRow.getCell(col).value = lastDataRow >= firstDataRow
+      ? { formula: `SUM(${cl}${firstDataRow}:${cl}${lastDataRow})`, result: res }
+      : 0;
+    tRow.getCell(col).numFmt = fmt;
+  }
+  for (let c = 1; c <= 12; c++) {
+    const cell = tRow.getCell(c);
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF01276B' } };
+    cell.alignment = { horizontal: c <= 3 ? 'left' : 'right', vertical: 'middle' };
+    applyThinBorder(cell, '0F172A');
+  }
+
+  // Summary breakdown rows
+  curRow++;
+  const sumGodownRow = curRow++;
+  const sumRunningRow = curRow++;
+  const sumGrandRow = curRow++;
+  const summaryDefs = [
+    { r: sumGodownRow, label: 'TOTAL GODOWN STOCK (AVAILABLE)', qtyCell: `D${totalRowNum}`, wtCell: `J${totalRowNum}`, qtyRes: totAvail, wtRes: totGodownWt, bg: 'FFDBEAFE', fg: 'FF01276B' },
+    { r: sumRunningRow, label: 'TOTAL RUNNING MATERIAL (AT SITES)', qtyCell: `E${totalRowNum}`, wtCell: `K${totalRowNum}`, qtyRes: totRun, wtRes: totRunWt, bg: 'FFFFEDD5', fg: 'FF9A3412' },
+    { r: sumGrandRow, label: 'GRAND TOTAL (GODOWN + RUNNING MATERIAL)', qtyCell: `D${totalRowNum}+E${totalRowNum}`, wtCell: `L${totalRowNum}`, qtyRes: totAvail + totRun, wtRes: totAllWt, bg: 'FFD1FAE5', fg: 'FF065F46' },
+  ];
+  for (const s of summaryDefs) {
+    ws.mergeCells(`A${s.r}:F${s.r}`);
+    ws.getCell(`A${s.r}`).value = s.label;
+    ws.getCell(`G${s.r}`).value = 'QTY:';
+    ws.getCell(`H${s.r}`).value = { formula: s.qtyCell, result: s.qtyRes };
+    ws.getCell(`H${s.r}`).numFmt = '#,##0';
+    ws.getCell(`I${s.r}`).value = 'WT (KG):';
+    ws.getCell(`J${s.r}`).value = { formula: s.wtCell, result: Math.round(s.wtRes * 100) / 100 };
+    ws.getCell(`J${s.r}`).numFmt = '#,##0.00';
+    ws.getCell(`K${s.r}`).value = 'MT:';
+    ws.getCell(`L${s.r}`).value = { formula: `(${s.wtCell})/1000`, result: Math.round((s.wtRes / 1000) * 1000) / 1000 };
+    ws.getCell(`L${s.r}`).numFmt = '#,##0.000';
+    ws.getRow(s.r).height = 22;
+    for (let c = 1; c <= 12; c++) {
+      const cell = ws.getCell(s.r, c);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: s.bg } };
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: s.fg } };
+      cell.alignment = { horizontal: c <= 6 ? 'left' : 'right', vertical: 'middle' };
+      applyThinBorder(cell, '64748B');
+    }
+  }
+
+  const widths = [22, 34, 12, 16, 18, 12, 11, 11, 16, 16, 16, 16];
+  widths.forEach((w, idx) => { ws.getColumn(idx + 1).width = w; });
+
+  return {
+    totalRowNum,
+    totAvail,
+    totRun,
+    totGodownWt: Math.round(totGodownWt * 100) / 100,
+    totRunWt: Math.round(totRunWt * 100) / 100,
+    totAllWt: Math.round(totAllWt * 100) / 100,
+  };
+}
+
+/**
+ * Branded Full Godown Status Workbook (.xlsx) with Total Godown Stock & Total Running Material.
+ */
+export async function exportFullGodownStatusExcel(inventory = [], reportDate) {
+  const date = reportDate || new Date().toISOString().slice(0, 10);
+  const ExcelJS = (await import('exceljs')).default;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = EXPORT_COMPANY_NAME;
+  workbook.created = new Date();
+  const ws = workbook.addWorksheet('Godown & Running', { views: [{ state: 'frozen', ySplit: 4 }] });
+  const startRow = await addBrandedExcelBanner(
+    workbook,
+    ws,
+    12,
+    `FULL GODOWN STOCK & RUNNING MATERIAL REPORT AS ON ${formatReportDate(date)}`,
+    date
+  );
+  populateGodownRunningSheet(ws, startRow, inventory);
+  const buffer = await workbook.xlsx.writeBuffer();
+  triggerWorkbookDownload(buffer, `SKYWINN-Full-Godown-Stock-${date}.xlsx`);
+}
+
 /**
  * Branded Daily Godown Stock Report (.xlsx) WITH LIVE EXCEL FORMULAS matching the Chandigarh workbook!
  */
-export async function exportDailyStockExcel(sheet, reportDate) {
+export async function exportDailyStockExcel(sheet, reportDate, inventory = []) {
   const date = reportDate || sheet?.stockDate || new Date().toISOString().slice(0, 10);
   const ExcelJS = (await import('exceljs')).default;
   const workbook = new ExcelJS.Workbook();
   workbook.creator = EXPORT_COMPANY_NAME;
   workbook.created = new Date();
 
-  const ws = workbook.addWorksheet(`Stock ${formatReportDate(date).replace(/\//g, '-')}`, {
+  const sheet1Name = `Stock ${formatReportDate(date).replace(/\//g, '-')}`;
+  const ws = workbook.addWorksheet(sheet1Name, {
     views: [{ state: 'frozen', ySplit: 4 }],
   });
 
@@ -273,6 +465,7 @@ export async function exportDailyStockExcel(sheet, reportDate) {
   });
 
   let curRow = startRow + 1;
+  const subtotalRowNums = [];
   const goodSubtotalCells = [];
   const repairSubtotalCells = [];
 
@@ -357,15 +550,65 @@ export async function exportDailyStockExcel(sheet, reportDate) {
         cell.alignment = { horizontal: c === 1 ? 'left' : 'right', vertical: 'middle' };
         applyThinBorder(cell, '94A3B8');
       }
+      subtotalRowNums.push(curRow);
       if (sec.isRepair) repairSubtotalCells.push(`H${curRow}`);
       else goodSubtotalCells.push(`H${curRow}`);
       curRow++;
     }
   }
 
+  // Column-aligned Grand Total Qty + Weight row
+  const grandQtyRow = curRow++;
+  const gRow = ws.getRow(grandQtyRow);
+  gRow.height = 23;
+  gRow.getCell(1).value = 'GRAND TOTAL (ALL GODOWN ITEMS)';
+  const qtyCols = [
+    [2, Number(sheet?.totalOpeningQty || 0)],
+    [3, Number(sheet?.totalReceivedQty || 0)],
+    [4, Number(sheet?.totalProductionQty || 0)],
+    [5, Number(sheet?.totalIssuedQty || 0)],
+    [6, Number(sheet?.totalClosingQty || 0)],
+  ];
+  for (const [col, res] of qtyCols) {
+    const cl = colLetter(col);
+    gRow.getCell(col).value = subtotalRowNums.length
+      ? { formula: subtotalRowNums.map((rn) => `${cl}${rn}`).join('+'), result: res }
+      : res;
+    gRow.getCell(col).numFmt = '#,##0';
+  }
+  gRow.getCell(7).value = '';
+  gRow.getCell(8).value = subtotalRowNums.length
+    ? { formula: subtotalRowNums.map((rn) => `H${rn}`).join('+'), result: Number(sheet?.totalStockWeightKg || 0) }
+    : Number(sheet?.totalStockWeightKg || 0);
+  gRow.getCell(8).numFmt = '#,##0.00';
+  for (let c = 1; c <= 8; c++) {
+    const cell = gRow.getCell(c);
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.alignment = { horizontal: c === 1 ? 'left' : 'right', vertical: 'middle' };
+    applyThinBorder(cell, '0F172A');
+  }
+
+  // Add Sheet 2 first (when inventory is supplied) so Sheet 1 can reference its live SUM cells!
+  const hasInvSheet = Array.isArray(inventory) && inventory.length > 0;
+  let invTotals = null;
+  const sheet2Name = 'Godown & Running';
+  if (hasInvSheet) {
+    const ws2 = workbook.addWorksheet(sheet2Name, { views: [{ state: 'frozen', ySplit: 4 }] });
+    const startRow2 = await addBrandedExcelBanner(
+      workbook,
+      ws2,
+      12,
+      `FULL GODOWN STOCK & RUNNING MATERIAL SUMMARY AS ON ${formatReportDate(date)}`,
+      date
+    );
+    invTotals = populateGodownRunningSheet(ws2, startRow2, inventory);
+  }
+
   // Grand Totals Summary Rows with Live Excel Formulas
   const goodRow = curRow++;
   const repairRow = curRow++;
+  const totalGodownKgRow = curRow++;
   const totalMtRow = curRow++;
   const runRow = curRow++;
 
@@ -381,10 +624,17 @@ export async function exportDailyStockExcel(sheet, reportDate) {
     ? { formula: `SUM(${repairSubtotalCells.join(',')})`, result: Number(sheet?.repairStockWeightKg || 0) }
     : 0;
 
+  ws.mergeCells(`A${totalGodownKgRow}:G${totalGodownKgRow}`);
+  ws.getCell(`A${totalGodownKgRow}`).value = 'TOTAL GODOWN STOCK (KG)  = Good + Repair';
+  ws.getCell(`H${totalGodownKgRow}`).value = {
+    formula: `H${goodRow}+H${repairRow}`,
+    result: Number(sheet?.totalStockWeightKg || 0),
+  };
+
   ws.mergeCells(`A${totalMtRow}:G${totalMtRow}`);
-  ws.getCell(`A${totalMtRow}`).value = 'TOTAL STOCK (MT / TONS)  = (Good + Repair) / 1000';
+  ws.getCell(`A${totalMtRow}`).value = 'TOTAL GODOWN STOCK (MT / TONS)  = (Good + Repair) / 1000';
   ws.getCell(`H${totalMtRow}`).value = {
-    formula: `(H${goodRow}+H${repairRow})/1000`,
+    formula: `H${totalGodownKgRow}/1000`,
     result: Number(sheet?.totalStockMt || 0),
   };
 
@@ -392,12 +642,58 @@ export async function exportDailyStockExcel(sheet, reportDate) {
   ws.getCell(`A${runRow}`).value = 'TOTAL RUNNING MATERIAL IN';
   ws.getCell(`H${runRow}`).value = Number(sheet?.runningMaterialIn || 0);
 
-  [
+  const styledSummaryRows = [
     { r: goodRow, bg: 'FFDBEAFE', fg: 'FF01276B', fmt: '#,##0.00' },
     { r: repairRow, bg: 'FFFFEDD5', fg: 'FF9A3412', fmt: '#,##0.00' },
+    { r: totalGodownKgRow, bg: 'FFBFDBFE', fg: 'FF01276B', fmt: '#,##0.00' },
     { r: totalMtRow, bg: 'FF01276B', fg: 'FFFFFFFF', fmt: '#,##0.000' },
     { r: runRow, bg: 'FFE2E8F0', fg: 'FF0F172A', fmt: '#,##0' },
-  ].forEach(({ r, bg, fg, fmt }) => {
+  ];
+
+  if (hasInvSheet && invTotals) {
+    const runSitesQtyRow = curRow++;
+    const runSitesKgRow = curRow++;
+    const runSitesMtRow = curRow++;
+    const combinedMtRow = curRow++;
+    const refSheet = `'${sheet2Name}'`;
+
+    ws.mergeCells(`A${runSitesQtyRow}:G${runSitesQtyRow}`);
+    ws.getCell(`A${runSitesQtyRow}`).value = 'TOTAL RUNNING MATERIAL AT SITES (QTY / PCS)';
+    ws.getCell(`H${runSitesQtyRow}`).value = {
+      formula: `${refSheet}!E${invTotals.totalRowNum}`,
+      result: invTotals.totRun,
+    };
+
+    ws.mergeCells(`A${runSitesKgRow}:G${runSitesKgRow}`);
+    ws.getCell(`A${runSitesKgRow}`).value = 'TOTAL RUNNING MATERIAL AT SITES (KG)';
+    ws.getCell(`H${runSitesKgRow}`).value = {
+      formula: `${refSheet}!K${invTotals.totalRowNum}`,
+      result: invTotals.totRunWt,
+    };
+
+    ws.mergeCells(`A${runSitesMtRow}:G${runSitesMtRow}`);
+    ws.getCell(`A${runSitesMtRow}`).value = 'TOTAL RUNNING MATERIAL AT SITES (MT / TONS)';
+    ws.getCell(`H${runSitesMtRow}`).value = {
+      formula: `H${runSitesKgRow}/1000`,
+      result: Math.round((invTotals.totRunWt / 1000) * 1000) / 1000,
+    };
+
+    ws.mergeCells(`A${combinedMtRow}:G${combinedMtRow}`);
+    ws.getCell(`A${combinedMtRow}`).value = 'COMBINED TOTAL STOCK = GODOWN + RUNNING (MT / TONS)';
+    ws.getCell(`H${combinedMtRow}`).value = {
+      formula: `H${totalMtRow}+H${runSitesMtRow}`,
+      result: Math.round(((Number(sheet?.totalStockWeightKg || 0) + invTotals.totRunWt) / 1000) * 1000) / 1000,
+    };
+
+    styledSummaryRows.push(
+      { r: runSitesQtyRow, bg: 'FFFEF3C7', fg: 'FF92400E', fmt: '#,##0' },
+      { r: runSitesKgRow, bg: 'FFFEF3C7', fg: 'FF92400E', fmt: '#,##0.00' },
+      { r: runSitesMtRow, bg: 'FFFDE68A', fg: 'FF78350F', fmt: '#,##0.000' },
+      { r: combinedMtRow, bg: 'FF065F46', fg: 'FFFFFFFF', fmt: '#,##0.000' }
+    );
+  }
+
+  styledSummaryRows.forEach(({ r, bg, fg, fmt }) => {
     ws.getRow(r).height = 24;
     for (let c = 1; c <= 8; c++) {
       const cell = ws.getCell(r, c);
@@ -530,12 +826,18 @@ export function exportBrandedPdf(title, headers, rows, options = {}) {
 /**
  * Branded Daily Godown Stock PDF with section subtotals, Repair Materials, Good/Repair/MT totals!
  */
-export function exportDailyStockPdf(sheet, reportDate, logoUrl) {
+export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = []) {
   const win = window.open('', '_blank', 'width=1100,height=780');
   if (!win) return;
 
   const formattedDate = formatReportDate(reportDate || sheet?.stockDate);
   const logoSrc = resolvePdfLogoUrl(logoUrl);
+  const hasInv = Array.isArray(inventory) && inventory.length > 0;
+  const runQtySites = hasInv ? inventory.reduce((s, i) => s + Number(i.issuedQty || 0), 0) : 0;
+  const runWtKg = hasInv ? inventory.reduce((s, i) => s + Number(i.issuedQty || 0) * Number(i.unitWeightKg || 0), 0) : 0;
+  const runMt = runWtKg / 1000;
+  const godownMt = Number(sheet?.totalStockMt || 0);
+  const combinedMt = godownMt + runMt;
 
   const sectionHtml = (sheet?.sections || [])
     .map((sec) => {
@@ -610,6 +912,7 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl) {
     tr.grand-repair td { background: #ffedd5; color: #9a3412; font-weight: 800; font-size: 11px; }
     tr.grand-mt td { background: #01276B; color: #fff; font-weight: 800; font-size: 12px; }
     tr.grand-run td { background: #e2e8f0; color: #0f172a; font-weight: 700; font-size: 11px; }
+    tr.grand-combined td { background: #065f46; color: #fff; font-weight: 800; font-size: 12px; }
     @media print { body { padding: 0; } }
   </style>
 </head>
@@ -627,8 +930,8 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl) {
   <div class="summary">
     <div class="sum-box"><div class="lbl">Good Stock Weight</div><div class="val">${Number(sheet?.goodStockWeightKg || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg</div></div>
     <div class="sum-box"><div class="lbl">Repair Materials</div><div class="val">${Number(sheet?.repairStockWeightKg || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg</div></div>
-    <div class="sum-box"><div class="lbl">Total Stock (MT)</div><div class="val">${Number(sheet?.totalStockMt || 0).toFixed(3)} MT</div></div>
-    <div class="sum-box"><div class="lbl">Running Material In</div><div class="val">${Number(sheet?.runningMaterialIn || 0).toLocaleString('en-IN')}</div></div>
+    <div class="sum-box"><div class="lbl">Total Godown Stock (MT)</div><div class="val">${godownMt.toFixed(3)} MT</div></div>
+    <div class="sum-box"><div class="lbl">${hasInv ? 'Running Material (Sites / In)' : 'Running Material In'}</div><div class="val">${hasInv ? `${runQtySites.toLocaleString('en-IN')} / ${Number(sheet?.runningMaterialIn || 0).toLocaleString('en-IN')}` : Number(sheet?.runningMaterialIn || 0).toLocaleString('en-IN')}</div></div>
   </div>
   <table>
     <thead>
@@ -645,10 +948,24 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl) {
     </thead>
     <tbody>
       ${sectionHtml}
+      <tr class="subtotal-row">
+        <td>GRAND TOTAL (ALL GODOWN ITEMS)</td>
+        <td class="num">${Number(sheet?.totalOpeningQty || 0).toLocaleString('en-IN')}</td>
+        <td class="num">${Number(sheet?.totalReceivedQty || 0).toLocaleString('en-IN')}</td>
+        <td class="num">${Number(sheet?.totalProductionQty || 0).toLocaleString('en-IN')}</td>
+        <td class="num">${Number(sheet?.totalIssuedQty || 0).toLocaleString('en-IN')}</td>
+        <td class="num">${Number(sheet?.totalClosingQty || 0).toLocaleString('en-IN')}</td>
+        <td></td>
+        <td class="num">${Number(sheet?.totalStockWeightKg || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+      </tr>
       <tr class="grand-good"><td colspan="7">GOOD STOCK TOTAL (KG)</td><td class="num">${Number(sheet?.goodStockWeightKg || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
       <tr class="grand-repair"><td colspan="7">REPAIR MATERIALS TOTAL (KG)</td><td class="num">${Number(sheet?.repairStockWeightKg || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
-      <tr class="grand-mt"><td colspan="7">TOTAL STOCK (MT) = (Good + Repair) / 1000</td><td class="num">${Number(sheet?.totalStockMt || 0).toFixed(3)}</td></tr>
+      <tr class="grand-mt"><td colspan="7">TOTAL GODOWN STOCK (MT) = (Good + Repair) / 1000</td><td class="num">${godownMt.toFixed(3)}</td></tr>
       <tr class="grand-run"><td colspan="7">TOTAL RUNNING MATERIAL IN</td><td class="num">${Number(sheet?.runningMaterialIn || 0).toLocaleString('en-IN')}</td></tr>
+      ${hasInv ? `
+      <tr class="grand-run"><td colspan="7">TOTAL RUNNING MATERIAL AT SITES (QTY / PCS)</td><td class="num">${runQtySites.toLocaleString('en-IN')}</td></tr>
+      <tr class="grand-run"><td colspan="7">TOTAL RUNNING MATERIAL AT SITES (MT)</td><td class="num">${runMt.toFixed(3)}</td></tr>
+      <tr class="grand-combined"><td colspan="7">COMBINED TOTAL STOCK = GODOWN + RUNNING (MT)</td><td class="num">${combinedMt.toFixed(3)}</td></tr>` : ''}
     </tbody>
   </table>
   <script>
@@ -667,8 +984,9 @@ export async function parseDailyStockExcelFile(file) {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
-  // Use the last worksheet (latest daily report tab)
-  const ws = wb.worksheets[wb.worksheets.length - 1];
+  // Use the last daily stock worksheet (skipping our 'Godown & Running' summary tab)
+  const stockSheets = wb.worksheets.filter((s) => s.name !== 'Godown & Running');
+  const ws = stockSheets[stockSheets.length - 1] || wb.worksheets[wb.worksheets.length - 1];
   if (!ws) throw new Error('Excel workbook contains no sheets.');
 
   const items = [];
@@ -705,11 +1023,21 @@ export async function parseDailyStockExcelFile(file) {
     const upper = name.toUpperCase();
 
     if (upper.includes('ITEMS NAME') || upper.includes('DAILY STOCK')) return;
-    if (upper.includes('RUNNING MATERIAL')) {
+    if (upper.includes('TOTAL RUNNING MATERIAL IN') || (upper.includes('RUNNING MATERIAL') && !upper.includes('AT SITES'))) {
       runningMaterialIn = Math.round(numVal(row.getCell(hasProdCol ? 8 : 2)) || numVal(row.getCell(2)));
       return;
     }
-    if (upper === 'TOTAL' || upper.startsWith('TOTA STOCK') || upper.startsWith('TOTAL STOCK') || upper.includes('SUBTOTAL') || upper.startsWith('GOOD STOCK')) {
+    if (
+      upper === 'TOTAL'
+      || upper.startsWith('GRAND TOTAL')
+      || upper.startsWith('TOTA STOCK')
+      || upper.startsWith('TOTAL STOCK')
+      || upper.startsWith('TOTAL GODOWN STOCK')
+      || upper.startsWith('TOTAL RUNNING MATERIAL AT SITES')
+      || upper.startsWith('COMBINED TOTAL')
+      || upper.includes('SUBTOTAL')
+      || upper.startsWith('GOOD STOCK')
+    ) {
       return;
     }
     if (upper.includes('REPAIR MATERIAL')) {
@@ -721,7 +1049,8 @@ export async function parseDailyStockExcelFile(file) {
     const colB = row.getCell(2).value;
     const colF = row.getCell(hasProdCol ? 7 : 6).value;
     const wt = numVal(row.getCell(hasProdCol ? 7 : 6));
-    if (colB == null && colF == null && wt === 0) {
+    const isMergedBanner = row.getCell(2).isMerged && strVal(row.getCell(2)) === name;
+    if (isMergedBanner || (colB == null && colF == null && wt === 0)) {
       currentCategory = name;
       isRepair = upper.includes('REPAIR');
       return;

@@ -1290,6 +1290,7 @@ export default function DashboardPage() {
               {activeView === 'daily-godown-stock' && (
                 <DailyGodownStockView
                   user={user}
+                  inventory={inventory}
                   logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
                   onBack={() => setActiveView('godown-stock')}
                   onInventoryChanged={loadAll}

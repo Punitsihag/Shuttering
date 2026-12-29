@@ -11,7 +11,13 @@ import {
   Trash2,
 } from 'lucide-react';
 
-import { exportBrandedExcel, exportBrandedPdf } from '../../utils/exportUtils';
+import { apiRequest } from '../../api/client';
+import {
+  exportBrandedExcel,
+  exportBrandedPdf,
+  exportDailyStockExcel,
+  exportFullGodownStatusExcel,
+} from '../../utils/exportUtils';
 import VendorChallansPanel from './VendorChallansPanel';
 import { AddItemsManuallyTab, DeleteAllQtyTab } from './GodownStockTabs';
 import { hasTaskPermission } from '../../constants/taskPermissions';
@@ -683,38 +689,47 @@ export function GodownStockView({
             </button>
           )}
           <ExportActionButtons
-            onExcel={() =>
-              exportCsv(
-                'godown-stock.csv',
-                ['Category', 'Item Name', 'Total', 'Available', 'Issued', 'Hired', 'Lost', 'Sold'],
-                (inventory || []).map((i) => [
-                  i.category,
-                  i.itemName,
-                  i.availableQty + i.issuedQty + i.lostQty,
-                  i.availableQty,
-                  i.issuedQty,
-                  i.hiredQty,
-                  i.lostQty,
-                  i.soldQty || 0,
-                ])
-              )
-            }
-            onPdf={() =>
-              exportPrintPdf(
-                'Godown Stock Status',
-                ['Category', 'Item Name', 'Total', 'Available', 'Issued', 'Hired', 'Lost', 'Sold'],
-                (inventory || []).map((i) => [
-                  i.category,
-                  i.itemName,
-                  i.availableQty + i.issuedQty + i.lostQty,
-                  i.availableQty,
-                  i.issuedQty,
-                  i.hiredQty,
-                  i.lostQty,
-                  i.soldQty || 0,
-                ])
-              )
-            }
+            onExcel={async () => {
+              const pad = (n) => String(n).padStart(2, '0');
+              const d = new Date();
+              const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+              try {
+                const dailySheet = await apiRequest(`/api/company/godown-daily?date=${encodeURIComponent(today)}`);
+                if (dailySheet && Array.isArray(dailySheet.sections) && dailySheet.sections.length > 0) {
+                  await exportDailyStockExcel(dailySheet, today, inventory || []);
+                  return;
+                }
+              } catch {
+                // Fallback to full godown status workbook when daily sheet is unavailable/restricted
+              }
+              await exportFullGodownStatusExcel(inventory || [], today);
+            }}
+            onPdf={() => {
+              const list = inventory || [];
+              const totAvail = list.reduce((s, i) => s + Number(i.availableQty || 0), 0);
+              const totRun = list.reduce((s, i) => s + Number(i.issuedQty || 0), 0);
+              const totHired = list.reduce((s, i) => s + Number(i.hiredQty || 0), 0);
+              const totLost = list.reduce((s, i) => s + Number(i.lostQty || 0), 0);
+              const totSold = list.reduce((s, i) => s + Number(i.soldQty || 0), 0);
+              const totAll = totAvail + totRun + totLost;
+              return exportPrintPdf(
+                'Godown Stock & Running Material Status',
+                ['Category', 'Item Name', 'Total Stock', 'Godown Available', 'Running Material', 'Hired', 'Lost', 'Sold'],
+                [
+                  ...list.map((i) => [
+                    i.category,
+                    i.itemName,
+                    Number(i.availableQty || 0) + Number(i.issuedQty || 0) + Number(i.lostQty || 0),
+                    Number(i.availableQty || 0),
+                    Number(i.issuedQty || 0),
+                    Number(i.hiredQty || 0),
+                    Number(i.lostQty || 0),
+                    Number(i.soldQty || 0),
+                  ]),
+                  ['TOTAL', 'GODOWN + RUNNING MATERIAL', totAll, totAvail, totRun, totHired, totLost, totSold],
+                ]
+              );
+            }}
           />
 
           {activeTab === 'items' && (

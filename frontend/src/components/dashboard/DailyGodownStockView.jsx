@@ -47,6 +47,7 @@ function addDays(isoDate, delta) {
  * ==========================================================================*/
 export function DailyGodownStockView({
   user,
+  inventory = [],
   logoUrl,
   onBack,
   onInventoryChanged,
@@ -451,7 +452,7 @@ export function DailyGodownStockView({
 
           <button
             type="button"
-            onClick={() => exportPayload && exportDailyStockExcel(exportPayload, stockDate)}
+            onClick={() => exportPayload && exportDailyStockExcel(exportPayload, stockDate, inventory)}
             disabled={!exportPayload}
             className="h-[36px] px-3.5 bg-[#15803d] hover:bg-[#166534] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
@@ -460,7 +461,7 @@ export function DailyGodownStockView({
 
           <button
             type="button"
-            onClick={() => exportPayload && exportDailyStockPdf(exportPayload, stockDate, logoUrl)}
+            onClick={() => exportPayload && exportDailyStockPdf(exportPayload, stockDate, logoUrl, inventory)}
             disabled={!exportPayload}
             className="h-[36px] px-3.5 bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
