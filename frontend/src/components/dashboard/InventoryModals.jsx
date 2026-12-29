@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Loader2, Search, Trash2, X } from 'lucide-react';
+import { decodeGstin, fetchGstinDetails, matchStateDropdown } from '../../utils/gstinHelper';
 
 const INDIAN_STATE_CODES = [
   'ANDAMAN AND NICOBAR ISLANDS (35)',
@@ -113,6 +114,117 @@ export function AddVendorModal({ initialVendor, parties = [], onClose, onSubmit 
   });
 
   const isRegistered = form.gstRegistrationType === 'Registered';
+  const [billGstLoading, setBillGstLoading] = useState(false);
+  const [billGstStatus, setBillGstStatus] = useState(null);
+  const [shipGstLoading, setShipGstLoading] = useState(false);
+  const [shipGstStatus, setShipGstStatus] = useState(null);
+  const lastBillFetchedRef = useRef('');
+  const lastShipFetchedRef = useRef('');
+
+  const runBillGstLookup = async (rawVal) => {
+    const clean = String(rawVal || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (clean.length < 2) return;
+    lastBillFetchedRef.current = clean;
+    setBillGstLoading(true);
+    setBillGstStatus(null);
+    try {
+      const res = await fetchGstinDetails(clean);
+      const matchedState = matchStateDropdown(res.stateWithCode || res.stateName, INDIAN_STATE_CODES);
+      const matchedShipState = matchStateDropdown(res.shipState || '', INDIAN_STATE_CODES);
+      const hasShip = Boolean(res.shipAddress || res.shipName);
+      setForm((prev) => ({
+        ...prev,
+        gstin: res.gstin || prev.gstin,
+        pan: res.pan || prev.pan,
+        name: res.name || prev.name,
+        address: res.address || prev.address,
+        addressLine2: res.addressLine2 || prev.addressLine2,
+        place: res.place || prev.place,
+        pincode: res.pincode || prev.pincode,
+        state: matchedState || prev.state,
+        phone: res.phone || prev.phone,
+        ...(hasShip
+          ? {
+              shipName: res.shipName || prev.shipName,
+              shipAddress: res.shipAddress || prev.shipAddress,
+              shipAddressLine2: res.shipAddressLine2 || prev.shipAddressLine2,
+              shipPlace: res.shipPlace || prev.shipPlace,
+              shipPincode: res.shipPincode || prev.shipPincode,
+              shipState: matchedShipState || prev.shipState,
+              shipGstin: res.shipGstin || prev.shipGstin,
+            }
+          : {}),
+      }));
+      if (hasShip) setSameAsBill(false);
+      setBillGstStatus({ ok: Boolean(res.found), text: res.message || 'GSTIN details processed.' });
+    } catch (err) {
+      setBillGstStatus({ ok: false, text: err.message || 'Could not fetch GSTIN details. Edit manually.' });
+    } finally {
+      setBillGstLoading(false);
+    }
+  };
+
+  const handleBillGstinChange = (raw) => {
+    const clean = raw.toUpperCase().replace(/\s+/g, '').slice(0, 15);
+    const decoded = decodeGstin(clean);
+    const matchedState = matchStateDropdown(decoded.stateWithCode || decoded.stateName, INDIAN_STATE_CODES);
+    setForm((prev) => ({
+      ...prev,
+      gstin: clean,
+      pan: decoded.pan || (clean.length < 3 ? '' : prev.pan),
+      state: matchedState || prev.state,
+    }));
+    if (clean.length < 15) {
+      lastBillFetchedRef.current = '';
+      setBillGstStatus(null);
+    } else if (decoded.isValidFormat && lastBillFetchedRef.current !== clean) {
+      runBillGstLookup(clean);
+    }
+  };
+
+  const runShipGstLookup = async (rawVal) => {
+    const clean = String(rawVal || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (clean.length < 2) return;
+    lastShipFetchedRef.current = clean;
+    setShipGstLoading(true);
+    setShipGstStatus(null);
+    try {
+      const res = await fetchGstinDetails(clean);
+      const matchedState = matchStateDropdown(res.stateWithCode || res.stateName, INDIAN_STATE_CODES);
+      setForm((prev) => ({
+        ...prev,
+        shipGstin: res.gstin || prev.shipGstin,
+        shipName: res.name || prev.shipName,
+        shipAddress: res.address || prev.shipAddress,
+        shipAddressLine2: res.addressLine2 || prev.shipAddressLine2,
+        shipPlace: res.place || prev.shipPlace,
+        shipPincode: res.pincode || prev.shipPincode,
+        shipState: matchedState || prev.shipState,
+      }));
+      setShipGstStatus({ ok: Boolean(res.found), text: res.message || 'Ship To GSTIN details processed.' });
+    } catch (err) {
+      setShipGstStatus({ ok: false, text: err.message || 'Could not fetch Ship To GSTIN details.' });
+    } finally {
+      setShipGstLoading(false);
+    }
+  };
+
+  const handleShipGstinChange = (raw) => {
+    const clean = raw.toUpperCase().replace(/\s+/g, '').slice(0, 15);
+    const decoded = decodeGstin(clean);
+    const matchedState = matchStateDropdown(decoded.stateWithCode || decoded.stateName, INDIAN_STATE_CODES);
+    setForm((prev) => ({
+      ...prev,
+      shipGstin: clean,
+      shipState: matchedState || prev.shipState,
+    }));
+    if (clean.length < 15) {
+      lastShipFetchedRef.current = '';
+      setShipGstStatus(null);
+    } else if (decoded.isValidFormat && lastShipFetchedRef.current !== clean) {
+      runShipGstLookup(clean);
+    }
+  };
 
   const applyPartyToBill = (partyId) => {
     const p = (parties || []).find((x) => String(x.id) === String(partyId));
@@ -218,28 +330,52 @@ export function AddVendorModal({ initialVendor, parties = [], onClose, onSubmit 
         </div>
 
         {isRegistered && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold mb-1">GSTIN *</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. 23AABCA1234C1Z5"
-                value={form.gstin}
-                onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-              />
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">GSTIN * (auto-fills PAN, State &amp; Address)</label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 03AABCA1234C1Z5"
+                    value={form.gstin}
+                    onChange={(e) => handleBillGstinChange(e.target.value)}
+                    className="flex-1 min-w-0 px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-mono uppercase"
+                  />
+                  <button
+                    type="button"
+                    disabled={billGstLoading || form.gstin.length < 2}
+                    onClick={() => runBillGstLookup(form.gstin)}
+                    className="px-2.5 py-2 rounded-[4px] bg-[#0b2c59] hover:bg-[#1261d4] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    {billGstLoading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+                    Fetch
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">PAN Number</label>
+                <input
+                  type="text"
+                  placeholder="e.g. AABCA1234C"
+                  value={form.pan}
+                  onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-mono"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">PAN Number</label>
-              <input
-                type="text"
-                placeholder="e.g. AABCA1234C"
-                value={form.pan}
-                onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
-              />
-            </div>
+            {billGstStatus && (
+              <div
+                className={`px-2.5 py-1.5 rounded text-[11px] font-medium border ${
+                  billGstStatus.ok
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                {billGstStatus.text}
+              </div>
+            )}
           </div>
         )}
 
@@ -370,13 +506,35 @@ export function AddVendorModal({ initialVendor, parties = [], onClose, onSubmit 
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">Ship To GSTIN (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 03AABCA1234C1Z5"
-                    value={form.shipGstin}
-                    onChange={(e) => setForm({ ...form, shipGstin: e.target.value.toUpperCase() })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
-                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="e.g. 03AABCA1234C1Z5"
+                      value={form.shipGstin}
+                      onChange={(e) => handleShipGstinChange(e.target.value)}
+                      className="flex-1 min-w-0 px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white font-mono uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={shipGstLoading || form.shipGstin.length < 2}
+                      onClick={() => runShipGstLookup(form.shipGstin)}
+                      className="px-2.5 py-2 rounded-[4px] bg-[#0b2c59] hover:bg-[#1261d4] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      {shipGstLoading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+                      Fetch
+                    </button>
+                  </div>
+                  {shipGstStatus && (
+                    <div
+                      className={`mt-1 px-2 py-1 rounded text-[11px] font-medium border ${
+                        shipGstStatus.ok
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {shipGstStatus.text}
+                    </div>
+                  )}
                 </div>
               </div>
 

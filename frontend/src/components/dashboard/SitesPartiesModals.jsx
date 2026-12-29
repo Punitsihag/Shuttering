@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Loader2, Search, X } from 'lucide-react';
+import { decodeGstin, fetchGstinDetails, matchStateDropdown } from '../../utils/gstinHelper';
 
 const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
@@ -281,8 +282,58 @@ export function AddPartyModal({ initialParty, onClose, onSubmit }) {
     state: initialParty?.state || '',
     phone: initialParty?.phone || '',
   });
+  const [gstLoading, setGstLoading] = useState(false);
+  const [gstStatus, setGstStatus] = useState(null);
+  const lastFetchedRef = useRef('');
 
   const isRegistered = form.gstRegistrationType === 'REGISTERED';
+
+  const runGstLookup = async (rawVal) => {
+    const clean = String(rawVal || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (clean.length < 2) return;
+    lastFetchedRef.current = clean;
+    setGstLoading(true);
+    setGstStatus(null);
+    try {
+      const res = await fetchGstinDetails(clean);
+      const matchedState = matchStateDropdown(res.stateWithCode || res.stateName, INDIAN_STATES);
+      setForm((prev) => ({
+        ...prev,
+        gstin: res.gstin || prev.gstin,
+        pan: res.pan || prev.pan,
+        name: res.name || prev.name,
+        billingAddress: res.address || prev.billingAddress,
+        billingAddressLine2: res.addressLine2 || prev.billingAddressLine2,
+        place: res.place || prev.place,
+        pincode: res.pincode || prev.pincode,
+        state: matchedState || prev.state,
+        phone: res.phone || prev.phone,
+      }));
+      setGstStatus({ ok: Boolean(res.found), text: res.message || 'GSTIN details processed.' });
+    } catch (err) {
+      setGstStatus({ ok: false, text: err.message || 'Could not fetch GSTIN details. You can edit manually.' });
+    } finally {
+      setGstLoading(false);
+    }
+  };
+
+  const handleGstinChange = (raw) => {
+    const clean = raw.toUpperCase().replace(/\s+/g, '').slice(0, 15);
+    const decoded = decodeGstin(clean);
+    const matchedState = matchStateDropdown(decoded.stateName || decoded.stateWithCode, INDIAN_STATES);
+    setForm((prev) => ({
+      ...prev,
+      gstin: clean,
+      pan: decoded.pan || (clean.length < 3 ? '' : prev.pan),
+      state: matchedState || prev.state,
+    }));
+    if (clean.length < 15) {
+      lastFetchedRef.current = '';
+      setGstStatus(null);
+    } else if (decoded.isValidFormat && lastFetchedRef.current !== clean) {
+      runGstLookup(clean);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -311,15 +362,37 @@ export function AddPartyModal({ initialParty, onClose, onSubmit }) {
         {isRegistered && (
           <>
             <div>
-              <label className="block text-xs font-semibold mb-1">GSTIN *</label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. 29AABCA1234C1Z5"
-                value={form.gstin}
-                onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })}
-                className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
-              />
+              <label className="block text-xs font-semibold mb-1">GSTIN * (auto-fills PAN, State &amp; Address)</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 03AABCA1234C1Z5"
+                  value={form.gstin}
+                  onChange={(e) => handleGstinChange(e.target.value)}
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded text-sm font-mono uppercase"
+                />
+                <button
+                  type="button"
+                  disabled={gstLoading || form.gstin.length < 2}
+                  onClick={() => runGstLookup(form.gstin)}
+                  className="px-3 py-2 rounded bg-[#0b2c59] hover:bg-[#1261d4] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  {gstLoading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+                  Fetch GST
+                </button>
+              </div>
+              {gstStatus && (
+                <div
+                  className={`mt-1.5 px-2.5 py-1.5 rounded text-[11px] font-medium border ${
+                    gstStatus.ok
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  {gstStatus.text}
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1">PAN Number</label>
@@ -328,7 +401,7 @@ export function AddPartyModal({ initialParty, onClose, onSubmit }) {
                 placeholder="e.g. AABCA1234C"
                 value={form.pan}
                 onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })}
-                className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
+                className="w-full px-3 py-2 border border-slate-300 rounded text-sm font-mono"
               />
             </div>
           </>
