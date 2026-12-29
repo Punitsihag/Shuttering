@@ -100,18 +100,25 @@ function buildChallanData(lines, ctx = {}) {
 
   const billToName = party?.name || first.partyName || site?.partyName || '';
   const billToAddr = [
-    party?.billingAddress || party?.address || site?.address,
-    party?.billingAddressLine2 || party?.place || party?.city,
-    party?.pincode,
-  ].filter(Boolean).join(', ');
+    party?.billingAddress || party?.address || '',
+    party?.billingAddressLine2 || '',
+    party?.place || party?.city || '',
+    party?.state || '',
+    party?.pincode || '',
+  ].filter(Boolean).join(', ') || (site?.address || '');
   const billToGstin = (party?.gstin && party.gstin !== 'Non-GST' ? party.gstin : '')
     || (site?.gstin && site.gstin !== 'Non-GST' ? site.gstin : '');
   const billToStateCode = extractStateCode(billToGstin, party?.state, billToAddr);
 
-  const shipToName = first.partyName || site?.partyName || billToName;
-  const shipToAddr = [site?.siteName || first.siteName, site?.addressLine2, site?.address].filter(Boolean).join(', ');
-  const shipToGstin = (site?.gstin && site.gstin !== 'Non-GST' ? site.gstin : '') || billToGstin;
-  const shipToStateCode = extractStateCode(shipToGstin, party?.state, shipToAddr);
+  const shipToName = (first.placeOfSupplyName && String(first.placeOfSupplyName).trim())
+    || site?.partyName || first.partyName || billToName;
+  const shipToAddr = (first.placeOfSupplyAddress && String(first.placeOfSupplyAddress).trim())
+    || [site?.siteName || first.siteName, site?.addressLine2, site?.address].filter(Boolean).join(', ');
+  const shipToGstin = (first.placeOfSupplyGstin && String(first.placeOfSupplyGstin).trim())
+    || (site?.gstin && site.gstin !== 'Non-GST' ? site.gstin : '')
+    || billToGstin;
+  const shipToStateCode = (first.placeOfSupplyStateCode && String(first.placeOfSupplyStateCode).trim())
+    || extractStateCode(shipToGstin, party?.state, shipToAddr);
 
   let totalQty = 0;
   let estValue = 0;
@@ -212,7 +219,7 @@ function renderChallanPageHtml(d) {
           ${hsnCell}
           <td class="c qty">${it ? it.qty : ''}</td>
           <td class="c">${it ? 'PCS' : ''}</td>
-          <td class="c">${it && it.rate !== '' ? `₹${it.rate}` : (idx === 0 ? 'PCS' : '')}</td>
+          <td class="c">${it && it.rate !== '' ? `₹${it.rate}` : ''}</td>
           ${remarksCell}
         </tr>`;
       }
@@ -232,8 +239,8 @@ function renderChallanPageHtml(d) {
          <td></td><td></td>
          <td class="c bold">TOTAL</td>
          <td class="c bold qty-box">${d.totalQty}</td>
-         <td></td>
          <td class="c bold">PCS</td>
+         <td></td>
        </tr>`
     : `<tr class="total-row">
          <td></td><td></td>
@@ -252,7 +259,6 @@ function renderChallanPageHtml(d) {
         <div class="gst-top">GSTIN No: ${escapeHtml(d.companyGstin)}</div>
         <div class="logo-wrap">
           <img src="${escapeHtml(d.logoUrl)}" alt="SKYWINN Logo" class="logo-img" />
-          ${d.isReceive ? '' : `<div class="ih-badge">${escapeHtml(d.tagCode)}</div>`}
         </div>
       </div>
       <div class="hdr-mid">
@@ -262,7 +268,7 @@ function renderChallanPageHtml(d) {
       </div>
       <div class="hdr-right">
         <div class="phones">M: ${escapeHtml(d.phones[0] || '')}<br/>${d.phones.slice(1).map(escapeHtml).join('<br/>')}</div>
-        ${!d.isReceive ? `<div class="issue-chno-top"><span class="lbl">Challan No.</span><div class="num">${escapeHtml(d.challanNo)}</div></div>` : ''}
+        <div class="issue-chno-top"><span class="lbl">Challan No.</span><div class="num">${escapeHtml(d.challanNo)}</div></div>
       </div>
     </div>
 
@@ -271,34 +277,24 @@ function renderChallanPageHtml(d) {
       <div class="meta-box">
         <div class="meta-heading">Bill To</div>
         <div class="meta-line"><span class="ml">Name :</span><span class="mv">${escapeHtml(d.billTo.name)}</span></div>
-        <div class="meta-line"><span class="ml">Address</span><span class="mv">${escapeHtml(d.billTo.address)}</span></div>
-        <div class="meta-line"><span class="ml">State Code</span><span class="mv">${escapeHtml(d.billTo.stateCode)}</span></div>
-        <div class="meta-line"><span class="ml">GSTIN/ Unique ID</span><span class="mv">${escapeHtml(d.billTo.gstin)}</span></div>
+        <div class="meta-line"><span class="ml">Address :</span><span class="mv">${escapeHtml(d.billTo.address)}</span></div>
+        <div class="meta-line"><span class="ml">State Code :</span><span class="mv">${escapeHtml(d.billTo.stateCode)}</span></div>
+        <div class="meta-line"><span class="ml">GSTIN/ Unique ID :</span><span class="mv">${escapeHtml(d.billTo.gstin)}</span></div>
       </div>
       <div class="meta-box">
         <div class="meta-heading">Place of Supply</div>
         <div class="meta-line"><span class="ml">Name :</span><span class="mv">${escapeHtml(d.placeOfSupply.name)}</span></div>
-        <div class="meta-line"><span class="ml">Address</span><span class="mv">${escapeHtml(d.placeOfSupply.address)}</span></div>
-        <div class="meta-line"><span class="ml">State Code</span><span class="mv">${escapeHtml(d.placeOfSupply.stateCode)}</span></div>
-        <div class="meta-line"><span class="ml">GSTIN/ Unique ID</span><span class="mv">${escapeHtml(d.placeOfSupply.gstin)}</span></div>
+        <div class="meta-line"><span class="ml">Address :</span><span class="mv">${escapeHtml(d.placeOfSupply.address)}</span></div>
+        <div class="meta-line"><span class="ml">State Code :</span><span class="mv">${escapeHtml(d.placeOfSupply.stateCode)}</span></div>
+        <div class="meta-line"><span class="ml">GSTIN/ Unique ID :</span><span class="mv">${escapeHtml(d.placeOfSupply.gstin)}</span></div>
       </div>
       <div class="meta-right">
-        ${d.isReceive
-          ? `<div class="mr-row">
-               <div class="mr-cell br"><div class="mr-lbl">Challan No</div><div class="mr-val big">${escapeHtml(d.challanNo)}</div></div>
-               <div class="mr-cell"><div class="mr-lbl">Date</div><div class="mr-val">${escapeHtml(d.dateText)}</div></div>
-             </div>
-             <div class="mr-row no-bt">
-               <div class="mr-cell br c mid">${escapeHtml(d.tagCode)}</div>
-               <div class="mr-cell"><div class="mr-lbl">Vehicle No.</div><div class="mr-val">${escapeHtml(d.vehicleNo)}</div></div>
-             </div>`
-          : `<div class="mr-row single">
-               <div class="mr-cell"><div class="mr-lbl">Date</div><div class="mr-val">${escapeHtml(d.dateText)}</div></div>
-             </div>
-             <div class="mr-row single no-bt">
-               <div class="mr-cell"><div class="mr-lbl">Vehicle No.</div><div class="mr-val">${escapeHtml(d.vehicleNo)}</div></div>
-             </div>`
-        }
+        <div class="mr-row single">
+          <div class="mr-cell"><div class="mr-lbl">Date</div><div class="mr-val">${escapeHtml(d.dateText)}</div></div>
+        </div>
+        <div class="mr-row single no-bt">
+          <div class="mr-cell"><div class="mr-lbl">Vehicle No.</div><div class="mr-val">${escapeHtml(d.vehicleNo)}</div></div>
+        </div>
       </div>
     </div>
 
@@ -326,7 +322,7 @@ function renderChallanPageHtml(d) {
 
     <!-- Total Qty in Words -->
     <div class="words-row">
-      <span class="w-lbl">Total Qty. in words</span>
+      <span class="w-lbl">Total Qty. in words :</span>
       <span class="w-val">${escapeHtml(d.totalQtyWords)}</span>
     </div>
 
@@ -345,7 +341,7 @@ function renderChallanPageHtml(d) {
     </div>
 
     <!-- Terms & Signatory -->
-    <div class="ftr-grid">
+    <div class="ftr-grid ${d.isReceive ? 'rec' : 'iss'}">
       <div class="terms-box">
         <div class="terms-title">Terms &amp; Conditions</div>
         ${d.terms.map((t) => `<div class="term-line">${escapeHtml(t)}</div>`).join('')}
@@ -432,6 +428,7 @@ const CHALLAN_PRINT_CSS = `
   .est-line .el { font-weight: 800; }
   .est-line .ev { font-weight: 800; color: #01276B; font-size: 12px; border-bottom: 1px dotted #666; min-width: 110px; text-align: right; }
   .ftr-grid { display: grid; grid-template-columns: 1.5fr auto 1fr; min-height: 118px; }
+  .ftr-grid.rec { grid-template-columns: 1.5fr 1fr; }
   .terms-box { padding: 6px 8px; font-size: 8.5px; line-height: 1.32; border-right: 1.2px solid #111; }
   .terms-title { font-size: 10px; font-weight: 800; margin-bottom: 3px; }
   .basis-mid { padding: 8px 10px; font-size: 9.5px; font-weight: 800; display: flex; align-items: flex-end; justify-content: center; border-right: 1.2px solid #111; line-height: 1.6; }
@@ -440,7 +437,7 @@ const CHALLAN_PRINT_CSS = `
   .sig-space { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 55px; }
   .sig-img { max-height: 52px; max-width: 140px; object-fit: contain; }
   .sig-auth { font-size: 10.5px; font-weight: 800; }
-  @media print { body { padding: 0; } .challan-sheet { margin: 0 auto; } }
+  @media print { body { padding: 0; } .challan-sheet { margin: 0 auto; border: 1.8px solid #111; } .items-tbl th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 `;
 
 export function exportChallanPdf(challanGroups, ctx = {}) {
@@ -524,7 +521,7 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
   ws.getCell('A1').font = { name: 'Arial', size: 9, bold: true };
   ws.mergeCells('A1:B1');
   ws.mergeCells('A2:A3');
-  ws.getCell('A2').value = d.isReceive ? '' : d.tagCode;
+  ws.getCell('A2').value = '';
   ws.getCell('A2').font = { name: 'Arial', size: 11, bold: true };
   ws.getCell('A2').alignment = { horizontal: 'right', vertical: 'bottom' };
 
@@ -551,7 +548,7 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
   ws.getCell(`${phCol}1`).alignment = { horizontal: 'right', vertical: 'top', wrapText: true };
 
   ws.mergeCells(`${phCol}3:${lastLet}3`);
-  ws.getCell(`${phCol}3`).value = d.isReceive ? '' : `Challan No.  ${d.challanNo}`;
+  ws.getCell(`${phCol}3`).value = `Challan No.  ${d.challanNo}`;
   ws.getCell(`${phCol}3`).font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF01276B' } };
   ws.getCell(`${phCol}3`).alignment = { horizontal: 'center', vertical: 'middle' };
 
@@ -562,7 +559,7 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
     ws.addImage(imgId, { tl: { col: 0.15, row: 1.05 }, ext: { width: 34, height: 46 } });
   }
 
-  // Rows 4-7: Bill To | Place of Supply | Challan No / Date / Vehicle No
+  // Rows 4-7: Bill To | Place of Supply | Date / Vehicle No
   ws.mergeCells('A4:B4');
   ws.getCell('A4').value = 'Bill To';
   ws.mergeCells('A5:B5');
@@ -582,32 +579,20 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
   ws.mergeCells(`C7:${posEndCol}7`);
   ws.getCell('C7').value = `State Code : ${d.placeOfSupply.stateCode}    GSTIN: ${d.placeOfSupply.gstin}`;
 
-  if (d.isReceive) {
-    ws.getCell('F4').value = 'Challan No';
-    ws.getCell('G4').value = 'Date';
-    ws.getCell('F5').value = d.challanNo;
-    ws.getCell('G5').value = d.dateText;
-    ws.getCell('F6').value = d.tagCode;
-    ws.getCell('G6').value = 'Vehicle No.';
-    ws.getCell('F7').value = '';
-    ws.getCell('G7').value = d.vehicleNo;
-    ws.getCell('F5').font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF01276B' } };
-  } else {
-    ws.mergeCells('E4:F4');
-    ws.getCell('E4').value = 'Date';
-    ws.mergeCells('E5:F5');
-    ws.getCell('E5').value = d.dateText;
-    ws.mergeCells('E6:F6');
-    ws.getCell('E6').value = 'Vehicle No.';
-    ws.mergeCells('E7:F7');
-    ws.getCell('E7').value = d.vehicleNo;
-  }
+  ws.mergeCells(`${phCol}4:${lastLet}4`);
+  ws.getCell(`${phCol}4`).value = 'Date';
+  ws.mergeCells(`${phCol}5:${lastLet}5`);
+  ws.getCell(`${phCol}5`).value = d.dateText;
+  ws.mergeCells(`${phCol}6:${lastLet}6`);
+  ws.getCell(`${phCol}6`).value = 'Vehicle No.';
+  ws.mergeCells(`${phCol}7:${lastLet}7`);
+  ws.getCell(`${phCol}7`).value = d.vehicleNo;
 
   for (let r = 4; r <= 7; r++) {
-    ws.getRow(r).height = r === 6 ? 26 : 19;
+    ws.getRow(r).height = r === 6 ? 28 : 20;
     for (let c = 1; c <= maxCol; c++) {
       const cell = ws.getCell(r, c);
-      cell.font = cell.font?.size === 13 ? cell.font : {
+      cell.font = {
         name: 'Arial',
         size: 9.5,
         bold: r === 4 || c >= (d.isReceive ? 6 : 5),
@@ -654,12 +639,12 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
     ws.getCell(rNum, 4).value = it ? it.qty : '';
     ws.getCell(rNum, 5).value = it ? 'PCS' : '';
     if (d.isReceive) {
-      ws.getCell(rNum, 6).value = it && it.rate !== '' ? it.rate : (i === 0 ? 'PCS' : '');
+      ws.getCell(rNum, 6).value = it && it.rate !== '' ? it.rate : '';
     }
     for (let c = 1; c <= maxCol - 1; c++) {
       const cell = ws.getCell(rNum, c);
       cell.font = { name: 'Arial', size: 10, bold: c === 2 || c === 3 || c === 4, color: { argb: 'FF01276B' } };
-      cell.alignment = { horizontal: c === 2 ? 'left' : 'center', vertical: 'middle' };
+      cell.alignment = { horizontal: c === 2 ? 'left' : 'center', vertical: 'middle', wrapText: c === 2 };
       cell.border = {
         left: { style: c === 1 ? 'medium' : 'thin', color: { argb: 'FF111111' } },
         right: { style: 'thin', color: { argb: 'FF111111' } },
@@ -670,10 +655,9 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
   // Merge Remarks sidebar column across all item rows + total row
   ws.mergeCells(`${lastLet}${firstItemRow}:${lastLet}${totalRowNum}`);
   const remCell = ws.getCell(`${lastLet}${firstItemRow}`);
-  remCell.value = `Driver Name\n${d.driverName || '_________'}\n\n\nMobile No.\n${d.driverMobile || '_________'}\n\n\nCartage\n${d.cartage || '_________'}\n\n\nTime\n${d.timeSlot || '_________'}`;
+  remCell.value = `Driver Name\n${d.driverName || ''}\n\n\nMobile No.\n${d.driverMobile || ''}\n\n\nCartage\n${d.cartage || ''}\n\n\nTime\n${d.timeSlot || ''}`;
   remCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF01276B' } };
   remCell.alignment = { horizontal: 'center', vertical: 'top', wrapText: true };
-  borderRange(ws, firstItemRow, maxCol, totalRowNum, maxCol, 'thin');
   borderRange(ws, firstItemRow, maxCol, totalRowNum, maxCol, 'medium');
 
   // Total Row with LIVE Excel SUM formula
@@ -681,7 +665,7 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
   ws.getCell(totalRowNum, 3).value = 'TOTAL';
   ws.getCell(totalRowNum, 4).value = { formula: `SUM(D${firstItemRow}:D${lastItemRow})`, result: d.totalQty };
   ws.getCell(totalRowNum, 4).numFmt = '#,##0';
-  ws.getCell(totalRowNum, d.isReceive ? 6 : 5).value = 'PCS';
+  ws.getCell(totalRowNum, 5).value = 'PCS';
   for (let c = 1; c <= maxCol - 1; c++) {
     const cell = ws.getCell(totalRowNum, c);
     cell.font = { name: 'Arial', size: 11, bold: true, color: { argb: c === 4 ? 'FF01276B' : 'FF111111' } };

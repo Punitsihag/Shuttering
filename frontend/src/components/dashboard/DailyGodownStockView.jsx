@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Edit2,
   Factory,
   FileSpreadsheet,
   FileText,
@@ -50,8 +51,10 @@ export function DailyGodownStockView({
   onBack,
   onInventoryChanged,
   onGoToProduction,
+  onEditItem,
 }) {
   const canManageStock = hasTaskPermission(user, 'DAILY_STOCK_EDIT');
+  const canEditItems = hasTaskPermission(user, 'INVENTORY_MANAGE');
   const canDeleteItems = hasTaskPermission(user, 'GODOWN_ITEM_DELETE');
   const canDeleteQty = hasTaskPermission(user, 'GODOWN_QTY_DELETE');
   const canForceDelete = !user?.isStaffAccount || hasTaskPermission(user, 'OWNER_FORCE_DELETE');
@@ -780,7 +783,19 @@ export function DailyGodownStockView({
                                   maximumFractionDigits: 2,
                                 })}
                               </td>
-                              <td className="px-2 py-1 text-center">
+                              <td className="px-2 py-1 text-center whitespace-nowrap space-x-1">
+                                {onEditItem && canEditItems && (
+                                  <button
+                                    type="button"
+                                    disabled={deleting}
+                                    title={`Edit ${item.itemName}`}
+                                    aria-label={`Edit ${item.itemName}`}
+                                    onClick={() => onEditItem(item.inventoryItemId)}
+                                    className="inline-flex items-center justify-center w-7 h-7 rounded bg-blue-50 hover:bg-blue-100 text-[#01276B] border border-blue-200 cursor-pointer disabled:opacity-40"
+                                  >
+                                    <Edit2 size={12} />
+                                  </button>
+                                )}
                                 {canDeleteItems && (
                                   <button
                                     type="button"

@@ -251,7 +251,8 @@ public class AdminController {
                 c.getTransportCharge(), c.getDamagedCharge(), c.getAdvanceOrDeposit(),
                 c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getDriverMobile(),
                 c.getEwayBillNo(), c.getHsnCode(), c.getEstimateValue(), c.getEstimateWeight(), c.getTimeSlot(),
-                c.getNotes(), c.getChallanDate(), c.getCreatedAt()
+                c.getNotes(), c.getChallanDate(), c.getCreatedAt(),
+                c.getPlaceOfSupplyName(), c.getPlaceOfSupplyAddress(), c.getPlaceOfSupplyStateCode(), c.getPlaceOfSupplyGstin()
         )).toList();
 
         List<InvoiceDto> invoices = invoiceEntities.stream().map(inv -> new InvoiceDto(

@@ -1340,6 +1340,10 @@ public class CompanyErpController {
         saved.setHsnCode(!isBlank(req.hsnCode()) ? req.hsnCode().trim() : "730890");
         saved.setEstimateValue(req.estimateValue());
         saved.setEstimateWeight(req.estimateWeight());
+        saved.setPlaceOfSupplyName(nvl(req.placeOfSupplyName()));
+        saved.setPlaceOfSupplyAddress(nvl(req.placeOfSupplyAddress()));
+        saved.setPlaceOfSupplyStateCode(nvl(req.placeOfSupplyStateCode()));
+        saved.setPlaceOfSupplyGstin(nvl(req.placeOfSupplyGstin()));
         saved = challanRepository.save(saved);
         if (req.advanceOrDeposit() != null && req.advanceOrDeposit().compareTo(BigDecimal.ZERO) > 0) {
             recordAdvancePayment(company, site, req.advanceOrDeposit(), req.challanDate(), challanNumber);
@@ -1377,6 +1381,10 @@ public class CompanyErpController {
         String driverMobile = nvl(req.driverMobile());
         String ewayBillNo = nvl(req.ewayBillNo());
         String hsnCode = !isBlank(req.hsnCode()) ? req.hsnCode().trim() : "730890";
+        String posName = nvl(req.placeOfSupplyName());
+        String posAddr = nvl(req.placeOfSupplyAddress());
+        String posState = nvl(req.placeOfSupplyStateCode());
+        String posGstin = nvl(req.placeOfSupplyGstin());
 
         for (int i = 0; i < req.items().size(); i++) {
             ChallanLineRequest line = req.items().get(i);
@@ -1405,6 +1413,10 @@ public class CompanyErpController {
                 rec.setHsnCode(hsnCode);
                 rec.setEstimateValue(lineEstVal);
                 rec.setEstimateWeight(lineEstWt);
+                rec.setPlaceOfSupplyName(posName);
+                rec.setPlaceOfSupplyAddress(posAddr);
+                rec.setPlaceOfSupplyStateCode(posState);
+                rec.setPlaceOfSupplyGstin(posGstin);
                 saved.add(toChallanDto(challanRepository.save(rec)));
                 Challan exc = applyChallanLine(
                         company, site, item, ChallanType.RECEIVE_EXCESS, excessQty, 0,
@@ -1415,6 +1427,10 @@ public class CompanyErpController {
                 exc.setDriverMobile(driverMobile);
                 exc.setEwayBillNo(ewayBillNo);
                 exc.setHsnCode(hsnCode);
+                exc.setPlaceOfSupplyName(posName);
+                exc.setPlaceOfSupplyAddress(posAddr);
+                exc.setPlaceOfSupplyStateCode(posState);
+                exc.setPlaceOfSupplyGstin(posGstin);
                 saved.add(toChallanDto(challanRepository.save(exc)));
             } else {
                 Challan rec = applyChallanLine(
@@ -1428,6 +1444,10 @@ public class CompanyErpController {
                 rec.setHsnCode(hsnCode);
                 rec.setEstimateValue(lineEstVal);
                 rec.setEstimateWeight(lineEstWt);
+                rec.setPlaceOfSupplyName(posName);
+                rec.setPlaceOfSupplyAddress(posAddr);
+                rec.setPlaceOfSupplyStateCode(posState);
+                rec.setPlaceOfSupplyGstin(posGstin);
                 saved.add(toChallanDto(challanRepository.save(rec)));
             }
         }
@@ -1525,6 +1545,10 @@ public class CompanyErpController {
         if (!isBlank(req.hsnCode())) existing.setHsnCode(req.hsnCode().trim());
         if (req.estimateValue() != null) existing.setEstimateValue(req.estimateValue());
         if (req.estimateWeight() != null) existing.setEstimateWeight(req.estimateWeight());
+        if (req.placeOfSupplyName() != null) existing.setPlaceOfSupplyName(req.placeOfSupplyName().trim());
+        if (req.placeOfSupplyAddress() != null) existing.setPlaceOfSupplyAddress(req.placeOfSupplyAddress().trim());
+        if (req.placeOfSupplyStateCode() != null) existing.setPlaceOfSupplyStateCode(req.placeOfSupplyStateCode().trim());
+        if (req.placeOfSupplyGstin() != null) existing.setPlaceOfSupplyGstin(req.placeOfSupplyGstin().trim());
         if (req.timeSlot() != null) existing.setTimeSlot(req.timeSlot().trim());
         if (req.notes() != null) existing.setNotes(req.notes().trim());
         if (site != null) siteRepository.save(site);
@@ -2617,7 +2641,8 @@ public class CompanyErpController {
                 c.getExcessQuantity(), c.getRatePerDay(), c.getTransportCharge(), c.getDamagedCharge(), c.getAdvanceOrDeposit(),
                 c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getDriverMobile(), c.getEwayBillNo(), c.getHsnCode(),
                 c.getEstimateValue(), c.getEstimateWeight(),
-                c.getTimeSlot(), c.getNotes(), c.getChallanDate(), c.getCreatedAt()
+                c.getTimeSlot(), c.getNotes(), c.getChallanDate(), c.getCreatedAt(),
+                c.getPlaceOfSupplyName(), c.getPlaceOfSupplyAddress(), c.getPlaceOfSupplyStateCode(), c.getPlaceOfSupplyGstin()
         );
     }
 

@@ -335,6 +335,10 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
     transporterName: first.transporterName || '',
     driverMobile: first.driverMobile || '',
     ewayBillNo: first.ewayBillNo || '',
+    placeOfSupplyName: first.placeOfSupplyName || '',
+    placeOfSupplyAddress: first.placeOfSupplyAddress || '',
+    placeOfSupplyStateCode: first.placeOfSupplyStateCode || '',
+    placeOfSupplyGstin: first.placeOfSupplyGstin || '',
     notes: first.notes || '',
   });
   const [itemRows, setItemRows] = useState(() =>
@@ -365,6 +369,10 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
           transporterName: header.transporterName,
           driverMobile: header.driverMobile,
           ewayBillNo: header.ewayBillNo,
+          placeOfSupplyName: header.placeOfSupplyName,
+          placeOfSupplyAddress: header.placeOfSupplyAddress,
+          placeOfSupplyStateCode: header.placeOfSupplyStateCode,
+          placeOfSupplyGstin: header.placeOfSupplyGstin,
           notes: header.notes,
           quantity: Number(row.quantity),
           ratePerDay: Number(row.ratePerDay || 0),
@@ -465,6 +473,45 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
                 value={header.estimateWeight}
                 onChange={(e) => setHeader({ ...header, estimateWeight: e.target.value })}
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-blue-50/50 border border-blue-200 rounded-lg p-3">
+            <div className="sm:col-span-3">
+              <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — Name</label>
+              <input
+                type="text"
+                value={header.placeOfSupplyName}
+                onChange={(e) => setHeader({ ...header, placeOfSupplyName: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+              />
+            </div>
+            <div className="sm:col-span-5">
+              <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — Address</label>
+              <input
+                type="text"
+                value={header.placeOfSupplyAddress}
+                onChange={(e) => setHeader({ ...header, placeOfSupplyAddress: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">POS State Code</label>
+              <input
+                type="text"
+                value={header.placeOfSupplyStateCode}
+                onChange={(e) => setHeader({ ...header, placeOfSupplyStateCode: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">POS GSTIN</label>
+              <input
+                type="text"
+                value={header.placeOfSupplyGstin}
+                onChange={(e) => setHeader({ ...header, placeOfSupplyGstin: e.target.value })}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
               />
             </div>
           </div>

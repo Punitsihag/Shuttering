@@ -240,6 +240,195 @@ function VendorChallanModal({ type, vendors, inventory, existingChallans, onClos
   );
 }
 
+function EditVendorChallanModal({ lines, type, onClose, onSaved }) {
+  const first = lines[0] || {};
+  const meta = TYPE_META[type] || TYPE_META.PURCHASE;
+  const [header, setHeader] = useState({
+    challanNumber: first.challanNumber || '',
+    challanDate: first.challanDate || '',
+    hsnCode: first.hsnCode || '730890',
+    transportCharge: first.transportCharge ?? '',
+    estimateValue: first.estimateValue ?? '',
+    estimateWeight: first.estimateWeight ?? '',
+    vehicleNo: first.vehicleNo || '',
+    transporterName: first.transporterName || '',
+    driverMobile: first.driverMobile || '',
+    ewayBillNo: first.ewayBillNo || '',
+    returnSourceType: first.returnSourceType || 'PURCHASE',
+    notes: first.notes || '',
+  });
+  const [itemRows, setItemRows] = useState(() =>
+    lines.map((l) => ({
+      id: l.id,
+      itemName: l.itemName,
+      quantity: l.quantity,
+      ratePerUnit: l.ratePerUnit ?? 0,
+    }))
+  );
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      for (let i = 0; i < itemRows.length; i += 1) {
+        const row = itemRows[i];
+        await apiRequest(`/api/company/vendor-challans/${row.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            challanNumber: header.challanNumber.trim() || first.challanNumber,
+            challanDate: header.challanDate || first.challanDate,
+            hsnCode: header.hsnCode.trim() || '730890',
+            transportCharge: i === 0 ? (header.transportCharge === '' ? 0 : Number(header.transportCharge)) : 0,
+            estimateValue: i === 0 && header.estimateValue !== '' ? Number(header.estimateValue) : null,
+            estimateWeight: i === 0 && header.estimateWeight !== '' ? Number(header.estimateWeight) : null,
+            vehicleNo: header.vehicleNo,
+            transporterName: header.transporterName,
+            driverMobile: header.driverMobile,
+            ewayBillNo: header.ewayBillNo,
+            returnSourceType: header.returnSourceType,
+            notes: header.notes,
+            quantity: Number(row.quantity),
+            ratePerUnit: Number(row.ratePerUnit || 0),
+          }),
+        });
+      }
+      await onSaved();
+      onClose();
+    } catch (err) {
+      alert(err.message || 'Failed to update vendor challan.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteLine = async (rowId) => {
+    if (!window.confirm('Delete this line item from the vendor challan and restore godown stock?')) return;
+    try {
+      await apiRequest(`/api/company/vendor-challans/${rowId}`, { method: 'DELETE' });
+      const next = itemRows.filter((r) => r.id !== rowId);
+      await onSaved();
+      if (next.length === 0) onClose();
+      else setItemRows(next);
+    } catch (err) {
+      alert(err.message || 'Failed to delete line item.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="bg-[#0b2c59] text-white px-5 py-3.5 flex items-center justify-between">
+          <h3 className="text-base font-bold">Edit {meta.label} — {first.challanNumber}</h3>
+          <button type="button" onClick={onClose} className="text-white/80 hover:text-white cursor-pointer">
+            <X size={20} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-5 overflow-y-auto space-y-4 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
+            <div>
+              <label className="block font-bold mb-1">Challan No.</label>
+              <input type="text" required value={header.challanNumber} onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold bg-white" />
+            </div>
+            <div>
+              <label className="block font-bold mb-1">Date</label>
+              <input type="date" value={header.challanDate} onChange={(e) => setHeader({ ...header, challanDate: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+            </div>
+            <div>
+              <label className="block font-bold mb-1">HSN Code</label>
+              <input type="text" value={header.hsnCode} onChange={(e) => setHeader({ ...header, hsnCode: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+            </div>
+            <div>
+              <label className="block font-bold mb-1">Cartage (₹)</label>
+              <input type="number" min="0" step="0.01" value={header.transportCharge} onChange={(e) => setHeader({ ...header, transportCharge: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+            </div>
+            <div>
+              <label className="block font-bold mb-1">Estimate Value (₹)</label>
+              <input type="number" min="0" step="0.01" value={header.estimateValue} onChange={(e) => setHeader({ ...header, estimateValue: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+            </div>
+            <div>
+              <label className="block font-bold mb-1">Kata Parchi Wt (KG)</label>
+              <input type="number" min="0" step="0.01" value={header.estimateWeight} onChange={(e) => setHeader({ ...header, estimateWeight: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <input type="text" placeholder="Vehicle No." value={header.vehicleNo} onChange={(e) => setHeader({ ...header, vehicleNo: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
+            <input type="text" placeholder="Driver Name" value={header.transporterName} onChange={(e) => setHeader({ ...header, transporterName: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
+            <input type="text" placeholder="Driver Mobile" value={header.driverMobile} onChange={(e) => setHeader({ ...header, driverMobile: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
+            <input type="text" placeholder="E-Way Bill No." value={header.ewayBillNo} onChange={(e) => setHeader({ ...header, ewayBillNo: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
+          </div>
+
+          {type === 'RETURN_VENDOR' && (
+            <div>
+              <label className="block font-bold mb-1">Return Material Source</label>
+              <select value={header.returnSourceType} onChange={(e) => setHeader({ ...header, returnSourceType: e.target.value })} className="px-3 py-1.5 border border-slate-300 rounded bg-white font-semibold">
+                <option value="PURCHASE">Returned Purchased Material</option>
+                <option value="RENTAL_IN">Returned Rented Material</option>
+              </select>
+            </div>
+          )}
+
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#2c4762] text-white uppercase text-[10px] font-bold">
+                <tr>
+                  <th className="px-3 py-2">Item Name</th>
+                  <th className="px-3 py-2 w-28">Qty (PCS)</th>
+                  <th className="px-3 py-2 w-28">Rate (₹)</th>
+                  <th className="px-3 py-2 text-right w-16">Del</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {itemRows.map((r, idx) => (
+                  <tr key={r.id}>
+                    <td className="px-3 py-2 font-semibold">{r.itemName}</td>
+                    <td className="px-3 py-1.5">
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={r.quantity}
+                        onChange={(e) => setItemRows((prev) => prev.map((x, j) => (j === idx ? { ...x, quantity: e.target.value } : x)))}
+                        className="w-full px-2 py-1 border border-slate-300 rounded"
+                      />
+                    </td>
+                    <td className="px-3 py-1.5">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={r.ratePerUnit}
+                        onChange={(e) => setItemRows((prev) => prev.map((x, j) => (j === idx ? { ...x, ratePerUnit: e.target.value } : x)))}
+                        className="w-full px-2 py-1 border border-slate-300 rounded"
+                      />
+                    </td>
+                    <td className="px-3 py-1.5 text-right">
+                      <button type="button" onClick={() => handleDeleteLine(r.id)} className="text-red-600 hover:bg-red-50 p-1 rounded cursor-pointer">
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <input type="text" placeholder="Notes (optional)" value={header.notes} onChange={(e) => setHeader({ ...header, notes: e.target.value })} className="w-full px-3 py-1.5 border border-slate-300 rounded" />
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" onClick={onClose} className="px-4 py-2 border border-slate-300 rounded-lg font-bold cursor-pointer">Cancel</button>
+            <button type="submit" disabled={saving} className="px-5 py-2 bg-[#1261d4] hover:bg-[#0e4ead] text-white rounded-lg font-bold cursor-pointer disabled:opacity-60">
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function VendorChallansPanel({
   type, // 'PURCHASE' | 'RENTAL_IN' | 'RETURN_VENDOR'
   user,
@@ -251,6 +440,7 @@ export default function VendorChallansPanel({
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
+  const [editingLines, setEditingLines] = useState(null);
   const canManage = hasTaskPermission(user, 'VENDOR_CHALLANS_MANAGE');
   const meta = TYPE_META[type];
 
@@ -365,6 +555,9 @@ export default function VendorChallansPanel({
                       <td className="px-4 py-2.5 text-right font-bold">{totQty} PCS</td>
                       <td className="px-4 py-2.5 text-right text-xs">{f.estimateWeight ? `${f.estimateWeight} KG` : '—'}</td>
                       <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                        {canManage && (
+                          <button type="button" onClick={() => setEditingLines(lines)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[#0d2c54] border border-slate-300 text-xs font-bold cursor-pointer"><Edit2 size={12} /> Edit</button>
+                        )}
                         <button type="button" onClick={() => exportChallanExcel(stdLines, exportCtx)} className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer">Excel</button>
                         <button type="button" onClick={() => exportChallanPdf(stdLines, exportCtx)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-[#0d2c54] border border-blue-200 text-xs font-bold cursor-pointer"><Printer size={12} /> PDF</button>
                         {canManage && (
@@ -387,6 +580,18 @@ export default function VendorChallansPanel({
           inventory={inventory}
           existingChallans={list}
           onClose={() => setShowAdd(false)}
+          onSaved={async () => {
+            await loadList();
+            await onInventoryChanged?.();
+          }}
+        />
+      )}
+
+      {editingLines && (
+        <EditVendorChallanModal
+          lines={editingLines}
+          type={type}
+          onClose={() => setEditingLines(null)}
           onSaved={async () => {
             await loadList();
             await onInventoryChanged?.();

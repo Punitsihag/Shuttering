@@ -199,8 +199,25 @@ function MultiChallanModal({
   const [cartage, setCartage] = useState('');
   const [estimateValue, setEstimateValue] = useState('');
   const [estimateWeight, setEstimateWeight] = useState('');
+  const [placeOfSupplyName, setPlaceOfSupplyName] = useState('');
+  const [placeOfSupplyAddress, setPlaceOfSupplyAddress] = useState('');
+  const [placeOfSupplyStateCode, setPlaceOfSupplyStateCode] = useState('');
+  const [placeOfSupplyGstin, setPlaceOfSupplyGstin] = useState('');
   const [timeSlot, setTimeSlot] = useState(config.defaultTime);
   const [submitting, setSubmitting] = useState(false);
+
+  // Auto-fill Place of Supply from selected site (still freely editable separately from Party Bill To)
+  useEffect(() => {
+    const s = sites.find((x) => String(x.id) === String(siteId));
+    if (!s || isTransfer) return;
+    setPlaceOfSupplyName(s.partyName || '');
+    setPlaceOfSupplyAddress([s.siteName, s.addressLine2, s.address].filter(Boolean).join(', '));
+    setPlaceOfSupplyGstin(s.gstin && s.gstin !== 'Non-GST' ? s.gstin : '');
+    const g = String(s.gstin || '').trim();
+    if (/^\d{2}/.test(g) && g.slice(0, 2) >= '01' && g.slice(0, 2) <= '38') {
+      setPlaceOfSupplyStateCode(g.slice(0, 2));
+    }
+  }, [siteId, sites, isTransfer]);
 
   // Fetch site pending items for receive / lost / transfer context
   useEffect(() => {
@@ -358,6 +375,10 @@ function MultiChallanModal({
           transportCharge: cartage ? Number(cartage) : 0,
           estimateValue: estimateValue !== '' ? Number(estimateValue) : null,
           estimateWeight: estimateWeight !== '' ? Number(estimateWeight) : null,
+          placeOfSupplyName: placeOfSupplyName.trim(),
+          placeOfSupplyAddress: placeOfSupplyAddress.trim(),
+          placeOfSupplyStateCode: placeOfSupplyStateCode.trim(),
+          placeOfSupplyGstin: placeOfSupplyGstin.trim(),
           timeSlot,
         });
       }
@@ -475,6 +496,49 @@ function MultiChallanModal({
                 onChange={(e) => setEstimateWeight(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
               />
+            </div>
+
+            <div className="sm:col-span-4 grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-slate-200">
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — Name</label>
+                <input
+                  type="text"
+                  placeholder="Consignee / Site party name"
+                  value={placeOfSupplyName}
+                  onChange={(e) => setPlaceOfSupplyName(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white focus:outline-none focus:border-[#1261d4]"
+                />
+              </div>
+              <div className="sm:col-span-5">
+                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — Address (if different from Party Bill To)</label>
+                <input
+                  type="text"
+                  placeholder="Delivery site address"
+                  value={placeOfSupplyAddress}
+                  onChange={(e) => setPlaceOfSupplyAddress(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white focus:outline-none focus:border-[#1261d4]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">POS State Code</label>
+                <input
+                  type="text"
+                  placeholder="03 / 04"
+                  value={placeOfSupplyStateCode}
+                  onChange={(e) => setPlaceOfSupplyStateCode(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white focus:outline-none focus:border-[#1261d4]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">POS GSTIN</label>
+                <input
+                  type="text"
+                  placeholder="Optional GSTIN"
+                  value={placeOfSupplyGstin}
+                  onChange={(e) => setPlaceOfSupplyGstin(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white focus:outline-none focus:border-[#1261d4]"
+                />
+              </div>
             </div>
           </div>
         )}
