@@ -7,6 +7,7 @@ import com.shuttering.app.repository.*;
 import com.shuttering.app.service.CloudinaryService;
 import com.shuttering.app.service.TaskPermissionService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -54,6 +55,12 @@ public class CompanyReportsController {
     private final PasswordEncoder passwordEncoder;
     private final CloudinaryService cloudinaryService;
     private final TaskPermissionService taskPermissionService;
+
+    @Value("${app.gst.api-key:${GST_API_KEY:}}")
+    private String envGstApiKey;
+
+    @Value("${app.gst.api-provider:${GST_API_PROVIDER:APPYFLOW}}")
+    private String envGstApiProvider;
 
     // --- Daily Register (Alt+D) ---
 
@@ -1083,10 +1090,15 @@ public class CompanyReportsController {
                 s.getPdfLanguage() != null ? s.getPdfLanguage() : "English",
                 s.getBackupEmail(),
                 s.getFinancialYear(),
-                s.getGstApiProvider() != null ? s.getGstApiProvider() : "APPYFLOW",
+                (s.getGstApiKey() != null && !s.getGstApiKey().isBlank())
+                        ? (s.getGstApiProvider() != null && !s.getGstApiProvider().isBlank() ? s.getGstApiProvider() : "APPYFLOW")
+                        : (envGstApiKey != null && !envGstApiKey.isBlank()
+                                ? (envGstApiProvider != null && !envGstApiProvider.isBlank() ? envGstApiProvider.trim().toUpperCase() : "APPYFLOW")
+                                : (s.getGstApiProvider() != null && !s.getGstApiProvider().isBlank() ? s.getGstApiProvider() : "APPYFLOW")),
                 "",
                 s.getGstApiUrl() != null ? s.getGstApiUrl() : "",
-                s.getGstApiKey() != null && !s.getGstApiKey().isBlank(),
+                (s.getGstApiKey() != null && !s.getGstApiKey().isBlank())
+                        || (envGstApiKey != null && !envGstApiKey.isBlank()),
                 false
         );
     }

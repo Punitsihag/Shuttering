@@ -32,3 +32,7 @@ app:
     cloud-name: ${CLOUDINARY_CLOUD_NAME:}
     api-key: ${CLOUDINARY_API_KEY:}
     api-secret: ${CLOUDINARY_API_SECRET:}
+  gst:
+    api-provider: ${GST_API_PROVIDER:APPYFLOW}
+    api-key: ${GST_API_KEY:}
+    api-url: ${GST_API_URL:}

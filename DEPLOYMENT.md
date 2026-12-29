@@ -33,6 +33,9 @@ Copy values into `backend/.env` manually for local runs, or enter them in your b
 | `ADMIN_EMAIL` | Platform Admin email | Used on first boot when no `ADMIN` exists in DB |
 | `ADMIN_INITIAL_PASSWORD` | Initial Admin password | Change anytime in `/admin` |
 | `CORS_ALLOWED_ORIGINS` | Allowed frontend URLs | e.g. `https://your-app.vercel.app,https://*.vercel.app` (no trailing slash needed) |
+| `GST_API_PROVIDER` | GST lookup provider | `GSTINAPI` (recommended), `APPYFLOW`, `GSTINCHECK`, or `CUSTOM` |
+| `GST_API_KEY` | Live GST API key | Set in host Env UI (never commit to GitHub); can also be saved in **Software Settings** |
+| `GST_API_URL` | Custom GST API URL | Optional; only used when `GST_API_PROVIDER=CUSTOM` |
 
 ### Docker Build & Run (Render / Railway / Cloud Run / VPS)
 Build image:
