@@ -676,6 +676,13 @@ public class CompanyReportsController {
         if (req.pdfLanguage() != null) s.setPdfLanguage(req.pdfLanguage().trim());
         if (req.backupEmail() != null) s.setBackupEmail(req.backupEmail().trim());
         if (req.financialYear() != null) s.setFinancialYear(req.financialYear().trim());
+        if (req.gstApiProvider() != null) s.setGstApiProvider(req.gstApiProvider().trim().toUpperCase());
+        if (req.gstApiUrl() != null) s.setGstApiUrl(req.gstApiUrl().trim());
+        if (Boolean.TRUE.equals(req.clearGstApiKey())) {
+            s.setGstApiKey("");
+        } else if (req.gstApiKey() != null && !req.gstApiKey().isBlank()) {
+            s.setGstApiKey(req.gstApiKey().trim());
+        }
 
         return ResponseEntity.ok(toSettingsDto(settingsRepository.save(s)));
     }
@@ -1075,7 +1082,12 @@ public class CompanyReportsController {
                 Boolean.TRUE.equals(s.getEnableAdvanceInvoicing()),
                 s.getPdfLanguage() != null ? s.getPdfLanguage() : "English",
                 s.getBackupEmail(),
-                s.getFinancialYear()
+                s.getFinancialYear(),
+                s.getGstApiProvider() != null ? s.getGstApiProvider() : "APPYFLOW",
+                "",
+                s.getGstApiUrl() != null ? s.getGstApiUrl() : "",
+                s.getGstApiKey() != null && !s.getGstApiKey().isBlank(),
+                false
         );
     }
 

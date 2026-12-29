@@ -565,7 +565,12 @@ public final class Dtos {
             Boolean enableAdvanceInvoicing,
             String pdfLanguage,
             String backupEmail,
-            String financialYear
+            String financialYear,
+            String gstApiProvider,
+            String gstApiKey,
+            String gstApiUrl,
+            Boolean gstApiKeyConfigured,
+            Boolean clearGstApiKey
     ) {}
 
     public record StaffUserRequest(String fullName, String phone, String email, String password, String permissionRole, String restrictedPermissionsJson, Boolean active) {}

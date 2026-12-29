@@ -1,9 +1,11 @@
 package com.shuttering.app.controller;
 
 import com.shuttering.app.entity.AppUser;
+import com.shuttering.app.entity.CompanySettings;
 import com.shuttering.app.entity.Party;
 import com.shuttering.app.entity.Vendor;
 import com.shuttering.app.exception.ApiException;
+import com.shuttering.app.repository.CompanySettingsRepository;
 import com.shuttering.app.repository.PartyRepository;
 import com.shuttering.app.repository.VendorRepository;
 import lombok.RequiredArgsConstructor;
@@ -81,23 +83,24 @@ public class GstinLookupController {
 
     private final PartyRepository partyRepository;
     private final VendorRepository vendorRepository;
+    private final CompanySettingsRepository settingsRepository;
     private final ObjectMapper objectMapper;
 
     @Value("${app.gst.api-key:${GST_API_KEY:}}")
-    private String gstApiKey;
+    private String envGstApiKey;
 
-    @Value("${app.gst.api-provider:${GST_API_PROVIDER:GSTINCHECK}}")
-    private String gstApiProvider;
+    @Value("${app.gst.api-provider:${GST_API_PROVIDER:APPYFLOW}}")
+    private String envGstApiProvider;
 
     @Value("${app.gst.api-url:${GST_API_URL:}}")
-    private String gstApiUrl;
+    private String envGstApiUrl;
 
     public record GstinLookupResponse(
             boolean found,
             boolean validFormat,
             boolean checksumValid,
             boolean wrongGstin,
-            String gstStatus, // ACTIVE | CANCELLED | SUSPENDED | NOT_FOUND | INVALID_FORMAT | INVALID_CHECKSUM | SAVED | UNVERIFIED
+            String gstStatus,
             String source, // SAVED_VENDOR | SAVED_PARTY | LIVE_API | OFFLINE_DECODE
             String gstin,
             String pan,
@@ -138,12 +141,24 @@ public class GstinLookupController {
         String stateName = STATE_CODES.getOrDefault(stateCode, "");
         String stateWithCode = stateName.isEmpty() ? "" : stateName + " (" + stateCode + ")";
         String pan = gstin.length() >= 12 ? gstin.substring(2, 12) : "";
-        boolean hasLiveKey = gstApiKey != null && !gstApiKey.isBlank();
-        boolean validFormat = GSTIN_PATTERN.matcher(gstin).matches() && !stateName.isEmpty();
-        boolean checksumValid = validFormat && verifyMod36Checksum(gstin);
         Long cid = user.getCompany().getId();
 
-        // Check format / state / checksum warning (still allows saved-record match & manual save!)
+        // Prefer per-company Software Settings key/provider/URL; fall back to server env vars
+        CompanySettings settings = settingsRepository.findByCompanyId(cid).orElse(null);
+        String apiKey = (settings != null && !isBlank(settings.getGstApiKey()))
+                ? settings.getGstApiKey().trim()
+                : nvl(envGstApiKey);
+        String provider = (settings != null && !isBlank(settings.getGstApiProvider()))
+                ? settings.getGstApiProvider().trim().toUpperCase()
+                : (isBlank(envGstApiProvider) ? "APPYFLOW" : envGstApiProvider.trim().toUpperCase());
+        String customUrl = (settings != null && !isBlank(settings.getGstApiUrl()))
+                ? settings.getGstApiUrl().trim()
+                : nvl(envGstApiUrl);
+        boolean hasLiveKey = !isBlank(apiKey);
+
+        boolean validFormat = GSTIN_PATTERN.matcher(gstin).matches() && !stateName.isEmpty();
+        boolean checksumValid = validFormat && verifyMod36Checksum(gstin);
+
         boolean looksWrong = !validFormat || !checksumValid;
         String wrongReason = !validFormat
                 ? (gstin.length() != 15
@@ -163,32 +178,17 @@ public class GstinLookupController {
             if (vOpt.isPresent()) {
                 Vendor v = vOpt.get();
                 return ResponseEntity.ok(new GstinLookupResponse(
-                        true,
-                        validFormat,
-                        checksumValid,
-                        looksWrong,
+                        true, validFormat, checksumValid, looksWrong,
                         looksWrong ? "INVALID_CHECKSUM" : "SAVED",
-                        "SAVED_VENDOR",
-                        gstin,
+                        "SAVED_VENDOR", gstin,
                         !isBlank(v.getPan()) ? v.getPan() : pan,
-                        stateCode,
-                        stateName,
+                        stateCode, stateName,
                         !isBlank(v.getState()) ? v.getState() : stateWithCode,
-                        nvl(v.getName()),
-                        nvl(v.getAddress()),
-                        nvl(v.getAddressLine2()),
-                        nvl(v.getPlace()),
-                        nvl(v.getPincode()),
-                        nvl(v.getPhone()),
-                        nvl(v.getShipName()),
-                        nvl(v.getShipAddress()),
-                        nvl(v.getShipAddressLine2()),
-                        nvl(v.getShipPlace()),
-                        nvl(v.getShipPincode()),
-                        nvl(v.getShipState()),
-                        nvl(v.getShipGstin()),
-                        hasLiveKey,
-                        GST_PORTAL_URL,
+                        nvl(v.getName()), nvl(v.getAddress()), nvl(v.getAddressLine2()),
+                        nvl(v.getPlace()), nvl(v.getPincode()), nvl(v.getPhone()),
+                        nvl(v.getShipName()), nvl(v.getShipAddress()), nvl(v.getShipAddressLine2()),
+                        nvl(v.getShipPlace()), nvl(v.getShipPincode()), nvl(v.getShipState()), nvl(v.getShipGstin()),
+                        hasLiveKey, GST_PORTAL_URL,
                         looksWrong
                                 ? "Matched saved vendor \"" + v.getName() + "\", but " + wrongReason
                                 : "Matched saved vendor \"" + v.getName() + "\". You can edit any field manually."
@@ -204,26 +204,16 @@ public class GstinLookupController {
                 String addr1 = !isBlank(p.getBillingAddress()) ? p.getBillingAddress() : nvl(p.getAddress());
                 String city = !isBlank(p.getPlace()) ? p.getPlace() : nvl(p.getCity());
                 return ResponseEntity.ok(new GstinLookupResponse(
-                        true,
-                        validFormat,
-                        checksumValid,
-                        looksWrong,
+                        true, validFormat, checksumValid, looksWrong,
                         looksWrong ? "INVALID_CHECKSUM" : "SAVED",
-                        "SAVED_PARTY",
-                        gstin,
+                        "SAVED_PARTY", gstin,
                         !isBlank(p.getPan()) ? p.getPan() : pan,
-                        stateCode,
-                        stateName,
+                        stateCode, stateName,
                         !isBlank(p.getState()) ? p.getState() : stateWithCode,
-                        nvl(p.getName()),
-                        addr1,
-                        nvl(p.getBillingAddressLine2()),
-                        city,
-                        nvl(p.getPincode()),
-                        nvl(p.getPhone()),
+                        nvl(p.getName()), addr1, nvl(p.getBillingAddressLine2()),
+                        city, nvl(p.getPincode()), nvl(p.getPhone()),
                         "", "", "", "", "", "", "",
-                        hasLiveKey,
-                        GST_PORTAL_URL,
+                        hasLiveKey, GST_PORTAL_URL,
                         looksWrong
                                 ? "Matched saved party \"" + p.getName() + "\", but " + wrongReason
                                 : "Matched saved party \"" + p.getName() + "\". You can edit any field manually."
@@ -233,49 +223,31 @@ public class GstinLookupController {
             // 3. Optional live GST Taxpayer Search API
             if (hasLiveKey) {
                 try {
-                    GstinLookupResponse live = fetchFromLiveApi(gstin, pan, stateCode, stateName, stateWithCode, validFormat, checksumValid);
+                    GstinLookupResponse live = fetchFromLiveApi(
+                            gstin, pan, stateCode, stateName, stateWithCode,
+                            validFormat, checksumValid, apiKey, provider, customUrl
+                    );
                     if (live != null) {
                         return ResponseEntity.ok(live);
                     }
                     return ResponseEntity.ok(new GstinLookupResponse(
-                            false,
-                            validFormat,
-                            checksumValid,
-                            true,
-                            "NOT_FOUND",
-                            "LIVE_API",
-                            gstin,
-                            pan,
-                            stateCode,
-                            stateName,
-                            stateWithCode,
-                            "", "", "", "", "", "",
-                            "", "", "", "", "", "", "",
-                            true,
-                            GST_PORTAL_URL,
+                            false, validFormat, checksumValid, true, "NOT_FOUND", "LIVE_API",
+                            gstin, pan, stateCode, stateName, stateWithCode,
+                            "", "", "", "", "", "", "", "", "", "", "", "", "",
+                            true, GST_PORTAL_URL,
                             "Wrong or unregistered GSTIN: not found on GST database. Verify on GST portal or save manually if unregistered."
                     ));
                 } catch (Exception ex) {
-                    log.warn("Live GSTIN lookup failed for {}: {}", gstin, ex.getMessage());
+                    log.warn("Live GSTIN lookup failed for {} (provider={}): {}", gstin, provider, ex.getMessage());
                     return ResponseEntity.ok(new GstinLookupResponse(
-                            false,
-                            validFormat,
-                            checksumValid,
-                            looksWrong,
+                            false, validFormat, checksumValid, looksWrong,
                             looksWrong ? (!validFormat ? "INVALID_FORMAT" : "INVALID_CHECKSUM") : "UNVERIFIED",
-                            "OFFLINE_DECODE",
-                            gstin,
-                            pan,
-                            stateCode,
-                            stateName,
-                            stateWithCode,
-                            "", "", "", "", "", "",
-                            "", "", "", "", "", "", "",
-                            true,
-                            GST_PORTAL_URL,
+                            "OFFLINE_DECODE", gstin, pan, stateCode, stateName, stateWithCode,
+                            "", "", "", "", "", "", "", "", "", "", "", "", "",
+                            true, GST_PORTAL_URL,
                             looksWrong
                                     ? wrongReason
-                                    : "PAN & State auto-filled. Live GST lookup temporarily unavailable — verify on GST portal or edit manually."
+                                    : "PAN & State auto-filled. Live GST lookup could not connect — check your API key in Software Settings or edit manually."
                     ));
                 }
             }
@@ -285,44 +257,37 @@ public class GstinLookupController {
         String status = !validFormat ? "INVALID_FORMAT" : (!checksumValid ? "INVALID_CHECKSUM" : "UNVERIFIED");
         String msg = looksWrong
                 ? wrongReason
-                : "Checksum valid — PAN & State auto-filled. Connect GST_API_KEY for live registered address & active status check (or verify on GST portal). You can edit/save manually.";
+                : "Valid GSTIN format — PAN & State auto-filled. Paste your free GST API key once in Software Settings to auto-fill Name, Address & Active status.";
         return ResponseEntity.ok(new GstinLookupResponse(
-                false,
-                validFormat,
-                checksumValid,
-                looksWrong,
-                status,
-                "OFFLINE_DECODE",
-                gstin,
-                pan,
-                stateCode,
-                stateName,
-                stateWithCode,
-                "", "", "", "", "", "",
-                "", "", "", "", "", "", "",
-                hasLiveKey,
-                GST_PORTAL_URL,
-                msg
+                false, validFormat, checksumValid, looksWrong, status, "OFFLINE_DECODE",
+                gstin, pan, stateCode, stateName, stateWithCode,
+                "", "", "", "", "", "", "", "", "", "", "", "", "",
+                hasLiveKey, GST_PORTAL_URL, msg
         ));
     }
 
     private GstinLookupResponse fetchFromLiveApi(
             String gstin, String pan, String stateCode, String stateName, String stateWithCode,
-            boolean validFormat, boolean checksumValid) throws Exception {
+            boolean validFormat, boolean checksumValid, String apiKey, String provider, String customUrl) throws Exception {
         String encodedGstin = URLEncoder.encode(gstin, StandardCharsets.UTF_8);
-        String encodedKey = URLEncoder.encode(gstApiKey.trim(), StandardCharsets.UTF_8);
-        String provider = (gstApiProvider == null ? "GSTINCHECK" : gstApiProvider.trim().toUpperCase());
+        String encodedKey = URLEncoder.encode(apiKey, StandardCharsets.UTF_8);
 
-        String url;
-        if (!isBlank(gstApiUrl)) {
-            url = gstApiUrl.trim().replace("{gstin}", encodedGstin).replace("{apiKey}", encodedKey);
-        } else if ("APPYFLOW".equals(provider)) {
-            url = "https://appyflow.in/api/verifyGST?gstNo=" + encodedGstin + "&key_secret=" + encodedKey;
+        HttpRequest.Builder reqBuilder;
+        if (!isBlank(customUrl) || "CUSTOM".equals(provider)) {
+            if (isBlank(customUrl)) throw new IllegalStateException("Custom GST API URL is empty.");
+            String url = customUrl.replace("{gstin}", encodedGstin).replace("{apiKey}", encodedKey);
+            reqBuilder = HttpRequest.newBuilder(URI.create(url));
+        } else if ("GSTINAPI".equals(provider)) {
+            reqBuilder = HttpRequest.newBuilder(URI.create("https://www.gstinapi.in/v1/gstin/" + encodedGstin))
+                    .header("x-api-key", apiKey);
+        } else if ("GSTINCHECK".equals(provider)) {
+            reqBuilder = HttpRequest.newBuilder(URI.create("https://sheet.gstincheck.co.in/check/" + encodedKey + "/" + encodedGstin));
         } else {
-            url = "https://sheet.gstincheck.co.in/check/" + encodedKey + "/" + encodedGstin;
+            // APPYFLOW (default)
+            reqBuilder = HttpRequest.newBuilder(URI.create("https://appyflow.in/api/verifyGST?gstNo=" + encodedGstin + "&key_secret=" + encodedKey));
         }
 
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+        HttpRequest request = reqBuilder
                 .timeout(Duration.ofSeconds(6))
                 .GET()
                 .build();
@@ -335,73 +300,78 @@ public class GstinLookupController {
         }
 
         JsonNode root = objectMapper.readTree(response.body());
-        if (root.has("flag") && !root.path("flag").asBoolean(true)) {
-            return null; // API explicitly reported invalid / not found GSTIN
-        }
-        if (root.has("error") && root.path("error").asBoolean(false)) {
-            return null;
-        }
+        if (root.has("flag") && !root.path("flag").asBoolean(true)) return null;
+        if (root.has("error") && root.path("error").asBoolean(false)) return null;
 
         JsonNode data = root.has("taxpayerInfo") ? root.path("taxpayerInfo")
                 : root.has("data") ? root.path("data") : root;
         if (data.isMissingNode() || data.isNull()) return null;
 
-        String name = firstNonBlank(data.path("tradeNam").asString(""), data.path("lgnm").asString(""));
-        String sts = firstNonBlank(data.path("sts").asString(""), "Active");
+        String name = firstNonBlank(
+                data.path("tradeNam").asString(""),
+                data.path("trade_name").asString(""),
+                data.path("lgnm").asString(""),
+                data.path("legal_name").asString("")
+        );
+        String sts = firstNonBlank(
+                data.path("sts").asString(""),
+                data.path("status").asString(""),
+                "Active"
+        );
         boolean isActive = sts.equalsIgnoreCase("Active");
 
+        // Support nested pradr.addr (AppyFlow/GSTINCheck) AND flat/normalized address (gstinapi.in)
         JsonNode addr = data.path("pradr").path("addr");
-        String addr1 = joinNonBlank(", ",
-                addr.path("bno").asString(""),
-                addr.path("flno").asString(""),
-                addr.path("bnm").asString(""),
-                addr.path("st").asString(""));
-        String addr2 = addr.path("loc").asString("").trim();
-        String place = firstNonBlank(addr.path("dst").asString(""), addr.path("city").asString(""));
-        String pincode = addr.path("pncd").asString("").trim();
-        String stcd = addr.path("stcd").asString("").trim();
-        String finalState = !isBlank(stcd) ? stcd.toUpperCase() + (stateCode.isEmpty() ? "" : " (" + stateCode + ")") : stateWithCode;
-
+        if (addr.isMissingNode() || addr.isNull()) {
+            addr = data.path("principal_place").path("addr");
+        }
+        if (addr.isMissingNode() || addr.isNull()) {
+            addr = data.path("address");
+        }
+        String addr1 = "";
+        String addr2 = "";
+        String place = "";
+        String pincode = "";
+        String stcd = "";
+        if (addr.isObject()) {
+            addr1 = joinNonBlank(", ",
+                    addr.path("bno").asString(""),
+                    addr.path("flno").asString(""),
+                    addr.path("bnm").asString(""),
+                    addr.path("st").asString(""),
+                    addr.path("building_name").asString(""),
+                    addr.path("street").asString(""));
+            addr2 = firstNonBlank(addr.path("loc").asString(""), addr.path("locality").asString(""));
+            place = firstNonBlank(addr.path("dst").asString(""), addr.path("city").asString(""), addr.path("district").asString(""));
+            pincode = firstNonBlank(addr.path("pncd").asString(""), addr.path("pincode").asString(""));
+            stcd = firstNonBlank(addr.path("stcd").asString(""), addr.path("state").asString(""));
+        } else if (addr.isString()) {
+            addr1 = addr.asString("").trim();
+        }
         if (isBlank(addr1) && isBlank(addr2)) {
-            String flat = data.path("pradr").path("adr").asString("").trim();
+            String flat = firstNonBlank(
+                    data.path("pradr").path("adr").asString(""),
+                    data.path("principal_place").asString(""),
+                    data.path("full_address").asString("")
+            );
             if (!isBlank(flat)) addr1 = flat;
         }
-        if (isBlank(name) && isBlank(addr1)) {
-            return null;
-        }
+        String finalState = !isBlank(stcd) ? stcd.toUpperCase() + (stateCode.isEmpty() ? "" : " (" + stateCode + ")") : stateWithCode;
+        if (isBlank(name) && isBlank(addr1)) return null;
 
         String msg = isActive
                 ? "Verified Active on GST database: " + (isBlank(name) ? gstin : name) + ". All fields remain editable."
                 : "Warning: GSTIN status is \"" + sts + "\" on GST database (" + (isBlank(name) ? gstin : name) + "). You can still edit/save manually.";
 
         return new GstinLookupResponse(
-                true,
-                validFormat,
-                checksumValid,
-                !isActive,
-                sts.toUpperCase(),
-                "LIVE_API",
-                gstin,
-                pan,
-                stateCode,
-                stateName,
-                finalState,
-                name,
-                addr1,
-                addr2,
-                place,
-                pincode,
-                "",
+                true, validFormat, checksumValid, !isActive, sts.toUpperCase(),
+                "LIVE_API", gstin, pan, stateCode, stateName, finalState,
+                name, addr1, addr2, place, pincode, "",
                 "", "", "", "", "", "", "",
-                true,
-                GST_PORTAL_URL,
-                msg
+                true, GST_PORTAL_URL, msg
         );
     }
 
-    /**
-     * Official GSTN Mod-36 checksum verification for 15-character GSTINs.
-     */
     private static boolean verifyMod36Checksum(String gstin) {
         if (gstin == null || gstin.length() != 15) return false;
         int sum = 0;

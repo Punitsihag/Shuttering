@@ -785,6 +785,86 @@ export function SettingsFormView({ mode, settings, setSettings, onSave, savedMsg
         </div>
       </div>
 
+      {/* Live GSTIN Auto-Fill & Verification API Settings */}
+      <div className="border border-blue-200 rounded-[6px] bg-blue-50/40 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="font-bold text-[#0b2c59] text-sm">Live GSTIN Auto-Fill &amp; Verification</div>
+            <div className="text-xs text-slate-600 mt-0.5">
+              Paste your GST API key once here. Entering any 15-digit GSTIN in Party, Vendor, or Challan will automatically fetch the registered Name, Address, City, Pincode &amp; Active status.
+            </div>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+              settings.gstApiKeyConfigured && !settings.clearGstApiKey
+                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                : 'bg-amber-100 text-amber-800 border-amber-300'
+            }`}
+          >
+            {settings.gstApiKeyConfigured && !settings.clearGstApiKey ? 'Connected (Live)' : 'Not Connected (Offline Checksum)'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Provider</label>
+            <select
+              value={settings.gstApiProvider || 'APPYFLOW'}
+              onChange={(e) => setSettings((s) => ({ ...s, gstApiProvider: e.target.value }))}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+            >
+              <option value="APPYFLOW">AppyFlow (50 free lookups)</option>
+              <option value="GSTINAPI">gstinapi.in (75 free lookups)</option>
+              <option value="GSTINCHECK">GSTINCheck (20 free lookups)</option>
+              <option value="CUSTOM">Custom API URL</option>
+            </select>
+            <div className="mt-1 flex flex-wrap gap-3 text-[11px]">
+              <a href="https://appyflow.in/verify-gst/" target="_blank" rel="noopener noreferrer" className="text-[#1261d4] font-semibold hover:underline">Get AppyFlow Key ↗</a>
+              <a href="https://www.gstinapi.in/" target="_blank" rel="noopener noreferrer" className="text-[#1261d4] font-semibold hover:underline">Get gstinapi.in Key ↗</a>
+              <a href="https://gstincheck.co.in/" target="_blank" rel="noopener noreferrer" className="text-[#1261d4] font-semibold hover:underline">Get GSTINCheck Key ↗</a>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">
+              API Key {settings.gstApiKeyConfigured && !settings.clearGstApiKey ? '(Saved — leave blank to keep)' : ''}
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                autoComplete="new-password"
+                placeholder={settings.gstApiKeyConfigured && !settings.clearGstApiKey ? '••••••••••••••••' : 'Paste API key here'}
+                value={settings.gstApiKey || ''}
+                onChange={(e) => setSettings((s) => ({ ...s, gstApiKey: e.target.value, clearGstApiKey: false }))}
+                className="flex-1 min-w-0 px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white font-mono"
+              />
+              {settings.gstApiKeyConfigured && !settings.clearGstApiKey && (
+                <button
+                  type="button"
+                  onClick={() => setSettings((s) => ({ ...s, gstApiKey: '', clearGstApiKey: true }))}
+                  className="px-3 py-2 rounded-[4px] bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold cursor-pointer shrink-0"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {(settings.gstApiProvider || '').toUpperCase() === 'CUSTOM' && (
+          <div>
+            <label className="block text-xs font-semibold mb-1">Custom API URL Template (use {'{gstin}'} and {'{apiKey}'})</label>
+            <input
+              type="text"
+              placeholder="https://example.com/api/gst?gstin={gstin}&key={apiKey}"
+              value={settings.gstApiUrl || ''}
+              onChange={(e) => setSettings((s) => ({ ...s, gstApiUrl: e.target.value }))}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white font-mono"
+            />
+          </div>
+        )}
+      </div>
+
       <div className="flex justify-end">
         <button type="submit" className="bg-[#2ea043] hover:bg-[#27893a] text-white font-bold px-6 py-2.5 rounded-[4px] text-xs uppercase cursor-pointer">
           SAVE SETTINGS

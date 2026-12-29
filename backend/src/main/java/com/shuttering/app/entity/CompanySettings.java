@@ -130,4 +130,11 @@ public class CompanySettings {
 
     @Builder.Default
     private String financialYear = "2026-2027";
+
+    // Live GSTIN Verification API Settings (configured via Software Settings; key is never returned to client)
+    private String gstApiProvider; // GSTINAPI | APPYFLOW | GSTINCHECK | CUSTOM
+    @Column(length = 500)
+    private String gstApiKey;
+    @Column(length = 500)
+    private String gstApiUrl;
 }
