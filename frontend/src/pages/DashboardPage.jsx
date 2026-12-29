@@ -1094,11 +1094,13 @@ export default function DashboardPage() {
               {/* 6. GODOWN STOCK (/stock/item-category) */}
               {activeView === 'godown-stock' && (
                 <GodownStockView
+                  user={user}
                   categories={itemCategories}
                   inventory={inventory}
                   onBack={() => setActiveView('sites')}
                   onOpenDailySheet={() => setActiveView('daily-godown-stock')}
                   onOpenProduction={() => setActiveView('production-log')}
+                  onInventoryChanged={loadAll}
                   onOpenAddStock={(itemId = '') => {
                     setPreselectedItemId(itemId);
                     setInvModal('stock-qty');
@@ -1111,7 +1113,9 @@ export default function DashboardPage() {
                     setEditingCategory(cat);
                     setInvModal('category');
                   }}
-                  onDeleteCategory={(id) => handleDeleteWithForce(`/api/company/item-categories/${id}`, 'Delete this category and its items?')}
+                  onDeleteCategory={hasTaskPermission(user, 'GODOWN_ITEM_DELETE')
+                    ? (id) => handleDeleteWithForce(`/api/company/item-categories/${id}`, 'Delete this category and its items?')
+                    : undefined}
                   onOpenAddSizes={(cat) => {
                     setSizingCategory(cat);
                     setInvModal('add-sizes');
@@ -1120,8 +1124,10 @@ export default function DashboardPage() {
                     setEditingItem(item);
                     setInvModal('edit-item');
                   }}
-                  onDeleteItem={(id) => handleDeleteWithForce(`/api/company/inventory/${id}`, 'Delete this inventory item?')}
-                  onDeleteAllItems={hasTaskPermission(user, 'INVENTORY_MANAGE') ? async () => {
+                  onDeleteItem={hasTaskPermission(user, 'GODOWN_ITEM_DELETE')
+                    ? (id) => handleDeleteWithForce(`/api/company/inventory/${id}`, 'Delete this inventory item?')
+                    : undefined}
+                  onDeleteAllItems={hasTaskPermission(user, 'GODOWN_ITEM_DELETE') ? async () => {
                     if (!window.confirm('Delete ALL inventory items? Items linked to challans or currently issued will be skipped safely unless you confirm Force Delete.')) return;
                     try {
                       const res = await apiRequest('/api/company/inventory/clear', { method: 'DELETE' });

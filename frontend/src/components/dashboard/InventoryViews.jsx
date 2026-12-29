@@ -13,6 +13,7 @@ import {
 
 import { exportBrandedExcel, exportBrandedPdf } from '../../utils/exportUtils';
 import VendorChallansPanel from './VendorChallansPanel';
+import { AddItemsManuallyTab, DeleteAllQtyTab } from './GodownStockTabs';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 
 function exportCsv(filename, headers, rows) {
@@ -559,11 +560,13 @@ export function StockTransactionsView({
  * 3. GODOWN STOCK STATUS VIEW (/stock/item-category)
  * ==========================================================================*/
 export function GodownStockView({
+  user,
   categories,
   inventory,
   onBack,
   onOpenDailySheet,
   onOpenProduction,
+  onInventoryChanged,
   onOpenAddStock,
   onOpenAddCategory,
   onEditCategory,
@@ -574,9 +577,11 @@ export function GodownStockView({
   onDeleteAllItems,
   onViewHistory,
 }) {
+  const [activeTab, setActiveTab] = useState('items'); // 'items' | 'delete-qty' | 'add-manual'
   const [search, setSearch] = useState('');
   const [expandAll, setExpandAll] = useState(true);
   const [collapsedCats, setCollapsedCats] = useState({});
+  const canEditItems = hasTaskPermission(user, 'INVENTORY_MANAGE');
 
   const groups = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -694,47 +699,110 @@ export function GodownStockView({
             }
           />
 
-          <input
-            type="text"
-            placeholder="Search (Ctrl+F)"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-[4px] w-44 sm:w-52 focus:outline-none focus:border-[#2c4762]"
-          />
+          {activeTab === 'items' && (
+            <>
+              <input
+                type="text"
+                placeholder="Search (Ctrl+F)"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-[4px] w-44 sm:w-52 focus:outline-none focus:border-[#2c4762]"
+              />
 
-          {onDeleteAllItems && (
-            <button
-              type="button"
-              disabled={(inventory || []).length === 0}
-              onClick={onDeleteAllItems}
-              className="h-[40px] px-3.5 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Trash2 size={14} />
-              Delete All
-            </button>
+              {onDeleteAllItems && (
+                <button
+                  type="button"
+                  disabled={(inventory || []).length === 0}
+                  onClick={onDeleteAllItems}
+                  className="h-[40px] px-3.5 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 size={14} />
+                  Delete All
+                </button>
+              )}
+
+              {canEditItems && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAddStock('')}
+                    className="h-[40px] px-4 bg-[#1976d2] hover:bg-[#1565c0] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus size={15} />
+                    QUANTITY
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label="Add category (Ctrl+N)"
+                    onClick={onOpenAddCategory}
+                    className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus size={15} />
+                    ADD
+                  </button>
+                </>
+              )}
+            </>
           )}
-
-          <button
-            type="button"
-            onClick={() => onOpenAddStock('')}
-            className="h-[40px] px-4 bg-[#1976d2] hover:bg-[#1565c0] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Plus size={15} />
-            QUANTITY
-          </button>
-
-          <button
-            type="button"
-            aria-label="Add category (Ctrl+N)"
-            onClick={onOpenAddCategory}
-            className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Plus size={15} />
-            ADD
-          </button>
         </div>
       </div>
 
+      {/* Godown Stock Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('items')}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+            activeTab === 'items'
+              ? 'bg-[#0b2c59] text-white shadow-sm'
+              : 'bg-white border border-slate-200 text-[#223354] hover:bg-slate-50'
+          }`}
+        >
+          All Stock Items ({(inventory || []).length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('delete-qty')}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+            activeTab === 'delete-qty'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-50'
+          }`}
+        >
+          Delete All Qty (Qty Only)
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('add-manual')}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+            activeTab === 'add-manual'
+              ? 'bg-[#2ea043] text-white shadow-sm'
+              : 'bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-50'
+          }`}
+        >
+          + Add Items Manually
+        </button>
+      </div>
+
+      {activeTab === 'delete-qty' && (
+        <DeleteAllQtyTab
+          user={user}
+          inventory={inventory}
+          onInventoryChanged={onInventoryChanged}
+        />
+      )}
+
+      {activeTab === 'add-manual' && (
+        <AddItemsManuallyTab
+          user={user}
+          categories={categories}
+          inventory={inventory}
+          onInventoryChanged={onInventoryChanged}
+        />
+      )}
+
+      {activeTab === 'items' && (
       <div className="bg-white rounded-[4px] border border-[#e0e0e0] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -781,7 +849,7 @@ export function GodownStockView({
                           </span>
                         </td>
                         <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1.5">
-                          {category.id && (
+                          {category.id && canEditItems && (
                             <button
                               type="button"
                               title="Edit Category"
@@ -792,16 +860,18 @@ export function GodownStockView({
                               <Edit2 size={13} />
                             </button>
                           )}
-                          <button
-                            type="button"
-                            title={`Add a new size under ${category.name}`}
-                            aria-label={`Add a new size under ${category.name}`}
-                            onClick={() => onOpenAddSizes(category)}
-                            className="w-7 h-7 rounded-full bg-[#2ea043] text-white inline-flex items-center justify-center cursor-pointer hover:bg-[#27893a]"
-                          >
-                            <Plus size={14} />
-                          </button>
-                          {category.id && (
+                          {canEditItems && (
+                            <button
+                              type="button"
+                              title={`Add a new size under ${category.name}`}
+                              aria-label={`Add a new size under ${category.name}`}
+                              onClick={() => onOpenAddSizes(category)}
+                              className="w-7 h-7 rounded-full bg-[#2ea043] text-white inline-flex items-center justify-center cursor-pointer hover:bg-[#27893a]"
+                            >
+                              <Plus size={14} />
+                            </button>
+                          )}
+                          {category.id && onDeleteCategory && (
                             <button
                               type="button"
                               title="Delete Category"
@@ -851,33 +921,39 @@ export function GodownStockView({
                                 >
                                   <Clock size={13} />
                                 </button>
-                                <button
-                                  type="button"
-                                  title="Add Stock (Purchase / Opening / Adjustment)"
-                                  aria-label="Add Stock (Purchase / Opening / Adjustment)"
-                                  onClick={() => onOpenAddStock(item.id)}
-                                  className="w-7 h-7 rounded border border-green-300 text-[#2ea043] inline-flex items-center justify-center cursor-pointer hover:bg-green-50"
-                                >
-                                  <Plus size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Edit Item"
-                                  aria-label="Edit Item"
-                                  onClick={() => onEditItem(item)}
-                                  className="w-7 h-7 rounded border border-slate-300 text-[#2c4762] inline-flex items-center justify-center cursor-pointer hover:bg-slate-100"
-                                >
-                                  <Edit2 size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Delete Item"
-                                  aria-label="Delete Item"
-                                  onClick={() => onDeleteItem(item.id)}
-                                  className="w-7 h-7 rounded border border-red-200 text-red-600 inline-flex items-center justify-center cursor-pointer hover:bg-red-50"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
+                                {canEditItems && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      title="Add Stock (Purchase / Opening / Adjustment)"
+                                      aria-label="Add Stock (Purchase / Opening / Adjustment)"
+                                      onClick={() => onOpenAddStock(item.id)}
+                                      className="w-7 h-7 rounded border border-green-300 text-[#2ea043] inline-flex items-center justify-center cursor-pointer hover:bg-green-50"
+                                    >
+                                      <Plus size={14} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      title="Edit Item"
+                                      aria-label="Edit Item"
+                                      onClick={() => onEditItem(item)}
+                                      className="w-7 h-7 rounded border border-slate-300 text-[#2c4762] inline-flex items-center justify-center cursor-pointer hover:bg-slate-100"
+                                    >
+                                      <Edit2 size={13} />
+                                    </button>
+                                  </>
+                                )}
+                                {onDeleteItem && (
+                                  <button
+                                    type="button"
+                                    title="Delete Item"
+                                    aria-label="Delete Item"
+                                    onClick={() => onDeleteItem(item.id)}
+                                    className="w-7 h-7 rounded border border-red-200 text-red-600 inline-flex items-center justify-center cursor-pointer hover:bg-red-50"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           );
@@ -890,6 +966,7 @@ export function GodownStockView({
           </table>
         </div>
       </div>
+      )}
     </div>
   );
 }

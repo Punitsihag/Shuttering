@@ -14,8 +14,10 @@ export const TASK_DEFINITIONS = [
   { key: 'SITE_TRANSFER', label: 'Site-to-Site Transfer', group: 'Challans & Transfers', description: 'Transfer rented stock between sites' },
 
   { key: 'INVENTORY_VIEW', label: 'View Godown Stock & History', group: 'Inventory & Vendors', description: 'View godown items, daily stock sheet, and stock transactions' },
-  { key: 'INVENTORY_MANAGE', label: 'Manage Categories, Items & Stock', group: 'Inventory & Vendors', description: 'Add/edit/delete categories, products, received/issued stock' },
+  { key: 'INVENTORY_MANAGE', label: 'Add & Edit Godown Items / Categories', group: 'Inventory & Vendors', description: 'Add categories, add items manually, and edit item details/rates' },
   { key: 'DAILY_STOCK_EDIT', label: 'Edit Daily Godown Sheet', group: 'Inventory & Vendors', description: 'Edit opening, received, and issued values on daily Excel sheet' },
+  { key: 'GODOWN_QTY_DELETE', label: 'Delete / Reset Godown Quantities (Qty Only)', group: 'Inventory & Vendors', description: 'Delete all quantities or specific qty from items without deleting items' },
+  { key: 'GODOWN_ITEM_DELETE', label: 'Delete Godown Items & Categories', group: 'Inventory & Vendors', description: 'Delete individual or all items and categories from Godown & Stock Sheet' },
   { key: 'PRODUCTION_MANAGE', label: 'Manage Production Entries', group: 'Inventory & Vendors', description: 'Record and delete daily workshop production items' },
   { key: 'VENDORS_MANAGE', label: 'Manage Vendors', group: 'Inventory & Vendors', description: 'View, add, edit, and delete material vendors' },
   { key: 'VENDOR_CHALLANS_VIEW', label: 'View Vendor Challans', group: 'Inventory & Vendors', description: 'View purchase, rental material & return-to-vendor challans' },

@@ -35,6 +35,8 @@ public class TaskPermissionService {
     public static final String INVENTORY_VIEW = "INVENTORY_VIEW";
     public static final String INVENTORY_MANAGE = "INVENTORY_MANAGE";
     public static final String DAILY_STOCK_EDIT = "DAILY_STOCK_EDIT";
+    public static final String GODOWN_QTY_DELETE = "GODOWN_QTY_DELETE";
+    public static final String GODOWN_ITEM_DELETE = "GODOWN_ITEM_DELETE";
     public static final String PRODUCTION_MANAGE = "PRODUCTION_MANAGE";
     public static final String VENDORS_MANAGE = "VENDORS_MANAGE";
     public static final String VENDOR_CHALLANS_VIEW = "VENDOR_CHALLANS_VIEW";
@@ -71,8 +73,10 @@ public class TaskPermissionService {
             new TaskDefinitionDto(SITE_TRANSFER, "Site-to-Site Transfer", "Challans & Transfers", "Transfer rented stock between sites"),
 
             new TaskDefinitionDto(INVENTORY_VIEW, "View Godown Stock & History", "Inventory & Vendors", "View godown items, daily stock sheet, and stock transactions"),
-            new TaskDefinitionDto(INVENTORY_MANAGE, "Manage Categories, Items & Stock", "Inventory & Vendors", "Add/edit/delete categories, products, received/issued stock"),
+            new TaskDefinitionDto(INVENTORY_MANAGE, "Add & Edit Godown Items / Categories", "Inventory & Vendors", "Add categories, add items manually, and edit item details/rates"),
             new TaskDefinitionDto(DAILY_STOCK_EDIT, "Edit Daily Godown Sheet", "Inventory & Vendors", "Edit opening, received, and issued values on daily Excel sheet"),
+            new TaskDefinitionDto(GODOWN_QTY_DELETE, "Delete / Reset Godown Quantities (Qty Only)", "Inventory & Vendors", "Delete all quantities or specific qty from items without deleting items"),
+            new TaskDefinitionDto(GODOWN_ITEM_DELETE, "Delete Godown Items & Categories", "Inventory & Vendors", "Delete individual or all items and categories from Godown & Stock Sheet"),
             new TaskDefinitionDto(PRODUCTION_MANAGE, "Manage Production Entries", "Inventory & Vendors", "Record and delete daily workshop production items"),
             new TaskDefinitionDto(VENDORS_MANAGE, "Manage Vendors", "Inventory & Vendors", "View, add, edit, and delete material vendors"),
             new TaskDefinitionDto(VENDOR_CHALLANS_VIEW, "View Vendor Challans", "Inventory & Vendors", "View purchase, rental material & return-to-vendor challans"),
@@ -233,6 +237,7 @@ public class TaskPermissionService {
                 m.put(IMPORT_DATA, false);
                 m.put(USERS_MANAGE, false);
                 m.put(SETTINGS_MANAGE, false);
+                m.put(OWNER_FORCE_DELETE, false);
                 yield m;
             }
             case "RESTRICTED" -> parseRestrictedStaffPermissions(restrictedJson);
@@ -271,7 +276,8 @@ public class TaskPermissionService {
                     case "Delete Challan" -> { m.put(CHALLANS_VIEW, true); m.put(CHALLANS_LOST, true); }
                     case "View Ledger" -> { m.put(PAYMENTS_VIEW, true); m.put(REPORTS_VIEW, true); m.put(GST_REPORTS, true); }
                     case "View Stock" -> m.put(INVENTORY_VIEW, true);
-                    case "Create/Edit Stock", "Delete Stock" -> { m.put(INVENTORY_VIEW, true); m.put(INVENTORY_MANAGE, true); m.put(VENDORS_MANAGE, true); }
+                    case "Create/Edit Stock" -> { m.put(INVENTORY_VIEW, true); m.put(INVENTORY_MANAGE, true); m.put(VENDORS_MANAGE, true); }
+                    case "Delete Stock" -> { m.put(INVENTORY_VIEW, true); m.put(GODOWN_ITEM_DELETE, true); m.put(GODOWN_QTY_DELETE, true); }
                     case "Stock Transactions" -> { m.put(INVENTORY_VIEW, true); m.put(INVENTORY_MANAGE, true); }
                     case "View/Receive Payment", "Delete Payment" -> { m.put(PAYMENTS_VIEW, true); m.put(PAYMENTS_RECEIVE, true); m.put(OTHER_CHARGES, true); }
                     case "Create/Edit Invoice", "Delete Invoice" -> { m.put(INVOICES_VIEW, true); m.put(INVOICES_CREATE, true); m.put(SALE_INVOICES, true); }

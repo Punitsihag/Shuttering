@@ -766,7 +766,7 @@ public class CompanyErpController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestParam(defaultValue = "false") boolean force) {
-        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.GODOWN_ITEM_DELETE);
         Long companyId = requireCompany(user).getId();
         ItemCategory cat = itemCategoryRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Category not found."));
@@ -878,7 +878,7 @@ public class CompanyErpController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestParam(defaultValue = "false") boolean force) {
-        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.GODOWN_ITEM_DELETE);
         Long companyId = requireCompany(user).getId();
         InventoryItem item = inventoryRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Inventory item not found."));
@@ -908,7 +908,7 @@ public class CompanyErpController {
     public ResponseEntity<Map<String, Object>> deleteAllInventoryItems(
             @AuthenticationPrincipal AppUser user,
             @RequestParam(defaultValue = "false") boolean force) {
-        taskPermissionService.requireTask(user, TaskPermissionService.INVENTORY_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.GODOWN_ITEM_DELETE);
         Long companyId = requireCompany(user).getId();
         List<InventoryItem> items = inventoryRepository.findByCompanyIdOrderByIdAsc(companyId);
         if (force) {
@@ -966,6 +966,120 @@ public class CompanyErpController {
                 "message", msg,
                 "deleted", deleted,
                 "skipped", skipped
+        ));
+    }
+
+    @DeleteMapping("/inventory/reset-all-qty")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> resetAllInventoryQuantities(
+            @AuthenticationPrincipal AppUser user,
+            @RequestParam(defaultValue = "false") boolean includeIssued) {
+        taskPermissionService.requireTask(user, TaskPermissionService.GODOWN_QTY_DELETE);
+        Long companyId = requireCompany(user).getId();
+        List<InventoryItem> items = inventoryRepository.findByCompanyIdOrderByIdAsc(companyId);
+        for (InventoryItem item : items) {
+            item.setAvailableQty(0);
+            item.setHiredQty(0);
+            item.setLostQty(0);
+            item.setScrappedQty(0);
+            item.setSoldQty(0);
+            if (includeIssued) {
+                item.setIssuedQty(0);
+            }
+            inventoryRepository.save(item);
+        }
+        // Clear daily stock ledger entries so the Daily Godown Stock Sheet shows 0 qty while keeping every item intact
+        dailyStockEntryRepository.deleteByCompanyId(companyId);
+        dailyStockMetaRepository.deleteByCompanyId(companyId);
+        inventoryRepository.flush();
+        String msg = includeIssued
+                ? "Reset all quantities (including Issued) to 0 for " + items.size() + " item(s). All items kept intact."
+                : "Reset all Godown quantities to 0 for " + items.size() + " item(s). All items kept intact.";
+        return ResponseEntity.ok(Map.of(
+                "message", msg,
+                "itemsReset", items.size()
+        ));
+    }
+
+    @PostMapping("/inventory/{id}/delete-qty")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> deleteSpecificItemQty(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        taskPermissionService.requireTask(user, TaskPermissionService.GODOWN_QTY_DELETE);
+        ShutteringCompany company = requireCompany(user);
+        Long companyId = company.getId();
+        InventoryItem item = inventoryRepository.findByIdAndCompanyId(id, companyId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Inventory item not found."));
+
+        String field = body != null && body.get("field") != null
+                ? String.valueOf(body.get("field")).trim().toUpperCase()
+                : "AVAILABLE";
+        boolean resetToZero = body != null && Boolean.parseBoolean(String.valueOf(body.getOrDefault("resetToZero", "false")));
+        int qty = 0;
+        if (body != null && body.get("quantity") != null) {
+            try {
+                qty = Math.max(0, Integer.parseInt(String.valueOf(body.get("quantity")).trim()));
+            } catch (NumberFormatException ignored) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Quantity must be a valid whole number.");
+            }
+        }
+        if (!resetToZero && !"ALL".equals(field) && qty <= 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a positive quantity to delete or click Zero Item.");
+        }
+
+        String actor = user != null ? user.getEmail() : "system";
+        int prevAvail = item.getAvailableQty();
+        String msg;
+
+        if ("ALL".equals(field) || (resetToZero && "ALL".equals(field))) {
+            boolean includeIssued = body != null && Boolean.parseBoolean(String.valueOf(body.getOrDefault("includeIssued", "false")));
+            item.setAvailableQty(0);
+            item.setHiredQty(0);
+            item.setLostQty(0);
+            item.setScrappedQty(0);
+            item.setSoldQty(0);
+            if (includeIssued) item.setIssuedQty(0);
+            dailyStockEntryRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
+            msg = "Reset all quantities to 0 for \"" + item.getItemName() + "\". Item kept intact.";
+        } else {
+            switch (field) {
+                case "AVAILABLE" -> {
+                    item.setAvailableQty(resetToZero ? 0 : Math.max(0, item.getAvailableQty() - qty));
+                    int delta = prevAvail - item.getAvailableQty();
+                    if (delta > 0) {
+                        dailyGodownStockService.applyMovementDelta(company, item, LocalDate.now(), 0, 0, delta, actor, prevAvail);
+                    }
+                    msg = "Updated Available Qty for \"" + item.getItemName() + "\" to " + item.getAvailableQty() + ".";
+                }
+                case "HIRED" -> {
+                    item.setHiredQty(resetToZero ? 0 : Math.max(0, item.getHiredQty() - qty));
+                    msg = "Updated Hired Qty for \"" + item.getItemName() + "\" to " + item.getHiredQty() + ".";
+                }
+                case "LOST" -> {
+                    item.setLostQty(resetToZero ? 0 : Math.max(0, item.getLostQty() - qty));
+                    msg = "Updated Lost Qty for \"" + item.getItemName() + "\" to " + item.getLostQty() + ".";
+                }
+                case "SCRAP" -> {
+                    item.setScrappedQty(resetToZero ? 0 : Math.max(0, item.getScrappedQty() - qty));
+                    msg = "Updated Scrap Qty for \"" + item.getItemName() + "\" to " + item.getScrappedQty() + ".";
+                }
+                case "SOLD" -> {
+                    item.setSoldQty(resetToZero ? 0 : Math.max(0, item.getSoldQty() - qty));
+                    msg = "Updated Sold Qty for \"" + item.getItemName() + "\" to " + item.getSoldQty() + ".";
+                }
+                case "ISSUED" -> {
+                    item.setIssuedQty(resetToZero ? 0 : Math.max(0, item.getIssuedQty() - qty));
+                    msg = "Updated Issued Qty for \"" + item.getItemName() + "\" to " + item.getIssuedQty() + ".";
+                }
+                default -> throw new ApiException(HttpStatus.BAD_REQUEST, "Unknown quantity field: " + field);
+            }
+        }
+        InventoryItem saved = inventoryRepository.save(item);
+        return ResponseEntity.ok(Map.of(
+                "message", msg,
+                "item", toInventoryDto(saved)
         ));
     }
 

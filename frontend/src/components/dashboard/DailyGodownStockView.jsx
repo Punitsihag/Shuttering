@@ -52,7 +52,8 @@ export function DailyGodownStockView({
   onGoToProduction,
 }) {
   const canManageStock = hasTaskPermission(user, 'DAILY_STOCK_EDIT');
-  const canDeleteItems = hasTaskPermission(user, 'INVENTORY_MANAGE');
+  const canDeleteItems = hasTaskPermission(user, 'GODOWN_ITEM_DELETE');
+  const canDeleteQty = hasTaskPermission(user, 'GODOWN_QTY_DELETE');
   const canForceDelete = !user?.isStaffAccount || hasTaskPermission(user, 'OWNER_FORCE_DELETE');
   const [stockDate, setStockDate] = useState(() => localIsoDate());
   const [sheet, setSheet] = useState(null);
@@ -364,6 +365,23 @@ export function DailyGodownStockView({
     }
   };
 
+  const handleDeleteAllQtyOnly = async () => {
+    if (!canDeleteQty) return;
+    const totalCount = computed?.itemCount ?? sheet?.itemCount ?? 0;
+    if (!window.confirm(`Reset ALL quantities to 0 for all ${totalCount} item(s)?\n\nEvery item name, category, weight, and rate will be KEPT safely (Qty Only).`)) return;
+    setDeleting(true);
+    try {
+      const res = await apiRequest('/api/company/inventory/reset-all-qty?includeIssued=false', { method: 'DELETE' });
+      showMsg('success', res?.message || 'All quantities reset to 0. Items kept intact.');
+      if (onInventoryChanged) await onInventoryChanged();
+      await loadSheet(stockDate);
+    } catch (err) {
+      showMsg('error', err.message || 'Failed to reset quantities.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const exportPayload = computed
     ? { ...computed, sections: computed.exportSections }
     : null;
@@ -521,6 +539,17 @@ export function DailyGodownStockView({
               className="h-[32px] px-3 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 border border-rose-200 font-bold text-xs rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
             >
               <Trash2 size={13} /> Clear Today
+            </button>
+          )}
+          {canDeleteQty && (
+            <button
+              type="button"
+              disabled={deleting || !computed || computed.itemCount === 0}
+              onClick={handleDeleteAllQtyOnly}
+              className="h-[34px] px-3 bg-amber-50 hover:bg-amber-100 disabled:opacity-40 text-amber-900 border border-amber-300 font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
+              title="Reset ALL quantities to 0 while keeping every item safe"
+            >
+              <Trash2 size={13} /> Delete All Qty
             </button>
           )}
           {canDeleteItems && (
