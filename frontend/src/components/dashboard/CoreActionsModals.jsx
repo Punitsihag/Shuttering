@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../../api/client';
+import { formatLookupAddress } from '../../utils/gstinHelper';
+import GstinLookupInput from './GstinLookupInput';
 
 function nowDateTimeLocal() {
   const d = new Date();
@@ -509,7 +511,7 @@ function MultiChallanModal({
                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white focus:outline-none focus:border-[#1261d4]"
                 />
               </div>
-              <div className="sm:col-span-5">
+              <div className="sm:col-span-7">
                 <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — Address (if different from Party Bill To)</label>
                 <input
                   type="text"
@@ -529,14 +531,24 @@ function MultiChallanModal({
                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white focus:outline-none focus:border-[#1261d4]"
                 />
               </div>
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">POS GSTIN</label>
-                <input
-                  type="text"
-                  placeholder="Optional GSTIN"
+              <div className="sm:col-span-12">
+                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">POS GSTIN (auto-fills Name, Address &amp; State Code + checks GSTIN)</label>
+                <GstinLookupInput
+                  compact
                   value={placeOfSupplyGstin}
-                  onChange={(e) => setPlaceOfSupplyGstin(e.target.value)}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white focus:outline-none focus:border-[#1261d4]"
+                  placeholder="Optional 15-char GSTIN"
+                  buttonLabel="Fetch GST"
+                  onChange={(clean, decoded) => {
+                    setPlaceOfSupplyGstin(clean);
+                    if (decoded.stateCode) setPlaceOfSupplyStateCode(decoded.stateCode);
+                  }}
+                  onResolved={(res) => {
+                    if (res.gstin) setPlaceOfSupplyGstin(res.gstin);
+                    if (res.name) setPlaceOfSupplyName(res.name);
+                    const fullAddr = formatLookupAddress(res);
+                    if (fullAddr) setPlaceOfSupplyAddress(fullAddr);
+                    if (res.stateCode) setPlaceOfSupplyStateCode(res.stateCode);
+                  }}
                 />
               </div>
             </div>

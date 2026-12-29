@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
+import { formatLookupAddress } from '../../utils/gstinHelper';
+import GstinLookupInput from './GstinLookupInput';
 
 const DATE_PRESETS = [
   'This Month', 'Previous Month', 'Last 1 Month', 'Last 3 Months',
@@ -487,7 +489,7 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
               />
             </div>
-            <div className="sm:col-span-5">
+            <div className="sm:col-span-7">
               <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — Address</label>
               <input
                 type="text"
@@ -505,13 +507,30 @@ function EditChallanModal({ lines, onClose, onSaveLine, onDeleteLine }) {
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
               />
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">POS GSTIN</label>
-              <input
-                type="text"
+            <div className="sm:col-span-12">
+              <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">POS GSTIN (auto-fills Name, Address &amp; State Code + checks GSTIN)</label>
+              <GstinLookupInput
+                compact
+                buttonLabel="Fetch GST"
                 value={header.placeOfSupplyGstin}
-                onChange={(e) => setHeader({ ...header, placeOfSupplyGstin: e.target.value })}
-                className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs bg-white"
+                placeholder="Optional 15-char GSTIN"
+                onChange={(clean, decoded) =>
+                  setHeader((prev) => ({
+                    ...prev,
+                    placeOfSupplyGstin: clean,
+                    placeOfSupplyStateCode: decoded.stateCode || prev.placeOfSupplyStateCode,
+                  }))
+                }
+                onResolved={(res) => {
+                  const fullAddr = formatLookupAddress(res);
+                  setHeader((prev) => ({
+                    ...prev,
+                    placeOfSupplyGstin: res.gstin || prev.placeOfSupplyGstin,
+                    placeOfSupplyName: res.name || prev.placeOfSupplyName,
+                    placeOfSupplyAddress: fullAddr || prev.placeOfSupplyAddress,
+                    placeOfSupplyStateCode: res.stateCode || prev.placeOfSupplyStateCode,
+                  }));
+                }}
               />
             </div>
           </div>

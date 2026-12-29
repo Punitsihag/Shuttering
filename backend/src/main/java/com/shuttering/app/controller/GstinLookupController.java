@@ -24,12 +24,17 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
+import java.util.regex.Pattern;
 
 @RestController
 @RequestMapping("/api/company/gstin-lookup")
 @RequiredArgsConstructor
 @Slf4j
 public class GstinLookupController {
+
+    private static final String GST_PORTAL_URL = "https://services.gst.gov.in/services/searchtp";
+    private static final String GST_CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    private static final Pattern GSTIN_PATTERN = Pattern.compile("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$");
 
     private static final Map<String, String> STATE_CODES = Map.ofEntries(
             Map.entry("01", "JAMMU AND KASHMIR"),
@@ -89,6 +94,10 @@ public class GstinLookupController {
 
     public record GstinLookupResponse(
             boolean found,
+            boolean validFormat,
+            boolean checksumValid,
+            boolean wrongGstin,
+            String gstStatus, // ACTIVE | CANCELLED | SUSPENDED | NOT_FOUND | INVALID_FORMAT | INVALID_CHECKSUM | SAVED | UNVERIFIED
             String source, // SAVED_VENDOR | SAVED_PARTY | LIVE_API | OFFLINE_DECODE
             String gstin,
             String pan,
@@ -109,6 +118,7 @@ public class GstinLookupController {
             String shipState,
             String shipGstin,
             boolean liveLookupConfigured,
+            String verifyPortalUrl,
             String message
     ) {}
 
@@ -121,7 +131,7 @@ public class GstinLookupController {
         }
         String gstin = rawGstin == null ? "" : rawGstin.trim().toUpperCase().replaceAll("\\s+", "");
         if (gstin.length() < 2) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Please enter a valid GSTIN.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Please enter a GSTIN number.");
         }
 
         String stateCode = gstin.substring(0, 2);
@@ -129,7 +139,21 @@ public class GstinLookupController {
         String stateWithCode = stateName.isEmpty() ? "" : stateName + " (" + stateCode + ")";
         String pan = gstin.length() >= 12 ? gstin.substring(2, 12) : "";
         boolean hasLiveKey = gstApiKey != null && !gstApiKey.isBlank();
+        boolean validFormat = GSTIN_PATTERN.matcher(gstin).matches() && !stateName.isEmpty();
+        boolean checksumValid = validFormat && verifyMod36Checksum(gstin);
         Long cid = user.getCompany().getId();
+
+        // Check format / state / checksum warning (still allows saved-record match & manual save!)
+        boolean looksWrong = !validFormat || !checksumValid;
+        String wrongReason = !validFormat
+                ? (gstin.length() != 15
+                    ? "Wrong GSTIN: must be 15 characters (currently " + gstin.length() + "). You can still save manually if custom/unregistered."
+                    : stateName.isEmpty()
+                        ? "Wrong GSTIN: state code \"" + stateCode + "\" is invalid. You can still save manually."
+                        : "Wrong GSTIN format. Verify against the GST portal or save manually if unregistered.")
+                : (!checksumValid
+                    ? "Wrong GSTIN: check digit does not match (possible typo). Verify on GST portal or keep manually."
+                    : "");
 
         // 1. Check saved vendors in this company
         if (gstin.length() == 15) {
@@ -140,6 +164,10 @@ public class GstinLookupController {
                 Vendor v = vOpt.get();
                 return ResponseEntity.ok(new GstinLookupResponse(
                         true,
+                        validFormat,
+                        checksumValid,
+                        looksWrong,
+                        looksWrong ? "INVALID_CHECKSUM" : "SAVED",
                         "SAVED_VENDOR",
                         gstin,
                         !isBlank(v.getPan()) ? v.getPan() : pan,
@@ -160,7 +188,10 @@ public class GstinLookupController {
                         nvl(v.getShipState()),
                         nvl(v.getShipGstin()),
                         hasLiveKey,
-                        "Matched saved vendor \"" + v.getName() + "\". You can edit any address field manually."
+                        GST_PORTAL_URL,
+                        looksWrong
+                                ? "Matched saved vendor \"" + v.getName() + "\", but " + wrongReason
+                                : "Matched saved vendor \"" + v.getName() + "\". You can edit any field manually."
                 ));
             }
 
@@ -174,6 +205,10 @@ public class GstinLookupController {
                 String city = !isBlank(p.getPlace()) ? p.getPlace() : nvl(p.getCity());
                 return ResponseEntity.ok(new GstinLookupResponse(
                         true,
+                        validFormat,
+                        checksumValid,
+                        looksWrong,
+                        looksWrong ? "INVALID_CHECKSUM" : "SAVED",
                         "SAVED_PARTY",
                         gstin,
                         !isBlank(p.getPan()) ? p.getPan() : pan,
@@ -188,21 +223,46 @@ public class GstinLookupController {
                         nvl(p.getPhone()),
                         "", "", "", "", "", "", "",
                         hasLiveKey,
-                        "Matched saved party \"" + p.getName() + "\". You can edit any address field manually."
+                        GST_PORTAL_URL,
+                        looksWrong
+                                ? "Matched saved party \"" + p.getName() + "\", but " + wrongReason
+                                : "Matched saved party \"" + p.getName() + "\". You can edit any field manually."
                 ));
             }
 
             // 3. Optional live GST Taxpayer Search API
             if (hasLiveKey) {
                 try {
-                    GstinLookupResponse live = fetchFromLiveApi(gstin, pan, stateCode, stateName, stateWithCode);
+                    GstinLookupResponse live = fetchFromLiveApi(gstin, pan, stateCode, stateName, stateWithCode, validFormat, checksumValid);
                     if (live != null) {
                         return ResponseEntity.ok(live);
                     }
+                    return ResponseEntity.ok(new GstinLookupResponse(
+                            false,
+                            validFormat,
+                            checksumValid,
+                            true,
+                            "NOT_FOUND",
+                            "LIVE_API",
+                            gstin,
+                            pan,
+                            stateCode,
+                            stateName,
+                            stateWithCode,
+                            "", "", "", "", "", "",
+                            "", "", "", "", "", "", "",
+                            true,
+                            GST_PORTAL_URL,
+                            "Wrong or unregistered GSTIN: not found on GST database. Verify on GST portal or save manually if unregistered."
+                    ));
                 } catch (Exception ex) {
                     log.warn("Live GSTIN lookup failed for {}: {}", gstin, ex.getMessage());
                     return ResponseEntity.ok(new GstinLookupResponse(
                             false,
+                            validFormat,
+                            checksumValid,
+                            looksWrong,
+                            looksWrong ? (!validFormat ? "INVALID_FORMAT" : "INVALID_CHECKSUM") : "UNVERIFIED",
                             "OFFLINE_DECODE",
                             gstin,
                             pan,
@@ -212,18 +272,26 @@ public class GstinLookupController {
                             "", "", "", "", "", "",
                             "", "", "", "", "", "", "",
                             true,
-                            "PAN & State auto-filled from GSTIN. Live address lookup failed — please enter address manually."
+                            GST_PORTAL_URL,
+                            looksWrong
+                                    ? wrongReason
+                                    : "PAN & State auto-filled. Live GST lookup temporarily unavailable — verify on GST portal or edit manually."
                     ));
                 }
             }
         }
 
-        // 4. Instant offline PAN + State decode fallback
-        String msg = hasLiveKey
-                ? "PAN & State auto-filled from GSTIN. No registered address returned — edit manually."
-                : "PAN & State auto-filled from GSTIN. Set GST_API_KEY on server for live street address auto-fetch — you can edit address manually.";
+        // 4. Instant offline validation + PAN/State decode
+        String status = !validFormat ? "INVALID_FORMAT" : (!checksumValid ? "INVALID_CHECKSUM" : "UNVERIFIED");
+        String msg = looksWrong
+                ? wrongReason
+                : "Checksum valid — PAN & State auto-filled. Connect GST_API_KEY for live registered address & active status check (or verify on GST portal). You can edit/save manually.";
         return ResponseEntity.ok(new GstinLookupResponse(
                 false,
+                validFormat,
+                checksumValid,
+                looksWrong,
+                status,
                 "OFFLINE_DECODE",
                 gstin,
                 pan,
@@ -233,12 +301,14 @@ public class GstinLookupController {
                 "", "", "", "", "", "",
                 "", "", "", "", "", "", "",
                 hasLiveKey,
+                GST_PORTAL_URL,
                 msg
         ));
     }
 
     private GstinLookupResponse fetchFromLiveApi(
-            String gstin, String pan, String stateCode, String stateName, String stateWithCode) throws Exception {
+            String gstin, String pan, String stateCode, String stateName, String stateWithCode,
+            boolean validFormat, boolean checksumValid) throws Exception {
         String encodedGstin = URLEncoder.encode(gstin, StandardCharsets.UTF_8);
         String encodedKey = URLEncoder.encode(gstApiKey.trim(), StandardCharsets.UTF_8);
         String provider = (gstApiProvider == null ? "GSTINCHECK" : gstApiProvider.trim().toUpperCase());
@@ -257,16 +327,29 @@ public class GstinLookupController {
                 .GET()
                 .build();
         HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() < 200 || response.statusCode() >= 300 || isBlank(response.body())) {
+        if (response.statusCode() == 404) {
             return null;
+        }
+        if (response.statusCode() < 200 || response.statusCode() >= 300 || isBlank(response.body())) {
+            throw new IllegalStateException("HTTP " + response.statusCode());
         }
 
         JsonNode root = objectMapper.readTree(response.body());
+        if (root.has("flag") && !root.path("flag").asBoolean(true)) {
+            return null; // API explicitly reported invalid / not found GSTIN
+        }
+        if (root.has("error") && root.path("error").asBoolean(false)) {
+            return null;
+        }
+
         JsonNode data = root.has("taxpayerInfo") ? root.path("taxpayerInfo")
                 : root.has("data") ? root.path("data") : root;
         if (data.isMissingNode() || data.isNull()) return null;
 
         String name = firstNonBlank(data.path("tradeNam").asString(""), data.path("lgnm").asString(""));
+        String sts = firstNonBlank(data.path("sts").asString(""), "Active");
+        boolean isActive = sts.equalsIgnoreCase("Active");
+
         JsonNode addr = data.path("pradr").path("addr");
         String addr1 = joinNonBlank(", ",
                 addr.path("bno").asString(""),
@@ -287,8 +370,16 @@ public class GstinLookupController {
             return null;
         }
 
+        String msg = isActive
+                ? "Verified Active on GST database: " + (isBlank(name) ? gstin : name) + ". All fields remain editable."
+                : "Warning: GSTIN status is \"" + sts + "\" on GST database (" + (isBlank(name) ? gstin : name) + "). You can still edit/save manually.";
+
         return new GstinLookupResponse(
                 true,
+                validFormat,
+                checksumValid,
+                !isActive,
+                sts.toUpperCase(),
                 "LIVE_API",
                 gstin,
                 pan,
@@ -303,8 +394,26 @@ public class GstinLookupController {
                 "",
                 "", "", "", "", "", "", "",
                 true,
-                "Fetched live GST address for " + (isBlank(name) ? gstin : name) + ". You can edit any field manually."
+                GST_PORTAL_URL,
+                msg
         );
+    }
+
+    /**
+     * Official GSTN Mod-36 checksum verification for 15-character GSTINs.
+     */
+    private static boolean verifyMod36Checksum(String gstin) {
+        if (gstin == null || gstin.length() != 15) return false;
+        int sum = 0;
+        for (int i = 0; i < 14; i++) {
+            int val = GST_CHARSET.indexOf(gstin.charAt(i));
+            if (val < 0) return false;
+            int factor = (i % 2 == 0) ? 1 : 2;
+            int product = val * factor;
+            sum += (product / 36) + (product % 36);
+        }
+        int checkVal = (36 - (sum % 36)) % 36;
+        return GST_CHARSET.charAt(checkVal) == gstin.charAt(14);
     }
 
     private static boolean isBlank(String s) {

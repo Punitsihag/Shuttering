@@ -9,6 +9,8 @@ import {
 import { apiRequest } from '../../api/client';
 import { buildVendorChallanExport, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
 import { hasTaskPermission } from '../../constants/taskPermissions';
+import { formatLookupAddress } from '../../utils/gstinHelper';
+import GstinLookupInput from './GstinLookupInput';
 
 const TYPE_META = {
   PURCHASE: { label: 'Purchased Material', docTitle: 'PURCHASED MATERIAL', prefix: 'PC-', badge: 'bg-blue-100 text-blue-800' },
@@ -141,20 +143,37 @@ function AddressPairEditor({ addrs, setAddrs, parties = [] }) {
           onChange={(e) => setAddrs((p) => ({ ...p, billToAddress: e.target.value }))}
           className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
         />
-        <div className="grid grid-cols-2 gap-2">
-          <input
-            type="text"
-            placeholder="GSTIN"
-            value={addrs.billToGstin}
-            onChange={(e) => setAddrs((p) => ({ ...p, billToGstin: e.target.value.toUpperCase() }))}
-            className="px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono"
-          />
+        <div className="space-y-2">
+          <div>
+            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Bill To GSTIN (auto-fills Name &amp; Address)</label>
+            <GstinLookupInput
+              compact
+              value={addrs.billToGstin}
+              placeholder="Bill To GSTIN"
+              onChange={(clean, decoded) =>
+                setAddrs((p) => ({
+                  ...p,
+                  billToGstin: clean,
+                  billToStateCode: decoded.stateCode || p.billToStateCode,
+                }))
+              }
+              onResolved={(res) =>
+                setAddrs((p) => ({
+                  ...p,
+                  billToGstin: res.gstin || p.billToGstin,
+                  billToName: res.name || p.billToName,
+                  billToAddress: formatLookupAddress(res) || p.billToAddress,
+                  billToStateCode: res.stateCode || p.billToStateCode,
+                }))
+              }
+            />
+          </div>
           <input
             type="text"
             placeholder="State Code (e.g. 03)"
             value={addrs.billToStateCode}
             onChange={(e) => setAddrs((p) => ({ ...p, billToStateCode: e.target.value }))}
-            className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+            className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
           />
         </div>
       </div>
@@ -210,20 +229,37 @@ function AddressPairEditor({ addrs, setAddrs, parties = [] }) {
           onChange={(e) => setAddrs((p) => ({ ...p, placeOfSupplyAddress: e.target.value }))}
           className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
         />
-        <div className="grid grid-cols-2 gap-2">
-          <input
-            type="text"
-            placeholder="GSTIN"
-            value={addrs.placeOfSupplyGstin}
-            onChange={(e) => setAddrs((p) => ({ ...p, placeOfSupplyGstin: e.target.value.toUpperCase() }))}
-            className="px-2.5 py-1.5 border border-slate-300 rounded bg-white font-mono"
-          />
+        <div className="space-y-2">
+          <div>
+            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Ship To GSTIN (auto-fills Name &amp; Address)</label>
+            <GstinLookupInput
+              compact
+              value={addrs.placeOfSupplyGstin}
+              placeholder="Ship To GSTIN"
+              onChange={(clean, decoded) =>
+                setAddrs((p) => ({
+                  ...p,
+                  placeOfSupplyGstin: clean,
+                  placeOfSupplyStateCode: decoded.stateCode || p.placeOfSupplyStateCode,
+                }))
+              }
+              onResolved={(res) =>
+                setAddrs((p) => ({
+                  ...p,
+                  placeOfSupplyGstin: res.gstin || p.placeOfSupplyGstin,
+                  placeOfSupplyName: res.name || p.placeOfSupplyName,
+                  placeOfSupplyAddress: formatLookupAddress(res) || p.placeOfSupplyAddress,
+                  placeOfSupplyStateCode: res.stateCode || p.placeOfSupplyStateCode,
+                }))
+              }
+            />
+          </div>
           <input
             type="text"
             placeholder="State Code (e.g. 03)"
             value={addrs.placeOfSupplyStateCode}
             onChange={(e) => setAddrs((p) => ({ ...p, placeOfSupplyStateCode: e.target.value }))}
-            className="px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+            className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
           />
         </div>
       </div>
