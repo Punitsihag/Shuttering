@@ -157,16 +157,45 @@ export default function DashboardHomeView({
       .slice(0, 5);
   }, [inventory]);
 
-  // Latest 6 transactions
+  const invMap = useMemo(() => {
+    const m = new Map();
+    for (const i of inventory) m.set(i.id, i);
+    return m;
+  }, [inventory]);
+
+  // Latest 6 grouped challans (one entry per challan no., party name shown once with all items listed)
   const recentTx = useMemo(() => {
-    return [...challans]
-      .sort((a, b) => {
-        const da = String(b.challanDate || '') + String(b.createdAt || '');
-        const db = String(a.challanDate || '') + String(a.createdAt || '');
-        return da.localeCompare(db);
-      })
-      .slice(0, 6);
-  }, [challans]);
+    const sorted = [...challans].sort((a, b) => {
+      const da = String(b.challanDate || '') + String(b.createdAt || '');
+      const db = String(a.challanDate || '') + String(a.createdAt || '');
+      return da.localeCompare(db);
+    });
+    const map = new Map();
+    for (const c of sorted) {
+      const key = `${c.challanNumber || c.id}::${c.siteId || ''}::${c.type || ''}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          challanDate: c.challanDate,
+          challanNumber: c.challanNumber,
+          type: c.type,
+          partyName: c.partyName || c.siteName || '—',
+          siteName: c.siteName || '',
+          totalQty: 0,
+          totalWt: 0,
+          items: [],
+        });
+      }
+      const g = map.get(key);
+      const qty = Number(c.quantity || 0);
+      const wtPerPc = Number(invMap.get(c.inventoryItemId)?.unitWeightKg || 0);
+      const lineWt = Math.round(qty * wtPerPc * 100) / 100;
+      g.totalQty += qty;
+      g.totalWt = Math.round((g.totalWt + lineWt) * 100) / 100;
+      g.items.push({ id: c.id, itemName: c.itemName, qty, wtPerPc, lineWt });
+    }
+    return Array.from(map.values()).slice(0, 6);
+  }, [challans, invMap]);
 
   // Donut chart stroke math
   const donutTotal = Math.max(1, stats.inStock + stats.onRent + stats.lost + stats.outOfStockSkus);
@@ -514,9 +543,9 @@ export default function DashboardHomeView({
                   <th className="py-2 pr-3">Date</th>
                   <th className="py-2 pr-3">Challan</th>
                   <th className="py-2 pr-3">Type</th>
-                  <th className="py-2 pr-3">Item</th>
-                  <th className="py-2 pr-3 text-right">Qty</th>
                   <th className="py-2 pr-3">Party</th>
+                  <th className="py-2 pr-3">Items (Qty / Wt)</th>
+                  <th className="py-2 pr-3 text-right">Total Qty / Wt</th>
                   <th className="py-2 text-right">Status</th>
                 </tr>
               </thead>
@@ -531,7 +560,7 @@ export default function DashboardHomeView({
                   recentTx.map((tx) => {
                     const m = typeMeta(tx.type);
                     return (
-                      <tr key={tx.id} className="hover:bg-slate-50/80">
+                      <tr key={tx.key} className="hover:bg-slate-50/80 align-top">
                         <td className="py-2.5 pr-3 whitespace-nowrap text-slate-600">
                           {formatShortDate(tx.challanDate)}
                         </td>
@@ -541,14 +570,26 @@ export default function DashboardHomeView({
                         <td className={`py-2.5 pr-3 font-bold whitespace-nowrap ${m.textClass}`}>
                           {m.label}
                         </td>
-                        <td className="py-2.5 pr-3 font-semibold text-[#0d2c54] max-w-[180px] truncate">
-                          {tx.itemName}
+                        <td className="py-2.5 pr-3 font-semibold text-[#0d2c54] max-w-[160px] truncate">
+                          {tx.partyName}
                         </td>
-                        <td className="py-2.5 pr-3 text-right font-bold tabular-nums text-[#0d2c54]">
-                          {tx.quantity}
+                        <td className="py-2.5 pr-3 text-slate-700 min-w-[200px]">
+                          <ul className="space-y-0.5 text-[11px]">
+                            {tx.items.map((it) => (
+                              <li key={it.id} className="flex items-center justify-between gap-3">
+                                <span className="font-semibold text-[#0d2c54] truncate max-w-[170px]">{it.itemName}</span>
+                                <span className="text-slate-500 whitespace-nowrap tabular-nums">
+                                  {it.qty} pcs{it.lineWt > 0 ? ` • ${it.lineWt} kg` : ''}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
                         </td>
-                        <td className="py-2.5 pr-3 text-slate-600 max-w-[160px] truncate">
-                          {tx.partyName || tx.siteName || '—'}
+                        <td className="py-2.5 pr-3 text-right whitespace-nowrap">
+                          <div className="font-bold tabular-nums text-[#0d2c54]">{tx.totalQty} pcs</div>
+                          {tx.totalWt > 0 && (
+                            <div className="text-[11px] text-slate-500 tabular-nums">{tx.totalWt.toLocaleString('en-IN')} kg</div>
+                          )}
                         </td>
                         <td className="py-2.5 text-right whitespace-nowrap">
                           <span className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold ${m.badgeClass}`}>

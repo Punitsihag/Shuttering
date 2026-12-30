@@ -1481,6 +1481,7 @@ export default function DashboardPage() {
                   challans={challans}
                   payments={payments}
                   sites={sites}
+                  inventory={inventory}
                   onBack={() => setActiveView('sites')}
                   onOpenIssue={hasTaskPermission(user, 'CHALLANS_ISSUE') ? () => setModalType('challan-issue') : undefined}
                   onOpenReceive={hasTaskPermission(user, 'CHALLANS_RECEIVE') ? () => setModalType('challan-receive') : undefined}

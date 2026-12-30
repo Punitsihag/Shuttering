@@ -171,6 +171,27 @@ export default function VendorBalanceSheetView({
       .sort((a, b) => a.vendorName.localeCompare(b.vendorName) || a.itemName.localeCompare(b.itemName));
   }, [filteredChallans, invMap]);
 
+  const groupedVendorItems = useMemo(() => {
+    const map = new Map();
+    for (const r of itemRows) {
+      if (!map.has(r.vendorName)) map.set(r.vendorName, []);
+      map.get(r.vendorName).push(r);
+    }
+    return Array.from(map.entries());
+  }, [itemRows]);
+
+  const groupedChallans = useMemo(() => {
+    const map = new Map();
+    for (const c of filteredChallans) {
+      const k = `${c.challanNumber || c.id}::${c.challanType || ''}::${(c.vendorName || '').trim().toLowerCase()}`;
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(c);
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      compareChallanNumberAsc(a[0]?.challanNumber, b[0]?.challanNumber)
+    );
+  }, [filteredChallans]);
+
   const kpis = useMemo(() => {
     let purchQty = 0, rentQty = 0, retQty = 0, netRentBal = 0, netWt = 0, totalVal = 0;
     for (const r of itemRows) {
@@ -295,12 +316,28 @@ export default function VendorBalanceSheetView({
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B2C59' } };
       cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
     });
-    filteredChallans.forEach((c, idx) => {
-      ws2.getRow(idx + 2).values = [
-        c.challanNumber, c.challanDate, TYPE_LABEL[c.challanType]?.label || c.challanType,
-        c.vendorName, c.itemName, c.quantity, n(c.ratePerUnit), n(c.estimateWeight),
-        c.vehicleNo || '', c.transporterName || '', c.notes || '',
-      ];
+    let rowIdx = 2;
+    groupedChallans.forEach((lines) => {
+      const f = lines[0];
+      const kataWt = lines.find((x) => n(x.estimateWeight) > 0)?.estimateWeight ?? 0;
+      lines.forEach((c, li) => {
+        const wtPerPc = n(invMap.get(c.inventoryItemId)?.unitWeightKg);
+        const lineWt = Math.round(n(c.quantity) * wtPerPc * 100) / 100;
+        ws2.getRow(rowIdx).values = [
+          li === 0 ? c.challanNumber : '',
+          li === 0 ? c.challanDate : '',
+          li === 0 ? (TYPE_LABEL[c.challanType]?.label || c.challanType) : '',
+          li === 0 ? c.vendorName : '',
+          c.itemName,
+          c.quantity,
+          n(c.ratePerUnit),
+          li === 0 ? n(kataWt) : '',
+          li === 0 ? (f.vehicleNo || '') : '',
+          li === 0 ? (f.transporterName || '') : '',
+          li === 0 ? (f.notes || '') : (lineWt > 0 ? `${lineWt} kg` : ''),
+        ];
+        rowIdx += 1;
+      });
     });
 
     const buf = await wb.xlsx.writeBuffer();
@@ -345,7 +382,6 @@ export default function VendorBalanceSheetView({
             </p>
           </div>
         </div>
-
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={selectedVendor}
@@ -415,17 +451,16 @@ export default function VendorBalanceSheetView({
         />
       </div>
 
-      {/* Item-wise Vendor Balance Sheet */}
+      {/* Item-wise Vendor Balance Sheet (grouped once per vendor) */}
       <div className="bg-white rounded-[6px] border border-slate-300 overflow-hidden">
         <div className="px-4 py-2 bg-[#0b2c59] text-white text-xs font-bold uppercase">
-          Vendor Material Balance Summary ({itemRows.length} rows)
+          Vendor Material Balance Summary ({groupedVendorItems.length} vendors &bull; {itemRows.length} items)
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[#2c4762] text-white uppercase text-[10px] font-bold">
-                <th className="px-3 py-2">S.No</th>
-                <th className="px-3 py-2">Vendor Name</th>
+                <th className="px-3 py-2 w-10">S.No</th>
                 <th className="px-3 py-2">Item Name</th>
                 <th className="px-2 py-2 text-right">Purchased</th>
                 <th className="px-2 py-2 text-right">Rental In</th>
@@ -438,23 +473,31 @@ export default function VendorBalanceSheetView({
             </thead>
             <tbody className="divide-y divide-slate-200">
               {loading ? (
-                <tr><td colSpan={10} className="py-8 text-center text-slate-500">Loading vendor balance sheet...</td></tr>
-              ) : itemRows.length === 0 ? (
-                <tr><td colSpan={10} className="py-8 text-center text-slate-500">No vendor purchase/rental challans yet. Add them inside Vendors &rarr; Purchased Material / Rental Material.</td></tr>
+                <tr><td colSpan={9} className="py-8 text-center text-slate-500">Loading vendor balance sheet...</td></tr>
+              ) : groupedVendorItems.length === 0 ? (
+                <tr><td colSpan={9} className="py-8 text-center text-slate-500">No vendor purchase/rental challans yet. Add them inside Vendors &rarr; Purchased Material / Rental Material.</td></tr>
               ) : (
-                itemRows.map((r, i) => (
-                  <tr key={`${r.vendorName}-${r.itemName}`} className="hover:bg-slate-50">
-                    <td className="px-3 py-2 text-slate-500">{i + 1}</td>
-                    <td className="px-3 py-2 font-bold text-[#01276B]">{r.vendorName}</td>
-                    <td className="px-3 py-2 font-semibold">{r.itemName}</td>
-                    <td className="px-2 py-2 text-right text-blue-700 font-semibold">{r.purchasedQty}</td>
-                    <td className="px-2 py-2 text-right text-amber-700 font-semibold">{r.rentalInQty}</td>
-                    <td className="px-2 py-2 text-right text-rose-600">{r.returnedPurchaseQty}</td>
-                    <td className="px-2 py-2 text-right text-rose-600">{r.returnedRentalQty}</td>
-                    <td className="px-2 py-2 text-right font-extrabold text-amber-900 bg-amber-50/60">{r.netRentalDue}</td>
-                    <td className="px-2 py-2 text-right text-slate-600">{r.unitWeightKg.toFixed(2)}</td>
-                    <td className="px-3 py-2 text-right font-bold">{r.netTotalWt.toLocaleString('en-IN')}</td>
-                  </tr>
+                groupedVendorItems.map(([vendorName, vRows]) => (
+                  <React.Fragment key={vendorName}>
+                    <tr className="bg-sky-50 border-t border-sky-200">
+                      <td colSpan={9} className="px-3 py-1.5 font-bold text-[#01276B] text-xs">
+                        {vendorName} <span className="font-normal text-slate-500">({vRows.length} {vRows.length === 1 ? 'item' : 'items'})</span>
+                      </td>
+                    </tr>
+                    {vRows.map((r, i) => (
+                      <tr key={`${vendorName}-${r.itemName}`} className="hover:bg-slate-50">
+                        <td className="px-3 py-2 text-slate-500">{i + 1}</td>
+                        <td className="px-3 py-2 font-semibold">{r.itemName}</td>
+                        <td className="px-2 py-2 text-right text-blue-700 font-semibold">{r.purchasedQty}</td>
+                        <td className="px-2 py-2 text-right text-amber-700 font-semibold">{r.rentalInQty}</td>
+                        <td className="px-2 py-2 text-right text-rose-600">{r.returnedPurchaseQty}</td>
+                        <td className="px-2 py-2 text-right text-rose-600">{r.returnedRentalQty}</td>
+                        <td className="px-2 py-2 text-right font-extrabold text-amber-900 bg-amber-50/60">{r.netRentalDue}</td>
+                        <td className="px-2 py-2 text-right text-slate-600">{r.unitWeightKg.toFixed(2)}</td>
+                        <td className="px-3 py-2 text-right font-bold">{r.netTotalWt.toLocaleString('en-IN')}</td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
                 ))
               )}
             </tbody>
@@ -462,12 +505,12 @@ export default function VendorBalanceSheetView({
         </div>
       </div>
 
-      {/* Challan History Table */}
+      {/* Challan History Table (grouped once per challan no., vendor name shown once) */}
       <div className="bg-white rounded-[6px] border border-slate-300 overflow-hidden">
         <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 text-xs font-bold text-[#01276B] uppercase">
-          Detailed Vendor Challan History ({filteredChallans.length} lines)
+          Detailed Vendor Challan History ({groupedChallans.length} challans &bull; {filteredChallans.length} items)
         </div>
-        <div className="overflow-x-auto max-h-[45vh]">
+        <div className="overflow-x-auto max-h-[55vh]">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="sticky top-0 bg-[#2c4762] text-white uppercase text-[10px] font-bold">
               <tr>
@@ -475,40 +518,92 @@ export default function VendorBalanceSheetView({
                 <th className="px-3 py-2">Date</th>
                 <th className="px-3 py-2">Type</th>
                 <th className="px-3 py-2">Vendor</th>
-                <th className="px-3 py-2">Item Name</th>
-                <th className="px-2 py-2 text-right">Qty</th>
-                <th className="px-2 py-2 text-right">Rate (₹)</th>
-                <th className="px-3 py-2 text-right">Actions</th>
+                <th className="px-2 py-2 text-right">Total Qty / Wt</th>
+                <th className="px-2 py-2 text-right">Est. Val / Kata Wt</th>
+                <th className="px-3 py-2 text-right">Download</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
-              {filteredChallans.map((c) => {
-                const tMeta = TYPE_LABEL[c.challanType] || { label: c.challanType, badge: 'bg-slate-100 text-slate-700' };
-                const { stdLines: stdShape, ctx } = buildVendorChallanExport([c], c.challanType, vendors, settings, user, invMap);
-                return (
-                  <tr key={c.id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2 font-mono font-bold text-[#01276B]">{c.challanNumber}</td>
-                    <td className="px-3 py-2 whitespace-nowrap">{formatReportDate(c.challanDate)}</td>
-                    <td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tMeta.badge}`}>{tMeta.label}</span></td>
-                    <td className="px-3 py-2 font-semibold">{c.vendorName}</td>
-                    <td className="px-3 py-2">{c.itemName}</td>
-                    <td className="px-2 py-2 text-right font-bold">{c.quantity}</td>
-                    <td className="px-2 py-2 text-right">₹{n(c.ratePerUnit).toFixed(2)}</td>
-                    <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
-                      {canManage && (
-                        <button type="button" onClick={() => setEditingRow({ ...c })} className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[#01276B] border border-slate-300 text-[10px] font-bold cursor-pointer"><Edit2 size={10} /> Edit</button>
-                      )}
-                      <button type="button" onClick={() => exportChallanExcel(stdShape, ctx)} className="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold cursor-pointer">XL</button>
-                      <button type="button" onClick={() => exportChallanPdf(stdShape, ctx)} className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-[#01276B] border border-blue-200 text-[10px] font-bold cursor-pointer"><Printer size={10} /> PDF</button>
-                      {canManage && (
-                        <button type="button" onClick={() => handleDeleteRow(c)} className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[10px] font-bold cursor-pointer"><Trash2 size={10} /> Del</button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-              {filteredChallans.length === 0 && (
-                <tr><td colSpan={8} className="py-8 text-center text-slate-400">No vendor challans found.</td></tr>
+              {groupedChallans.length === 0 ? (
+                <tr><td colSpan={7} className="py-8 text-center text-slate-400">No vendor challans found.</td></tr>
+              ) : (
+                groupedChallans.map((lines) => {
+                  const f = lines[0];
+                  const tMeta = TYPE_LABEL[f.challanType] || { label: f.challanType, badge: 'bg-slate-100 text-slate-700' };
+                  const totQty = lines.reduce((s, x) => s + n(x.quantity), 0);
+                  const totWt = Math.round(
+                    lines.reduce((s, x) => s + n(x.quantity) * n(invMap.get(x.inventoryItemId)?.unitWeightKg), 0) * 100
+                  ) / 100;
+                  const estVal = lines.find((x) => n(x.estimateValue) > 0)?.estimateValue;
+                  const estWt = lines.find((x) => n(x.estimateWeight) > 0)?.estimateWeight;
+                  const { stdLines: stdShape, ctx } = buildVendorChallanExport(lines, f.challanType, vendors, settings, user, invMap);
+                  return (
+                    <React.Fragment key={`${f.challanNumber}-${f.challanType}-${f.vendorName}`}>
+                      <tr className="bg-slate-50/80 hover:bg-slate-50">
+                        <td className="px-3 py-2 font-mono font-bold text-[#01276B] align-top">
+                          {f.challanNumber}
+                          <div className="text-[10px] font-sans font-semibold text-slate-500">{lines.length} {lines.length === 1 ? 'item' : 'items'}</div>
+                        </td>
+                        <td className="px-3 py-2 whitespace-nowrap align-top">{formatReportDate(f.challanDate)}</td>
+                        <td className="px-3 py-2 align-top"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tMeta.badge}`}>{tMeta.label}</span></td>
+                        <td className="px-3 py-2 font-bold text-[#01276B] align-top">{f.vendorName}</td>
+                        <td className="px-2 py-2 text-right align-top whitespace-nowrap">
+                          <div className="font-bold text-[#01276B]">{totQty} PCS</div>
+                          {totWt > 0 && <div className="text-[10px] text-slate-500">{totWt.toLocaleString('en-IN')} KG</div>}
+                        </td>
+                        <td className="px-2 py-2 text-right align-top whitespace-nowrap">
+                          <div>{estVal ? `₹${n(estVal).toLocaleString('en-IN')}` : '—'}</div>
+                          <div className="text-[10px] text-slate-500">{estWt ? `${estWt} KG` : '—'}</div>
+                        </td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap space-x-1 align-top">
+                          <button type="button" onClick={() => exportChallanExcel(stdShape, ctx)} className="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold cursor-pointer">XL</button>
+                          <button type="button" onClick={() => exportChallanPdf(stdShape, ctx)} className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-[#01276B] border border-blue-200 text-[10px] font-bold cursor-pointer"><Printer size={10} /> PDF</button>
+                        </td>
+                      </tr>
+                      <tr className="bg-white">
+                        <td colSpan={7} className="px-3 pb-2.5 pt-0">
+                          <div className="ml-4 pl-3 border-l-2 border-[#0b2c59]/30 overflow-x-auto">
+                            <table className="w-full text-[11px] border-collapse">
+                              <thead>
+                                <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-100">
+                                  <th className="py-1 pr-2 text-left w-7">#</th>
+                                  <th className="py-1 pr-2 text-left">Item Name</th>
+                                  <th className="py-1 px-2 text-right">Qty (PCS)</th>
+                                  <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
+                                  <th className="py-1 px-2 text-right">Total Wt (KG)</th>
+                                  <th className="py-1 px-2 text-right">Rate (₹)</th>
+                                  {canManage && <th className="py-1 pl-2 text-right">Line Actions</th>}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-50">
+                                {lines.map((c, idx) => {
+                                  const wtPerPc = n(invMap.get(c.inventoryItemId)?.unitWeightKg);
+                                  const lineWt = Math.round(n(c.quantity) * wtPerPc * 100) / 100;
+                                  return (
+                                    <tr key={c.id}>
+                                      <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
+                                      <td className="py-1 pr-2 font-semibold text-slate-800">{c.itemName}</td>
+                                      <td className="py-1 px-2 text-right font-bold text-[#01276B]">{c.quantity}</td>
+                                      <td className="py-1 px-2 text-right text-slate-600">{wtPerPc > 0 ? wtPerPc.toFixed(2) : '—'}</td>
+                                      <td className="py-1 px-2 text-right text-slate-700">{lineWt > 0 ? lineWt.toLocaleString('en-IN') : '—'}</td>
+                                      <td className="py-1 px-2 text-right text-slate-600">₹{n(c.ratePerUnit).toFixed(2)}</td>
+                                      {canManage && (
+                                        <td className="py-1 pl-2 text-right whitespace-nowrap space-x-1">
+                                          <button type="button" onClick={() => setEditingRow({ ...c })} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[#01276B] border border-slate-300 text-[10px] font-bold cursor-pointer"><Edit2 size={10} /> Edit</button>
+                                          <button type="button" onClick={() => handleDeleteRow(c)} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[10px] font-bold cursor-pointer"><Trash2 size={10} /> Del</button>
+                                        </td>
+                                      )}
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </td>
+                      </tr>
+                    </React.Fragment>
+                  );
+                })
               )}
             </tbody>
           </table>

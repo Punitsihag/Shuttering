@@ -112,6 +112,7 @@ export function DailyRegisterReportView({
   challans,
   payments,
   sites,
+  inventory = [],
   onBack,
   onOpenIssue,
   onOpenReceive,
@@ -120,10 +121,17 @@ export function DailyRegisterReportView({
   const [tab, setTab] = useState('ALL'); // ALL | OUT | IN | BALANCE | PAYMENT
   const [search, setSearch] = useState('');
 
+  const invMap = useMemo(() => {
+    const m = new Map();
+    for (const i of inventory || []) m.set(i.id, i);
+    return m;
+  }, [inventory]);
+
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     const out = [];
 
+    const chlGroups = new Map();
     for (const c of challans || []) {
       if (c.challanDate !== date) continue;
       const isOut = c.type === 'ISSUE' || c.type === 'TRANSFER_OUT' || c.type === 'LOST';
@@ -131,17 +139,33 @@ export function DailyRegisterReportView({
       if (tab === 'OUT' && !isOut) continue;
       if (tab === 'IN' && !isIn) continue;
       if (tab === 'PAYMENT' || tab === 'BALANCE') continue;
-      out.push({
-        id: `chl-${c.id}`,
-        kind: c.type,
-        refNo: c.challanNumber,
-        party: c.partyName,
-        site: c.siteName,
-        item: c.itemName,
-        qty: c.quantity,
-        amount: c.damagedCharge || 0,
-        note: c.notes || c.timeSlot || '',
-      });
+      const key = `${c.challanNumber || c.id}::${c.siteId || ''}::${c.type || ''}`;
+      if (!chlGroups.has(key)) {
+        chlGroups.set(key, {
+          id: `chl-${key}`,
+          kind: c.type,
+          refNo: c.challanNumber || '',
+          party: c.partyName || '',
+          site: c.siteName || '',
+          qty: 0,
+          totalWt: 0,
+          amount: 0,
+          items: [],
+          note: c.notes || c.timeSlot || '',
+        });
+      }
+      const g = chlGroups.get(key);
+      const qty = Number(c.quantity || 0);
+      const wtPerPc = Number(invMap.get(c.inventoryItemId)?.unitWeightKg || 0);
+      const lineWt = Math.round(qty * wtPerPc * 100) / 100;
+      g.qty += qty;
+      g.totalWt = Math.round((g.totalWt + lineWt) * 100) / 100;
+      g.amount += Number(c.damagedCharge || 0);
+      g.items.push({ id: c.id, itemName: c.itemName, qty, wtPerPc, lineWt });
+    }
+    for (const g of chlGroups.values()) {
+      g.item = g.items.map((it) => `${it.itemName} (${it.qty} pcs)`).join(', ');
+      out.push(g);
     }
 
     for (const p of payments || []) {
@@ -150,9 +174,9 @@ export function DailyRegisterReportView({
       out.push({
         id: `pay-${p.id}`,
         kind: p.paymentType || 'PAYMENT',
-        refNo: p.receiptNumber,
-        party: p.partyName,
-        site: p.siteName,
+        refNo: p.receiptNumber || '',
+        party: p.partyName || '',
+        site: p.siteName || '',
         item: `${p.paymentMode}${p.referenceNo ? ` (${p.referenceNo})` : ''}`,
         qty: '-',
         amount: Number(p.amount || 0) + Number(p.tdsAmount || 0),
@@ -167,8 +191,8 @@ export function DailyRegisterReportView({
             id: `bal-${s.id}`,
             kind: 'BALANCE',
             refNo: `(${s.siteNumber || s.id})`,
-            party: s.partyName,
-            site: s.siteName,
+            party: s.partyName || '',
+            site: s.siteName || '',
             item: 'Pending Material',
             qty: s.pendingQty,
             amount: s.balanceDue,
@@ -181,12 +205,12 @@ export function DailyRegisterReportView({
     if (!q) return out;
     return out.filter(
       (r) =>
-        r.refNo.toLowerCase().includes(q) ||
-        r.party.toLowerCase().includes(q) ||
-        r.site.toLowerCase().includes(q) ||
-        String(r.item).toLowerCase().includes(q)
+        String(r.refNo || '').toLowerCase().includes(q) ||
+        String(r.party || '').toLowerCase().includes(q) ||
+        String(r.site || '').toLowerCase().includes(q) ||
+        String(r.item || '').toLowerCase().includes(q)
     );
-  }, [challans, payments, sites, date, tab, search]);
+  }, [challans, payments, sites, invMap, date, tab, search]);
 
   const hasAnyBalance = (sites || []).some((s) => (s.pendingQty || 0) > 0);
 
@@ -307,14 +331,34 @@ export function DailyRegisterReportView({
               </thead>
               <tbody className="divide-y divide-slate-100 text-[#223354]">
                 {rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-2.5 font-bold text-xs text-[#1976d2]">{r.kind}</td>
-                    <td className="px-4 py-2.5 font-mono font-bold text-xs">{r.refNo}</td>
+                  <tr key={r.id} className="hover:bg-slate-50 align-top">
+                    <td className="px-4 py-2.5 font-bold text-xs text-[#1976d2] whitespace-nowrap">{r.kind}</td>
+                    <td className="px-4 py-2.5 font-mono font-bold text-xs whitespace-nowrap">{r.refNo}</td>
                     <td className="px-4 py-2.5 font-semibold">{r.party}</td>
                     <td className="px-4 py-2.5">{r.site}</td>
-                    <td className="px-4 py-2.5 text-slate-600">{r.item}</td>
-                    <td className="px-4 py-2.5 text-right font-bold">{r.qty}</td>
-                    <td className="px-4 py-2.5 text-right font-bold">
+                    <td className="px-4 py-2.5 text-slate-600">
+                      {Array.isArray(r.items) && r.items.length > 0 ? (
+                        <ul className="space-y-0.5 text-xs">
+                          {r.items.map((it) => (
+                            <li key={it.id} className="flex items-center justify-between gap-3">
+                              <span className="font-semibold text-[#0d2c54]">{it.itemName}</span>
+                              <span className="text-slate-500 whitespace-nowrap tabular-nums">
+                                {it.qty} pcs{it.lineWt > 0 ? ` • ${it.lineWt} kg` : ''}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        r.item
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <div className="font-bold">{r.qty}</div>
+                      {Number(r.totalWt || 0) > 0 && (
+                        <div className="text-[11px] text-slate-500">{Number(r.totalWt).toLocaleString('en-IN')} kg</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-bold whitespace-nowrap">
                       {Number(r.amount) > 0 ? `₹${Number(r.amount).toLocaleString('en-IN')}` : '—'}
                     </td>
                   </tr>
@@ -891,61 +935,104 @@ export function ChallanRegisterView({
                   const c = lines[0];
                   const s = siteMap.get(c.siteId);
                   const totalQty = lines.reduce((sum, x) => sum + Number(x.quantity || 0), 0);
+                  const totalWt = Math.round(
+                    lines.reduce((sum, x) => sum + Number(x.quantity || 0) * Number(inventoryMap.get(x.inventoryItemId)?.unitWeightKg || 0), 0) * 100
+                  ) / 100;
                   const estVal = lines.find((x) => x.estimateValue != null && Number(x.estimateValue) > 0)?.estimateValue;
                   const estWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight;
-                  const summaryText = lines.length === 1
-                    ? `${c.itemName} × ${c.quantity}`
-                    : `${lines.length} items (${lines.slice(0, 2).map((x) => x.itemName).join(', ')}${lines.length > 2 ? '…' : ''})`;
                   return (
-                    <tr key={`${c.challanNumber}-${c.siteId}`} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-mono font-bold text-[#01276B]">
-                        {c.challanNumber}
-                        <div className="text-[11px] font-sans font-normal text-slate-500">{summaryText}</div>
-                      </td>
-                      <td className="px-4 py-3 text-xs font-semibold">{siteGstLabel(s)}</td>
-                      <td className="px-4 py-3 text-xs whitespace-nowrap">{formatDMY(c.challanDate)}</td>
-                      <td className="px-4 py-3 font-semibold">{c.partyName}</td>
-                      <td className="px-4 py-3">{c.siteName}</td>
-                      <td className="px-4 py-3 text-right font-bold text-[#01276B]">{totalQty} PCS</td>
-                      <td className="px-4 py-3 text-right text-xs whitespace-nowrap">
-                        <div>{estVal ? `₹${Number(estVal).toLocaleString('en-IN')}` : '—'}</div>
-                        <div className="text-slate-500">{estWt ? `${estWt} KG` : '—'}</div>
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
-                        {onUpdateChallanLine && (
+                    <React.Fragment key={`${c.challanNumber}-${c.siteId}`}>
+                      <tr className="bg-slate-50/75 hover:bg-slate-50">
+                        <td className="px-4 py-2.5 font-mono font-bold text-[#01276B] align-top">
+                          {c.challanNumber}
+                          <div className="text-[10px] font-sans font-semibold text-slate-500 mt-0.5">
+                            {lines.length} {lines.length === 1 ? 'item' : 'items'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-xs font-semibold align-top">{siteGstLabel(s)}</td>
+                        <td className="px-4 py-2.5 text-xs whitespace-nowrap align-top">{formatDMY(c.challanDate)}</td>
+                        <td className="px-4 py-2.5 font-bold text-[#01276B] align-top">{c.partyName}</td>
+                        <td className="px-4 py-2.5 text-slate-700 align-top">{c.siteName}</td>
+                        <td className="px-4 py-2.5 text-right align-top whitespace-nowrap">
+                          <div className="font-bold text-[#01276B]">{totalQty} PCS</div>
+                          {totalWt > 0 && (
+                            <div className="text-[11px] text-slate-500">{totalWt.toLocaleString('en-IN')} KG</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-xs whitespace-nowrap align-top">
+                          <div>{estVal ? `₹${Number(estVal).toLocaleString('en-IN')}` : '—'}</div>
+                          <div className="text-slate-500">{estWt ? `${estWt} KG` : '—'}</div>
+                        </td>
+                        <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1.5 align-top">
+                          {onUpdateChallanLine && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingLines(lines)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-[#0d2c54] border border-slate-300 rounded text-xs font-bold cursor-pointer"
+                            >
+                              <Edit2 size={12} /> Edit
+                            </button>
+                          )}
+                          {onDeleteChallanGroup && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteChallanGroup(c.challanNumber, c.siteId)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-xs font-bold cursor-pointer"
+                            >
+                              <Trash2 size={12} /> Delete
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => setEditingLines(lines)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-[#0d2c54] border border-slate-300 rounded text-xs font-bold cursor-pointer"
+                            onClick={() => exportChallanExcel(lines, exportCtx)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded text-xs font-bold cursor-pointer"
                           >
-                            <Edit2 size={12} /> Edit
+                            Excel
                           </button>
-                        )}
-                        {onDeleteChallanGroup && (
                           <button
                             type="button"
-                            onClick={() => onDeleteChallanGroup(c.challanNumber, c.siteId)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-xs font-bold cursor-pointer"
+                            onClick={() => exportChallanPdf(lines, exportCtx)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-[#01276B] border border-blue-200 rounded text-xs font-bold cursor-pointer"
                           >
-                            <Trash2 size={12} /> Delete
+                            <Printer size={12} /> PDF
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => exportChallanExcel(lines, exportCtx)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded text-xs font-bold cursor-pointer"
-                        >
-                          Excel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => exportChallanPdf(lines, exportCtx)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-[#01276B] border border-blue-200 rounded text-xs font-bold cursor-pointer"
-                        >
-                          <Printer size={12} /> PDF
-                        </button>
-                      </td>
-                    </tr>
+                        </td>
+                      </tr>
+                      <tr className="bg-white">
+                        <td colSpan={8} className="px-4 pb-2.5 pt-0">
+                          <div className="ml-4 pl-3 border-l-2 border-[#01276B]/30 overflow-x-auto">
+                            <table className="w-full text-xs border-collapse">
+                              <thead>
+                                <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-100">
+                                  <th className="py-1 pr-2 text-left w-8">#</th>
+                                  <th className="py-1 pr-2 text-left">Item Name</th>
+                                  <th className="py-1 px-2 text-right">Qty (PCS)</th>
+                                  <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
+                                  <th className="py-1 px-2 text-right">Total Wt (KG)</th>
+                                  <th className="py-1 pl-2 text-right">Rate/Day (₹)</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-50">
+                                {lines.map((ln, idx) => {
+                                  const wtPerPc = Number(inventoryMap.get(ln.inventoryItemId)?.unitWeightKg || 0);
+                                  const lineWt = Math.round(Number(ln.quantity || 0) * wtPerPc * 100) / 100;
+                                  return (
+                                    <tr key={ln.id}>
+                                      <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
+                                      <td className="py-1 pr-2 font-semibold text-slate-800">{ln.itemName}</td>
+                                      <td className="py-1 px-2 text-right font-bold text-[#01276B]">{ln.quantity}</td>
+                                      <td className="py-1 px-2 text-right text-slate-600">{wtPerPc > 0 ? wtPerPc.toFixed(2) : '—'}</td>
+                                      <td className="py-1 px-2 text-right text-slate-700">{lineWt > 0 ? lineWt.toLocaleString('en-IN') : '—'}</td>
+                                      <td className="py-1 pl-2 text-right text-slate-600">{Number(ln.ratePerDay || 0) > 0 ? `₹${Number(ln.ratePerDay).toFixed(2)}` : '—'}</td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </td>
+                      </tr>
+                    </React.Fragment>
                   );
                 })
               )}
