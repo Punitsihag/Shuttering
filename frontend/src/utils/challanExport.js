@@ -189,7 +189,6 @@ function buildChallanData(lines, ctx = {}) {
     totalQtyWords: numberToWordsIndian(totalQty),
     estValue: Math.round(finalEstValue),
     estWeight: Math.round(finalEstWeight),
-    calcWeight: Math.round(estWeight * 100) / 100,
     signatureUrl: settings.addSignatureOnPdf && settings.signatureDataUrl ? settings.signatureDataUrl : '',
     logoUrl: settings.logoDataUrl || `${typeof window !== 'undefined' ? window.location.origin : ''}/images/brand-logo.svg`,
     terms: DEFAULT_TERMS,
@@ -425,7 +424,6 @@ function renderChallanPageHtml(d) {
     <div class="words-row">
       <span class="w-lbl">Total Qty. in words :</span>
       <span class="w-val">${escapeHtml(d.totalQtyWords)}</span>
-      ${d.calcWeight > 0 ? `<span class="wt-pill">Total Wt: ${d.calcWeight.toLocaleString('en-IN')} KG</span>` : ''}
     </div>
 
     <!-- E-Way / Basis + Estimate Value / Weight -->
@@ -438,7 +436,7 @@ function renderChallanPageHtml(d) {
       </div>
       <div class="est-right">
         <div class="est-line"><span class="el">Estimate Value</span><span class="ev">${escapeHtml(estValueStr)}</span></div>
-        <div class="est-line est-wt-hl"><span class="el">Estimate Weight</span><span class="ev">${escapeHtml(estWeightStr)}</span></div>
+        <div class="est-line"><span class="el">Estimate Weight</span><span class="ev">${escapeHtml(estWeightStr)}</span></div>
       </div>
     </div>
 
@@ -455,18 +453,6 @@ function renderChallanPageHtml(d) {
         <div class="sig-auth">Authorised Signatory</div>
       </div>
     </div>
-
-    <!-- Highlighted Total Qty & Total Weight Bar at Bottom of Challan -->
-    ${(() => {
-      const totalWtVal = d.estWeight > 0 ? d.estWeight : d.calcWeight;
-      const showBoth = d.estWeight > 0 && d.calcWeight > 0 && Math.round(d.estWeight) !== Math.round(d.calcWeight);
-      const wtLabel = totalWtVal > 0 ? `${totalWtVal.toLocaleString('en-IN')} KG` : '0 KG';
-      const detail = showBoth ? ` (Item Wt: ${d.calcWeight.toLocaleString('en-IN')} KG | Kata Wt: ${d.estWeight.toLocaleString('en-IN')} KG)` : '';
-      return `<div class="total-wt-banner">
-        <span class="twb-qty">TOTAL QTY : ${d.totalQty.toLocaleString('en-IN')} PCS</span>
-        <span class="twb-wt">TOTAL WT : ${escapeHtml(wtLabel)}${escapeHtml(detail)}</span>
-      </div>`;
-    })()}
   </section>`;
 }
 
@@ -531,7 +517,6 @@ const CHALLAN_PRINT_CSS = `
   .words-row { border-top: 1.5px solid #111; border-bottom: 1.5px solid #111; padding: 6px 8px; display: flex; gap: 8px; font-size: 11px; align-items: baseline; }
   .w-lbl { font-weight: 800; white-space: nowrap; }
   .w-val { flex: 1; font-weight: 700; color: #01276B; border-bottom: 1px dotted #444; }
-  .wt-pill { margin-left: 10px; font-weight: 800; color: #01276B; background: #fef08a; border: 1.2px solid #ca8a04; padding: 2px 8px; border-radius: 3px; white-space: nowrap; }
   .est-grid { display: grid; grid-template-columns: 1.15fr 1fr; border-bottom: 1.5px solid #111; }
   .est-left { padding: 8px; border-right: 1.2px solid #111; display: flex; align-items: center; }
   .basis-inline { font-size: 10px; font-weight: 800; }
@@ -540,7 +525,6 @@ const CHALLAN_PRINT_CSS = `
   .ew-val { flex: 1; font-weight: 700; color: #01276B; border-bottom: 1px dotted #444; }
   .est-right { padding: 5px 10px; font-size: 11px; }
   .est-line { display: flex; justify-content: space-between; align-items: baseline; margin: 2px 0; gap: 10px; }
-  .est-line.est-wt-hl { background: #fef9c3; padding: 2px 4px; border-radius: 2px; border: 1px solid #eab308; }
   .est-line .el { font-weight: 800; }
   .est-line .ev { font-weight: 800; color: #01276B; font-size: 12px; border-bottom: 1px dotted #666; min-width: 110px; text-align: right; }
   .ftr-grid { display: grid; grid-template-columns: 1.5fr auto 1fr; min-height: 118px; }
@@ -553,9 +537,7 @@ const CHALLAN_PRINT_CSS = `
   .sig-space { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 55px; }
   .sig-img { max-height: 52px; max-width: 140px; object-fit: contain; }
   .sig-auth { font-size: 10.5px; font-weight: 800; }
-  .total-wt-banner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 7px 12px; background: #fef08a; border-top: 2px solid #111; font-size: 12.5px; font-weight: 900; color: #01276B; letter-spacing: 0.2px; }
-  .total-wt-banner .twb-wt { font-size: 13.5px; }
-  @media print { body { padding: 0; } .challan-sheet { margin: 0 auto; border: 1.8px solid #111; } .items-tbl th, .wt-pill, .est-line.est-wt-hl, .total-wt-banner { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  @media print { body { padding: 0; } .challan-sheet { margin: 0 auto; border: 1.8px solid #111; } .items-tbl th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 `;
 
 export function exportChallanPdf(challanGroups, ctx = {}) {
@@ -791,29 +773,13 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
     borderAll(cell, c === 4 ? 'medium' : 'thin');
   }
 
-  // Words row + Total Calculated Weight
+  // Words row
   const wordsRow = totalRowNum + 1;
   ws.getRow(wordsRow).height = 22;
-  if (d.calcWeight > 0) {
-    const wordsEndCol = d.isReceive ? 'E' : 'D';
-    const wtStartCol = d.isReceive ? 'F' : 'E';
-    ws.mergeCells(`A${wordsRow}:${wordsEndCol}${wordsRow}`);
-    ws.getCell(`A${wordsRow}`).value = `Total Qty. in words :   ${d.totalQtyWords}`;
-    ws.getCell(`A${wordsRow}`).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF01276B' } };
-    ws.getCell(`A${wordsRow}`).alignment = { horizontal: 'left', vertical: 'middle' };
-
-    ws.mergeCells(`${wtStartCol}${wordsRow}:${lastLet}${wordsRow}`);
-    const wtCell = ws.getCell(`${wtStartCol}${wordsRow}`);
-    wtCell.value = `Total Wt: ${d.calcWeight.toLocaleString('en-IN')} KG`;
-    wtCell.font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF01276B' } };
-    wtCell.alignment = { horizontal: 'right', vertical: 'middle' };
-    wtCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF08A' } };
-  } else {
-    ws.mergeCells(`A${wordsRow}:${lastLet}${wordsRow}`);
-    ws.getCell(`A${wordsRow}`).value = `Total Qty. in words :   ${d.totalQtyWords}`;
-    ws.getCell(`A${wordsRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF01276B' } };
-    ws.getCell(`A${wordsRow}`).alignment = { horizontal: 'left', vertical: 'middle' };
-  }
+  ws.mergeCells(`A${wordsRow}:${lastLet}${wordsRow}`);
+  ws.getCell(`A${wordsRow}`).value = `Total Qty. in words :   ${d.totalQtyWords}`;
+  ws.getCell(`A${wordsRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF01276B' } };
+  ws.getCell(`A${wordsRow}`).alignment = { horizontal: 'left', vertical: 'middle' };
   borderRange(ws, wordsRow, 1, wordsRow, maxCol, 'medium');
 
   // Estimate + E-Way Row
@@ -848,9 +814,6 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
       const cell = ws.getCell(r, c);
       cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: c >= (d.isReceive ? 6 : 5) ? 'FF01276B' : 'FF111111' } };
       cell.alignment = { horizontal: c >= (d.isReceive ? 6 : 5) ? 'right' : 'left', vertical: 'middle' };
-      if (r === estRow2) {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9C3' } };
-      }
       borderAll(cell);
     }
   }
@@ -890,33 +853,6 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
 
   borderRange(ws, ftrStart, 5, ftrEnd, maxCol, 'thin');
   borderRange(ws, ftrStart, 1, ftrEnd, maxCol, 'medium');
-
-  // Highlighted Total Qty & Total Weight Bar at Bottom of Challan
-  const summaryRow = ftrEnd + 1;
-  ws.getRow(summaryRow).height = 28;
-  const totalWtVal = d.estWeight > 0 ? d.estWeight : d.calcWeight;
-  const showBoth = d.estWeight > 0 && d.calcWeight > 0 && Math.round(d.estWeight) !== Math.round(d.calcWeight);
-  const wtLabel = totalWtVal > 0 ? `${totalWtVal.toLocaleString('en-IN')} KG` : '0 KG';
-  const detail = showBoth ? ` (Item Wt: ${d.calcWeight.toLocaleString('en-IN')} KG | Kata Wt: ${d.estWeight.toLocaleString('en-IN')} KG)` : '';
-
-  const qtyEndCol = d.isReceive ? 'C' : 'B';
-  const wtBannerStart = d.isReceive ? 'D' : 'C';
-  ws.mergeCells(`A${summaryRow}:${qtyEndCol}${summaryRow}`);
-  const sQtyCell = ws.getCell(`A${summaryRow}`);
-  sQtyCell.value = `TOTAL QTY : ${d.totalQty.toLocaleString('en-IN')} PCS`;
-  sQtyCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF01276B' } };
-  sQtyCell.alignment = { horizontal: 'left', vertical: 'middle' };
-
-  ws.mergeCells(`${wtBannerStart}${summaryRow}:${lastLet}${summaryRow}`);
-  const sWtCell = ws.getCell(`${wtBannerStart}${summaryRow}`);
-  sWtCell.value = `TOTAL WT : ${wtLabel}${detail}`;
-  sWtCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FF01276B' } };
-  sWtCell.alignment = { horizontal: 'right', vertical: 'middle', wrapText: true };
-
-  for (let c = 1; c <= maxCol; c++) {
-    ws.getCell(summaryRow, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF08A' } };
-  }
-  borderRange(ws, summaryRow, 1, summaryRow, maxCol, 'medium');
 
   ws.pageSetup = {
     paperSize: 9, // A4
