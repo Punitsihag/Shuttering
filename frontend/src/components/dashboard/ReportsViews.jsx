@@ -1592,19 +1592,45 @@ export function PaymentRegisterView({
 /* ============================================================================
  * 6. PARTY-WISE LEDGER (/charts/ledger-summary)
  * ==========================================================================*/
-export function PartyWiseLedgerSummaryView({ rows, onBack }) {
+export function PartyWiseLedgerSummaryView({ rows, sites = [], onBack }) {
   const [search, setSearch] = useState('');
+
+  const siteMap = useMemo(() => {
+    const map = new Map();
+    (sites || []).forEach((s) => map.set(String(s.id), s));
+    return map;
+  }, [sites]);
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = rows || [];
+    const list = (rows || []).map((r) => {
+      const s = siteMap.get(String(r.siteId));
+      return {
+        ...r,
+        pendingQty: Number(r.pendingQty ?? s?.pendingQty ?? 0),
+        pendingWeightKg: Number(r.pendingWeightKg ?? s?.pendingWeightKg ?? 0),
+      };
+    });
     if (!q) return list;
     return list.filter((r) =>
       `${r.partyName || ''} ${r.siteAddress || ''} ${r.siteNumber || ''} ${r.siteId || ''}`
         .toLowerCase()
         .includes(q)
     );
-  }, [rows, search]);
+  }, [rows, siteMap, search]);
+
+  const totals = useMemo(() => {
+    return filteredRows.reduce(
+      (acc, r) => ({
+        qty: acc.qty + Number(r.pendingQty || 0),
+        wt: acc.wt + Number(r.pendingWeightKg || 0),
+        billing: acc.billing + Number(r.billing || 0),
+        payment: acc.payment + Number(r.paymentIncTds || 0),
+        balance: acc.balance + Number(r.balance || 0),
+      }),
+      { qty: 0, wt: 0, billing: 0, payment: 0, balance: 0 }
+    );
+  }, [filteredRows]);
 
   return (
     <div className="space-y-4">
@@ -1632,8 +1658,31 @@ export function PartyWiseLedgerSummaryView({ rows, onBack }) {
             onClick={() =>
               exportCsv(
                 'party-wise-ledger.csv',
-                ['S.N.', 'Site Address', 'Site No', 'Party', 'Billing', 'Payment(Inc tds)', 'Balance'],
-                filteredRows.map((r, i) => [i + 1, r.siteAddress, r.siteNumber || r.siteId, r.partyName, r.billing, r.paymentIncTds, r.balance])
+                ['S.N.', 'Site Address', 'Site No', 'Party', 'Qty (PCS)', 'Weight (KG)', 'Billing', 'Payment(Inc tds)', 'Balance'],
+                [
+                  ...filteredRows.map((r, i) => [
+                    i + 1,
+                    r.siteAddress,
+                    r.siteNumber || r.siteId,
+                    r.partyName,
+                    Number(r.pendingQty || 0),
+                    Number(Number(r.pendingWeightKg || 0).toFixed(2)),
+                    r.billing,
+                    r.paymentIncTds,
+                    r.balance,
+                  ]),
+                  [
+                    '',
+                    'TOTAL (PCS / KG)',
+                    '',
+                    '',
+                    totals.qty,
+                    Number(totals.wt.toFixed(2)),
+                    totals.billing,
+                    totals.payment,
+                    totals.balance,
+                  ],
+                ]
               )
             }
             className="w-9 h-9 rounded-full bg-[#1976d2] hover:bg-[#1565c0] text-white text-[12px] font-bold flex items-center justify-center cursor-pointer"
@@ -1646,16 +1695,30 @@ export function PartyWiseLedgerSummaryView({ rows, onBack }) {
             aria-label="Export PDF"
             onClick={() =>
               exportPrintPdf(
-                'Party-Wise Ledger',
-                ['S.N.', 'Site Address', 'Site No', 'Billing', 'Payment(Inc tds)', 'Balance'],
-                filteredRows.map((r, i) => [
-                  i + 1,
-                  `${r.siteAddress} (${r.partyName})`,
-                  r.siteNumber || r.siteId,
-                  `₹${Number(r.billing).toLocaleString('en-IN')}`,
-                  `₹${Number(r.paymentIncTds).toLocaleString('en-IN')}`,
-                  `₹${Number(r.balance).toLocaleString('en-IN')}`,
-                ])
+                `Party-Wise Ledger — Total Qty: ${totals.qty.toLocaleString('en-IN')} PCS | Total Wt: ${totals.wt.toFixed(2)} KG`,
+                ['S.N.', 'Site Address', 'Site No', 'Qty (PCS)', 'Weight (KG)', 'Billing', 'Payment(Inc tds)', 'Balance'],
+                [
+                  ...filteredRows.map((r, i) => [
+                    i + 1,
+                    `${r.siteAddress} (${r.partyName})`,
+                    r.siteNumber || r.siteId,
+                    Number(r.pendingQty || 0).toLocaleString('en-IN'),
+                    Number(r.pendingWeightKg || 0).toFixed(2),
+                    `₹${Number(r.billing).toLocaleString('en-IN')}`,
+                    `₹${Number(r.paymentIncTds).toLocaleString('en-IN')}`,
+                    `₹${Number(r.balance).toLocaleString('en-IN')}`,
+                  ]),
+                  [
+                    '',
+                    'TOTAL (PCS / KG)',
+                    '',
+                    totals.qty.toLocaleString('en-IN'),
+                    totals.wt.toFixed(2),
+                    `₹${totals.billing.toLocaleString('en-IN')}`,
+                    `₹${totals.payment.toLocaleString('en-IN')}`,
+                    `₹${totals.balance.toLocaleString('en-IN')}`,
+                  ],
+                ]
               )
             }
             className="w-9 h-9 rounded-full bg-[#1976d2] hover:bg-[#1565c0] text-white text-[10px] font-bold flex items-center justify-center cursor-pointer"
@@ -1673,6 +1736,8 @@ export function PartyWiseLedgerSummaryView({ rows, onBack }) {
                 <th className="px-4 py-2 border-r border-white/25">S.N.</th>
                 <th className="px-4 py-2 border-r border-white/25">Site Address</th>
                 <th className="px-4 py-2 border-r border-white/25">Site No</th>
+                <th className="px-4 py-2 text-right border-r border-white/25">Qty (PCS)</th>
+                <th className="px-4 py-2 text-right border-r border-white/25">Weight (KG)</th>
                 <th className="px-4 py-2 text-right border-r border-white/25">Billing</th>
                 <th className="px-4 py-2 text-right border-r border-white/25">Payment(Inc tds)</th>
                 <th className="px-4 py-2 text-right">Balance</th>
@@ -1688,6 +1753,8 @@ export function PartyWiseLedgerSummaryView({ rows, onBack }) {
                       <div className="text-xs text-slate-500">{r.partyName}</div>
                     </td>
                     <td className="px-4 py-3 font-mono font-bold">{r.siteNumber || r.siteId}</td>
+                    <td className="px-4 py-3 text-right font-semibold">{Number(r.pendingQty || 0).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3 text-right">{Number(r.pendingWeightKg || 0).toFixed(2)}</td>
                     <td className="px-4 py-3 text-right">₹{Number(r.billing || 0).toLocaleString('en-IN')}</td>
                     <td className="px-4 py-3 text-right text-[#2e7d32] font-semibold">
                       ₹{Number(r.paymentIncTds || 0).toLocaleString('en-IN')}
@@ -1697,6 +1764,16 @@ export function PartyWiseLedgerSummaryView({ rows, onBack }) {
                     </td>
                   </tr>
                 ))}
+                <tr className="bg-blue-50 font-bold text-[#01276B] border-t-2 border-[#2c4762]">
+                  <td className="px-4 py-3"></td>
+                  <td className="px-4 py-3">TOTAL (PCS / KG)</td>
+                  <td className="px-4 py-3"></td>
+                  <td className="px-4 py-3 text-right">{totals.qty.toLocaleString('en-IN')}</td>
+                  <td className="px-4 py-3 text-right">{totals.wt.toFixed(2)}</td>
+                  <td className="px-4 py-3 text-right">₹{totals.billing.toLocaleString('en-IN')}</td>
+                  <td className="px-4 py-3 text-right text-[#2e7d32]">₹{totals.payment.toLocaleString('en-IN')}</td>
+                  <td className="px-4 py-3 text-right text-red-600">₹{totals.balance.toLocaleString('en-IN')}</td>
+                </tr>
               </tbody>
             )}
           </table>

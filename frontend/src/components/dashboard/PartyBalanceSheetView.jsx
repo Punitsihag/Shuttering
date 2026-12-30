@@ -188,26 +188,35 @@ export default function PartyBalanceSheetView({
     ws.getCell(1, 1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B2C59' } };
     ws.getRow(1).height = 26;
 
+    const totalReturnedQty = Math.max(0, matrix.totalIssuedQty - matrix.finalPendingQty);
     ws.getCell(2, 1).value = 'TOTAL DISPATCH';
-    ws.getCell(2, 2).value = `${Math.round(matrix.totalIssuedWt)} KG`;
+    ws.getCell(2, 2).value = `${matrix.totalIssuedQty.toLocaleString('en-IN')} PCS`;
+    ws.getCell(2, 3).value = `${Math.round(matrix.totalIssuedWt).toLocaleString('en-IN')} KG`;
+    ws.getCell(2, 4).value = 'TOTAL RETURNED';
+    ws.getCell(2, 5).value = `${totalReturnedQty.toLocaleString('en-IN')} PCS | ${Math.round(matrix.totalReturnedWt).toLocaleString('en-IN')} KG`;
     ws.getCell(3, 1).value = 'PENDING MATERIAL';
-    ws.getCell(3, 2).value = `${Math.round(matrix.finalPendingWt)} KG`;
-    ws.getRow(2).font = { bold: true };
+    ws.getCell(3, 2).value = `${matrix.finalPendingQty.toLocaleString('en-IN')} PCS`;
+    ws.getCell(3, 3).value = `${Math.round(matrix.finalPendingWt).toLocaleString('en-IN')} KG`;
+    ws.getCell(3, 4).value = 'TOTAL KATA WT';
+    ws.getCell(3, 5).value = `${Math.round(matrix.totalKataWeight).toLocaleString('en-IN')} KG`;
+    ws.getRow(2).font = { bold: true, color: { argb: 'FF0D2C54' } };
     ws.getRow(3).font = { bold: true, color: { argb: 'FFB91C1C' } };
 
-    // Row 5: Headers
-    const headers = ['S.NO', 'ITEM', 'QTY', 'WT PER PC', 'TOTAL WT'];
+    // Row 5: Headers (including final summary PCS & WT columns)
+    const headers = ['S.NO', 'ITEM', 'ISSUED QTY (PCS)', 'WT PER PC', 'ISSUED WT (KG)'];
     for (const col of matrix.retCols) {
       headers.push(fmtDateShort(col.challanDate), 'RETURN WT', 'BALANCE', 'BALANCE WT');
     }
+    headers.push('TOTAL RET QTY (PCS)', 'TOTAL RET WT (KG)', 'PENDING QTY (PCS)', 'PENDING WT (KG)');
+    const sumStartCol = 6 + matrix.retCols.length * 4;
     const hRow = ws.getRow(5);
-    hRow.height = 24;
+    hRow.height = 28;
     headers.forEach((h, i) => {
       const c = hRow.getCell(i + 1);
       c.value = h;
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCE6F1' } };
-      c.font = { bold: true, size: 9, color: { argb: 'FF0D2C54' } };
-      c.alignment = { horizontal: 'center', vertical: 'middle' };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: i + 1 >= sumStartCol ? 'FF0B2C59' : 'FFDCE6F1' } };
+      c.font = { bold: true, size: 9, color: { argb: i + 1 >= sumStartCol ? 'FFFFFFFF' : 'FF0D2C54' } };
+      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
       c.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
     });
 
@@ -230,12 +239,27 @@ export default function PartyBalanceSheetView({
         exRow.getCell(base + 2).value = { formula: `MAX(0,${prevBalLet}${rn}-${retLet}${rn})`, result: st.balQty };
         exRow.getCell(base + 3).value = { formula: `${balLet}${rn}*D${rn}`, result: st.balWt };
       });
+      const retQty = Math.max(0, r.issuedQty - r.finalBalQty);
+      const retWt = Math.round(retQty * r.wtPerPc * 100) / 100;
+      const pendQtyFormula = matrix.retCols.length > 0
+        ? `MAX(0,C${rn}-(${matrix.retCols.map((_, ci) => `${ws.getColumn(6 + ci * 4).letter}${rn}`).join('+')}))`
+        : `C${rn}`;
+      const retQtyFormula = matrix.retCols.length > 0
+        ? matrix.retCols.map((_, ci) => `${ws.getColumn(6 + ci * 4).letter}${rn}`).join('+')
+        : '0';
+      const retQtyLet = ws.getColumn(sumStartCol).letter;
+      const pendQtyLet = ws.getColumn(sumStartCol + 2).letter;
+      exRow.getCell(sumStartCol).value = { formula: retQtyFormula, result: retQty };
+      exRow.getCell(sumStartCol + 1).value = { formula: `${retQtyLet}${rn}*D${rn}`, result: retWt };
+      exRow.getCell(sumStartCol + 2).value = { formula: pendQtyFormula, result: r.finalBalQty };
+      exRow.getCell(sumStartCol + 3).value = { formula: `${pendQtyLet}${rn}*D${rn}`, result: r.finalBalWt };
     });
 
     const totRowNum = 6 + matrix.rows.length;
     const tRow = ws.getRow(totRowNum);
     tRow.font = { bold: true };
     tRow.getCell(1).value = 'TOTAL';
+    tRow.getCell(2).value = 'PCS / KG';
     tRow.getCell(3).value = { formula: `SUM(C6:C${Math.max(6, totRowNum - 1)})`, result: matrix.totalIssuedQty };
     tRow.getCell(5).value = { formula: `SUM(E6:E${Math.max(6, totRowNum - 1)})`, result: matrix.totalIssuedWt };
     matrix.colTotals.forEach((ct, ci) => {
@@ -246,6 +270,16 @@ export default function PartyBalanceSheetView({
         tRow.getCell(base + off).value = { formula: `SUM(${letName}6:${letName}${Math.max(6, totRowNum - 1)})`, result: val };
       }
     });
+    const sumVals = [totalReturnedQty, matrix.totalReturnedWt, matrix.finalPendingQty, matrix.finalPendingWt];
+    sumVals.forEach((val, off) => {
+      const letName = ws.getColumn(sumStartCol + off).letter;
+      tRow.getCell(sumStartCol + off).value = { formula: `SUM(${letName}6:${letName}${Math.max(6, totRowNum - 1)})`, result: val };
+    });
+    for (let c = 1; c <= sumStartCol + 3; c += 1) {
+      const cell = tRow.getCell(c);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0ECFF' } };
+      cell.border = { top: { style: 'medium' }, bottom: { style: 'medium' }, left: { style: 'thin' }, right: { style: 'thin' } };
+    }
 
     // Metadata footer rows matching Excel template
     const metaFields = [
@@ -268,7 +302,11 @@ export default function PartyBalanceSheetView({
       });
     });
 
-    ws.columns = [{ width: 7 }, { width: 28 }, { width: 10 }, { width: 11 }, { width: 12 }, ...Array.from({ length: matrix.retCols.length * 4 }, () => ({ width: 13 }))];
+    ws.columns = [
+      { width: 7 }, { width: 28 }, { width: 14 }, { width: 11 }, { width: 14 },
+      ...Array.from({ length: matrix.retCols.length * 4 }, () => ({ width: 13 })),
+      { width: 15 }, { width: 15 }, { width: 15 }, { width: 15 },
+    ];
 
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -284,19 +322,38 @@ export default function PartyBalanceSheetView({
 
   const handleExportPdf = () => {
     if (!matrix) return;
-    exportBrandedPdf(
-      `${matrix.partyName} — Balance Sheet (Issued: ${Math.round(matrix.totalIssuedWt)} KG | Pending: ${Math.round(matrix.finalPendingWt)} KG)`,
-      ['#', 'Item', 'Issued Qty', 'Wt/Pc', 'Total Wt (KG)', 'Returned Qty', 'Pending Qty', 'Pending Wt (KG)'],
-      matrix.rows.map((r, idx) => [
+    const totalReturnedQty = Math.max(0, matrix.totalIssuedQty - matrix.finalPendingQty);
+    const bodyRows = matrix.rows.map((r, idx) => {
+      const retQty = Math.max(0, r.issuedQty - r.finalBalQty);
+      const retWt = retQty * r.wtPerPc;
+      return [
         idx + 1,
         r.itemName,
         r.issuedQty,
         r.wtPerPc,
         r.startWt.toFixed(1),
-        r.issuedQty - r.finalBalQty,
+        retQty,
+        retWt.toFixed(1),
         r.finalBalQty,
         r.finalBalWt.toFixed(1),
-      ])
+      ];
+    });
+    bodyRows.push([
+      '',
+      'TOTAL (PCS / KG)',
+      matrix.totalIssuedQty,
+      '',
+      matrix.totalIssuedWt.toFixed(1),
+      totalReturnedQty,
+      matrix.totalReturnedWt.toFixed(1),
+      matrix.finalPendingQty,
+      matrix.finalPendingWt.toFixed(1),
+    ]);
+    exportBrandedPdf(
+      `${matrix.partyName} — Balance Sheet | Issued: ${matrix.totalIssuedQty} PCS (${Math.round(matrix.totalIssuedWt)} KG) | Returned: ${totalReturnedQty} PCS (${Math.round(matrix.totalReturnedWt)} KG) | Pending: ${matrix.finalPendingQty} PCS (${Math.round(matrix.finalPendingWt)} KG)${matrix.totalKataWeight > 0 ? ` | Kata Wt: ${Math.round(matrix.totalKataWeight)} KG` : ''}`,
+      ['#', 'Item', 'Issued Qty (PCS)', 'Wt/Pc', 'Issued Wt (KG)', 'Returned Qty (PCS)', 'Returned Wt (KG)', 'Pending Qty (PCS)', 'Pending Wt (KG)'],
+      bodyRows,
+      { landscape: true }
     );
   };
 

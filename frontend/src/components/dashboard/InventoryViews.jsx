@@ -1202,40 +1202,58 @@ export function SitesStockSummaryView({ rows, onBack }) {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <ExportActionButtons
-            onExcel={() =>
+            onExcel={() => {
+              const totIssued = filtered.reduce((s, r) => s + Number(r.issuedQty || 0), 0);
+              const totRecv = filtered.reduce((s, r) => s + Number(r.receivedQty || 0), 0);
+              const totLost = filtered.reduce((s, r) => s + Number(r.lostQty || 0), 0);
+              const totBal = filtered.reduce((s, r) => s + Number(r.balanceQty || 0), 0);
+              const totWt = Math.round(filtered.reduce((s, r) => s + Number(r.totalWeightKg || 0), 0) * 100) / 100;
+              const totVal = Math.round(filtered.reduce((s, r) => s + Number(r.totalValue || 0), 0) * 100) / 100;
               exportCsv(
                 'party-wise-pending-items.csv',
-                ['S.N.', 'Site (ID)', 'Item', 'Issued', 'Received', 'Lost', 'Balance', 'Weight', 'Value'],
-                filtered.map((r, i) => [
-                  i + 1,
-                  `(${r.siteNumber || r.siteId}) ${r.siteName} - ${r.partyName}`,
-                  r.itemName,
-                  r.issuedQty,
-                  r.receivedQty,
-                  r.lostQty,
-                  r.balanceQty,
-                  r.totalWeightKg,
-                  r.totalValue,
-                ])
-              )
-            }
-            onPdf={() =>
+                ['S.N.', 'Site (ID)', 'Item', 'Issued (PCS)', 'Received (PCS)', 'Lost (PCS)', 'Balance (PCS)', 'Weight (KG)', 'Value (₹)'],
+                [
+                  ...filtered.map((r, i) => [
+                    i + 1,
+                    `(${r.siteNumber || r.siteId}) ${r.siteName} - ${r.partyName}`,
+                    r.itemName,
+                    r.issuedQty,
+                    r.receivedQty,
+                    r.lostQty,
+                    r.balanceQty,
+                    r.totalWeightKg,
+                    r.totalValue,
+                  ]),
+                  ['', 'TOTAL (PCS / KG)', '', totIssued, totRecv, totLost, totBal, totWt, totVal],
+                ]
+              );
+            }}
+            onPdf={() => {
+              const totIssued = filtered.reduce((s, r) => s + Number(r.issuedQty || 0), 0);
+              const totRecv = filtered.reduce((s, r) => s + Number(r.receivedQty || 0), 0);
+              const totLost = filtered.reduce((s, r) => s + Number(r.lostQty || 0), 0);
+              const totBal = filtered.reduce((s, r) => s + Number(r.balanceQty || 0), 0);
+              const totWt = Math.round(filtered.reduce((s, r) => s + Number(r.totalWeightKg || 0), 0) * 100) / 100;
+              const totVal = Math.round(filtered.reduce((s, r) => s + Number(r.totalValue || 0), 0) * 100) / 100;
               exportPrintPdf(
-                'Party Wise Pending Items',
-                ['S.N.', 'Site (ID)', 'Item', 'Issued', 'Received', 'Lost', 'Balance', 'Weight', 'Value'],
-                filtered.map((r, i) => [
-                  i + 1,
-                  `(${r.siteNumber || r.siteId}) ${r.siteName} - ${r.partyName}`,
-                  r.itemName,
-                  r.issuedQty,
-                  r.receivedQty,
-                  r.lostQty,
-                  r.balanceQty,
-                  `${r.totalWeightKg} kg`,
-                  `₹${Number(r.totalValue || 0).toLocaleString('en-IN')}`,
-                ])
-              )
-            }
+                `Party Wise Pending Items (Total Qty: ${totBal.toLocaleString('en-IN')} PCS | Total Wt: ${totWt.toLocaleString('en-IN')} KG)`,
+                ['S.N.', 'Site (ID)', 'Item', 'Issued (PCS)', 'Received (PCS)', 'Lost (PCS)', 'Balance (PCS)', 'Weight (KG)', 'Value'],
+                [
+                  ...filtered.map((r, i) => [
+                    i + 1,
+                    `(${r.siteNumber || r.siteId}) ${r.siteName} - ${r.partyName}`,
+                    r.itemName,
+                    r.issuedQty,
+                    r.receivedQty,
+                    r.lostQty,
+                    r.balanceQty,
+                    `${r.totalWeightKg} kg`,
+                    `₹${Number(r.totalValue || 0).toLocaleString('en-IN')}`,
+                  ]),
+                  ['', 'TOTAL (PCS / KG)', '', totIssued, totRecv, totLost, totBal, `${totWt.toLocaleString('en-IN')} kg`, `₹${totVal.toLocaleString('en-IN')}`],
+                ]
+              );
+            }}
           />
           <input
             type="text"

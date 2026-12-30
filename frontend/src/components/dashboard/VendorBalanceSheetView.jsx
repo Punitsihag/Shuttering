@@ -317,12 +317,18 @@ export default function VendorBalanceSheetView({
       cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
     });
     let rowIdx = 2;
+    let totHistQty = 0;
+    let totHistKataWt = 0;
+    let totHistCalcWt = 0;
     groupedChallans.forEach((lines) => {
       const f = lines[0];
       const kataWt = lines.find((x) => n(x.estimateWeight) > 0)?.estimateWeight ?? 0;
+      totHistKataWt += n(kataWt);
       lines.forEach((c, li) => {
         const wtPerPc = n(invMap.get(c.inventoryItemId)?.unitWeightKg);
         const lineWt = Math.round(n(c.quantity) * wtPerPc * 100) / 100;
+        totHistQty += n(c.quantity);
+        totHistCalcWt += lineWt;
         ws2.getRow(rowIdx).values = [
           li === 0 ? c.challanNumber : '',
           li === 0 ? c.challanDate : '',
@@ -340,6 +346,20 @@ export default function VendorBalanceSheetView({
       });
     });
 
+    if (rowIdx > 2) {
+      const tr2 = ws2.getRow(rowIdx);
+      tr2.getCell(5).value = 'TOTAL (PCS / KG)';
+      tr2.getCell('F').value = { formula: `SUM(F2:F${rowIdx - 1})`, result: totHistQty };
+      tr2.getCell('H').value = { formula: `SUM(H2:H${rowIdx - 1})`, result: Math.round(totHistKataWt * 100) / 100 };
+      tr2.getCell('K').value = `Calc Wt: ${totHistCalcWt.toFixed(2)} KG`;
+      for (let c = 1; c <= 11; c++) {
+        const cell = tr2.getCell(c);
+        cell.font = { name: 'Arial', size: 10, bold: true };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0ECFF' } };
+        cell.border = { top: { style: 'medium' }, bottom: { style: 'medium' }, left: { style: 'thin' }, right: { style: 'thin' } };
+      }
+    }
+
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
@@ -351,14 +371,28 @@ export default function VendorBalanceSheetView({
 
   const handleExportPdf = () => {
     const label = selectedVendor === 'ALL' ? 'All Vendors' : selectedVendor;
+    const totPurch = itemRows.reduce((s, r) => s + n(r.purchasedQty), 0);
+    const totRentIn = itemRows.reduce((s, r) => s + n(r.rentalInQty), 0);
+    const totRetPurch = itemRows.reduce((s, r) => s + n(r.returnedPurchaseQty), 0);
+    const totRetRent = itemRows.reduce((s, r) => s + n(r.returnedRentalQty), 0);
+    const totNetRent = itemRows.reduce((s, r) => s + n(r.netRentalDue), 0);
+    const totBalWt = itemRows.reduce((s, r) => s + n(r.netTotalWt), 0);
+    const totVal = itemRows.reduce((s, r) => s + n(r.totalValue), 0);
+    const totInPcs = totPurch + totRentIn;
     exportBrandedPdf(
-      `Vendor Balance Sheet — ${label}`,
-      ['S.No', 'Vendor', 'Item Name', 'Purchased', 'Rental In', 'Ret (Purch)', 'Ret (Rent)', 'Net Rental Bal', 'Wt/Pc', 'Bal Wt (kg)', 'Value (₹)'],
-      itemRows.map((r, i) => [
-        i + 1, r.vendorName, r.itemName, r.purchasedQty, r.rentalInQty,
-        r.returnedPurchaseQty, r.returnedRentalQty, r.netRentalDue,
-        r.unitWeightKg.toFixed(2), r.netTotalWt.toFixed(2), r.totalValue.toLocaleString('en-IN'),
-      ]),
+      `Vendor Balance Sheet — ${label} (Total In: ${totInPcs.toLocaleString('en-IN')} PCS | Net Rent Bal: ${totNetRent.toLocaleString('en-IN')} PCS | Bal Wt: ${totBalWt.toFixed(2)} KG)`,
+      ['S.No', 'Vendor', 'Item Name', 'Purchased (PCS)', 'Rental In (PCS)', 'Ret Purch (PCS)', 'Ret Rent (PCS)', 'Net Rental Bal (PCS)', 'Wt/Pc (KG)', 'Bal Wt (KG)', 'Value (₹)'],
+      [
+        ...itemRows.map((r, i) => [
+          i + 1, r.vendorName, r.itemName, r.purchasedQty, r.rentalInQty,
+          r.returnedPurchaseQty, r.returnedRentalQty, r.netRentalDue,
+          r.unitWeightKg.toFixed(2), r.netTotalWt.toFixed(2), r.totalValue.toLocaleString('en-IN'),
+        ]),
+        [
+          '', 'TOTAL (PCS / KG)', '', totPurch, totRentIn, totRetPurch, totRetRent, totNetRent,
+          '', totBalWt.toFixed(2), totVal.toLocaleString('en-IN'),
+        ],
+      ],
       { landscape: true, logoUrl: settings?.logoDataUrl }
     );
   };

@@ -141,16 +141,29 @@ export function SitesView({
   const paginated = tabSites.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
 
   const handleExportPdf = () => {
+    const totalPcs = tabSites.reduce((sum, s) => sum + Number(s.pendingQty || 0), 0);
+    const totalWt = Math.round(tabSites.reduce((sum, s) => sum + Number(s.pendingWeightKg || 0), 0) * 100) / 100;
     exportBrandedPdf(
-      `${headingLabel} — Total Due: ₹${totalDue.toLocaleString('en-IN')}`,
-      ['(Site No) Site Address', 'Updated', 'Type', 'Total Due', 'Pcs'],
-      tabSites.map((s) => [
-        `(${s.siteNumber || s.id}) ${s.siteName} - ${s.partyName}`,
-        s.updatedAt ? new Date(s.updatedAt).toLocaleDateString('en-IN') : '',
-        s.rentalType || '',
-        `₹${Number(s.balanceDue || 0).toLocaleString('en-IN')}`,
-        s.pendingQty || 0,
-      ])
+      `${headingLabel} — Total Due: ₹${totalDue.toLocaleString('en-IN')} | Total Qty: ${totalPcs.toLocaleString('en-IN')} PCS | Total Wt: ${totalWt.toLocaleString('en-IN')} KG`,
+      ['(Site No) Site Address', 'Updated', 'Type', 'Total Due', 'Qty (PCS)', 'Weight (KG)'],
+      [
+        ...tabSites.map((s) => [
+          `(${s.siteNumber || s.id}) ${s.siteName} - ${s.partyName}`,
+          s.updatedAt ? new Date(s.updatedAt).toLocaleDateString('en-IN') : '',
+          s.rentalType || '',
+          `₹${Number(s.balanceDue || 0).toLocaleString('en-IN')}`,
+          Number(s.pendingQty || 0),
+          Number(s.pendingWeightKg || 0).toFixed(2),
+        ]),
+        [
+          'TOTAL (PCS / KG)',
+          '',
+          '',
+          `₹${totalDue.toLocaleString('en-IN')}`,
+          totalPcs,
+          `${totalWt.toLocaleString('en-IN')} kg`,
+        ],
+      ]
     );
   };
 

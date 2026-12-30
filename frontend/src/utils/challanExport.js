@@ -189,6 +189,7 @@ function buildChallanData(lines, ctx = {}) {
     totalQtyWords: numberToWordsIndian(totalQty),
     estValue: Math.round(finalEstValue),
     estWeight: Math.round(finalEstWeight),
+    calcWeight: Math.round(estWeight * 100) / 100,
     signatureUrl: settings.addSignatureOnPdf && settings.signatureDataUrl ? settings.signatureDataUrl : '',
     logoUrl: settings.logoDataUrl || `${typeof window !== 'undefined' ? window.location.origin : ''}/images/brand-logo.svg`,
     terms: DEFAULT_TERMS,
@@ -424,6 +425,7 @@ function renderChallanPageHtml(d) {
     <div class="words-row">
       <span class="w-lbl">Total Qty. in words :</span>
       <span class="w-val">${escapeHtml(d.totalQtyWords)}</span>
+      ${d.calcWeight > 0 ? `<span class="w-lbl" style="margin-left:10px;color:#01276B">Total Wt: ${d.calcWeight.toLocaleString('en-IN')} KG</span>` : ''}
     </div>
 
     <!-- E-Way / Basis + Estimate Value / Weight -->
@@ -773,13 +775,27 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
     borderAll(cell, c === 4 ? 'medium' : 'thin');
   }
 
-  // Words row
+  // Words row + Total Calculated Weight
   const wordsRow = totalRowNum + 1;
   ws.getRow(wordsRow).height = 22;
-  ws.mergeCells(`A${wordsRow}:${lastLet}${wordsRow}`);
-  ws.getCell(`A${wordsRow}`).value = `Total Qty. in words :   ${d.totalQtyWords}`;
-  ws.getCell(`A${wordsRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF01276B' } };
-  ws.getCell(`A${wordsRow}`).alignment = { horizontal: 'left', vertical: 'middle' };
+  if (d.calcWeight > 0) {
+    const wordsEndCol = d.isReceive ? 'E' : 'D';
+    const wtStartCol = d.isReceive ? 'F' : 'E';
+    ws.mergeCells(`A${wordsRow}:${wordsEndCol}${wordsRow}`);
+    ws.getCell(`A${wordsRow}`).value = `Total Qty. in words :   ${d.totalQtyWords}`;
+    ws.getCell(`A${wordsRow}`).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF01276B' } };
+    ws.getCell(`A${wordsRow}`).alignment = { horizontal: 'left', vertical: 'middle' };
+
+    ws.mergeCells(`${wtStartCol}${wordsRow}:${lastLet}${wordsRow}`);
+    ws.getCell(`${wtStartCol}${wordsRow}`).value = `Total Wt: ${d.calcWeight.toLocaleString('en-IN')} KG`;
+    ws.getCell(`${wtStartCol}${wordsRow}`).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF01276B' } };
+    ws.getCell(`${wtStartCol}${wordsRow}`).alignment = { horizontal: 'right', vertical: 'middle' };
+  } else {
+    ws.mergeCells(`A${wordsRow}:${lastLet}${wordsRow}`);
+    ws.getCell(`A${wordsRow}`).value = `Total Qty. in words :   ${d.totalQtyWords}`;
+    ws.getCell(`A${wordsRow}`).font = { name: 'Arial', size: 10.5, bold: true, color: { argb: 'FF01276B' } };
+    ws.getCell(`A${wordsRow}`).alignment = { horizontal: 'left', vertical: 'middle' };
+  }
   borderRange(ws, wordsRow, 1, wordsRow, maxCol, 'medium');
 
   // Estimate + E-Way Row

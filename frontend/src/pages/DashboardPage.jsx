@@ -1497,6 +1497,7 @@ export default function DashboardPage() {
               {activeView === 'party-ledger' && (
                 <PartyWiseLedgerSummaryView
                   rows={ledgerSummary}
+                  sites={sites}
                   onBack={() => setActiveView('sites')}
                 />
               )}
