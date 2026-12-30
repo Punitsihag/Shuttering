@@ -181,7 +181,7 @@ public class CompanyErpController {
 
     @GetMapping("/vendors")
     public ResponseEntity<List<VendorDto>> listVendors(@AuthenticationPrincipal AppUser user) {
-        taskPermissionService.requireTask(user, TaskPermissionService.VENDORS_MANAGE);
+        taskPermissionService.requireAnyTask(user, TaskPermissionService.VENDORS_MANAGE, TaskPermissionService.VENDOR_CHALLANS_VIEW);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(vendorRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toVendorDto).toList());
     }
@@ -2089,7 +2089,7 @@ public class CompanyErpController {
 
     @GetMapping("/sale-invoices")
     public ResponseEntity<List<SaleInvoiceDto>> listSaleInvoices(@AuthenticationPrincipal AppUser user) {
-        taskPermissionService.requireTask(user, TaskPermissionService.SALE_INVOICES);
+        taskPermissionService.requireAnyTask(user, TaskPermissionService.SALE_INVOICES, TaskPermissionService.INVOICES_VIEW);
         Long cid = requireCompany(user).getId();
         return ResponseEntity.ok(saleInvoiceRepository.findByCompanyIdOrderByCreatedAtDesc(cid).stream().map(this::toSaleInvoiceDto).toList());
     }

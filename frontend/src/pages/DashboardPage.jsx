@@ -194,7 +194,9 @@ export default function DashboardPage() {
       }
 
       const safeGet = async (url, taskKey, fallback = []) => {
-        if (taskKey && !hasTaskPermission(activeUser, taskKey)) {
+        if (Array.isArray(taskKey)) {
+          if (!taskKey.some((k) => hasTaskPermission(activeUser, k))) return fallback;
+        } else if (taskKey && !hasTaskPermission(activeUser, taskKey)) {
           return fallback;
         }
         try {
@@ -225,7 +227,7 @@ export default function DashboardPage() {
       ] = await Promise.all([
         safeGet('/api/company/sites', 'SITES_VIEW', []),
         safeGet('/api/company/parties', 'PARTIES_VIEW', []),
-        safeGet('/api/company/vendors', 'VENDORS_MANAGE', []),
+        safeGet('/api/company/vendors', ['VENDORS_MANAGE', 'VENDOR_CHALLANS_VIEW'], []),
         safeGet('/api/company/quotations', 'QUOTATIONS_VIEW', []),
         safeGet('/api/company/agreements', 'QUOTATIONS_VIEW', []),
         safeGet('/api/company/inventory', 'INVENTORY_VIEW', []),
@@ -234,10 +236,10 @@ export default function DashboardPage() {
         safeGet('/api/company/other-charges', 'PAYMENTS_VIEW', []),
         safeGet('/api/company/payments', 'PAYMENTS_VIEW', []),
         safeGet('/api/company/invoices', 'INVOICES_VIEW', []),
-        safeGet('/api/company/sale-invoices', 'SALE_INVOICES', []),
+        safeGet('/api/company/sale-invoices', ['SALE_INVOICES', 'INVOICES_VIEW'], []),
         safeGet('/api/company/settings', null, null),
         safeGet('/api/company/staff-users', 'USERS_MANAGE', []),
-        safeGet('/api/company/usage-bills', 'INVOICES_VIEW', []),
+        safeGet('/api/company/usage-bills', 'SETTINGS_MANAGE', []),
         safeGet('/api/company/table-configurations', 'QUOTATIONS_VIEW', []),
         safeGet('/api/company/item-categories', 'INVENTORY_VIEW', []),
       ]);
@@ -379,6 +381,11 @@ export default function DashboardPage() {
           if (!q) return true;
           return i.label.toLowerCase().includes(q);
         }
+        if (i.id === 'sale-invoices') {
+          if (!hasTaskPermission(user, 'SALE_INVOICES') && !hasTaskPermission(user, 'INVOICES_VIEW')) return false;
+          if (!q) return true;
+          return i.label.toLowerCase().includes(q);
+        }
         const requiredTask = SIDEBAR_TASK_MAP[i.id];
         if (!hasTaskPermission(user, requiredTask)) return false;
         if (!q) return true;
@@ -498,7 +505,7 @@ export default function DashboardPage() {
     if (activeView === 'payment-register') {
       const totalPaid = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
       const totalTds = payments.reduce((sum, p) => sum + Number(p.tdsAmount || 0), 0);
-      const canPay = hasTaskPermission(user, 'PAYMENTS_MANAGE') || hasTaskPermission(user, 'REPORTS_VIEW');
+      const canPay = hasTaskPermission(user, 'PAYMENTS_VIEW') || hasTaskPermission(user, 'PAYMENTS_RECEIVE') || hasTaskPermission(user, 'REPORTS_VIEW');
       return [
         { label: 'Total Receipts', value: canPay ? fmtNum(payments.length) : '—', sub: 'Payment entries', icon: CreditCard, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40' },
         { label: 'Total Paid', value: canPay ? fmtRs(totalPaid) : '—', sub: 'Cash / bank receipts', icon: IndianRupee, tone: 'bg-emerald-50 text-emerald-700', hover: 'hover:border-emerald-400/60' },
@@ -513,7 +520,7 @@ export default function DashboardPage() {
       const pendingSaleDue = saleInvoices
         .filter((s) => String(s.status || '').toUpperCase() !== 'PAID')
         .reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
-      const canSale = hasTaskPermission(user, 'SALE_INVOICES_MANAGE') || hasTaskPermission(user, 'REPORTS_VIEW');
+      const canSale = hasTaskPermission(user, 'SALE_INVOICES') || hasTaskPermission(user, 'INVOICES_VIEW') || hasTaskPermission(user, 'REPORTS_VIEW');
       return [
         { label: 'Sale Invoices', value: canSale ? fmtNum(saleInvoices.length) : '—', sub: 'Generated bills', icon: Receipt, tone: 'bg-blue-50 text-[#1e3a8a]', hover: 'hover:border-[#1e3a8a]/40' },
         { label: 'Total Sales', value: canSale ? fmtRs(totalSales) : '—', sub: 'Gross sale value', icon: IndianRupee, tone: 'bg-slate-100 text-[#0f172a]', hover: 'hover:border-[#1e3a8a]/40' },
@@ -999,7 +1006,9 @@ export default function DashboardPage() {
             <div className="p-12 text-center text-slate-500 text-sm">Loading ERP workspace...</div>
           ) : (activeView === 'vendors'
               ? (!hasTaskPermission(user, 'VENDORS_MANAGE') && !hasTaskPermission(user, 'VENDOR_CHALLANS_VIEW'))
-              : (SIDEBAR_TASK_MAP[activeView] && !hasTaskPermission(user, SIDEBAR_TASK_MAP[activeView]))) ? (
+              : activeView === 'sale-invoices'
+                ? (!hasTaskPermission(user, 'SALE_INVOICES') && !hasTaskPermission(user, 'INVOICES_VIEW'))
+                : (SIDEBAR_TASK_MAP[activeView] && !hasTaskPermission(user, SIDEBAR_TASK_MAP[activeView]))) ? (
             <div className="bg-white rounded-lg border border-red-200 p-8 max-w-xl mx-auto text-center space-y-3">
               <div className="text-lg font-bold text-red-700">Task Permission Denied</div>
               <p className="text-sm text-slate-600">
@@ -1095,11 +1104,18 @@ export default function DashboardPage() {
                       alert(err.message);
                     }
                   } : undefined}
-                  onQuickAction={(siteId, type) => {
-                    setPreselectedSiteId(siteId);
-                    setModalType(type);
-                  }}
-                  onChangeStatus={handleSiteStatus}
+                  onQuickAction={
+                    (hasTaskPermission(user, 'CHALLANS_ISSUE')
+                      || hasTaskPermission(user, 'CHALLANS_RECEIVE')
+                      || hasTaskPermission(user, 'INVOICES_CREATE')
+                      || hasTaskPermission(user, 'PAYMENTS_RECEIVE'))
+                      ? (siteId, type) => {
+                          setPreselectedSiteId(siteId);
+                          setModalType(type);
+                        }
+                      : undefined
+                  }
+                  onChangeStatus={hasTaskPermission(user, 'SITES_MANAGE') ? handleSiteStatus : undefined}
                 />
               )}
 
@@ -1108,19 +1124,19 @@ export default function DashboardPage() {
                 <PartiesView
                   parties={parties}
                   onBack={() => setActiveView('sites')}
-                  onOpenAddParty={() => {
+                  onOpenAddParty={hasTaskPermission(user, 'PARTIES_MANAGE') ? () => {
                     setEditingParty(null);
                     setSpModal('add-party');
-                  }}
-                  onEditParty={(p) => {
+                  } : undefined}
+                  onEditParty={hasTaskPermission(user, 'PARTIES_MANAGE') ? (p) => {
                     setEditingParty(p);
                     setSpModal('add-party');
-                  }}
-                  onDeleteParty={(id) => {
+                  } : undefined}
+                  onDeleteParty={hasTaskPermission(user, 'PARTIES_MANAGE') ? (id) => {
                     if (window.confirm('Delete this party?')) {
                       handleModalSubmit(`/api/company/parties/${id}`, 'DELETE', {});
                     }
-                  }}
+                  } : undefined}
                   onDeleteAllParties={hasTaskPermission(user, 'PARTIES_MANAGE') ? async () => {
                     if (!window.confirm('Delete ALL parties? This cannot be undone.')) return;
                     try {
@@ -1357,9 +1373,9 @@ export default function DashboardPage() {
                 <SaleInvoiceRegisterView
                   saleInvoices={saleInvoices}
                   onBack={() => setActiveView('sites')}
-                  onOpenCreateSaleInvoice={() => setModalType('sale-invoice')}
-                  onMarkPaid={(id) => handleModalSubmit(`/api/company/sale-invoices/${id}/mark-paid`, 'POST', {})}
-                  onDeleteSaleInvoice={(id) => handleModalSubmit(`/api/company/sale-invoices/${id}`, 'DELETE', {})}
+                  onOpenCreateSaleInvoice={hasTaskPermission(user, 'SALE_INVOICES') ? () => setModalType('sale-invoice') : undefined}
+                  onMarkPaid={hasTaskPermission(user, 'SALE_INVOICES') ? (id) => handleModalSubmit(`/api/company/sale-invoices/${id}/mark-paid`, 'POST', {}) : undefined}
+                  onDeleteSaleInvoice={hasTaskPermission(user, 'SALE_INVOICES') ? (id) => handleModalSubmit(`/api/company/sale-invoices/${id}`, 'DELETE', {}) : undefined}
                 />
               )}
 
@@ -1374,7 +1390,11 @@ export default function DashboardPage() {
                   settings={settings}
                   user={user}
                   onBack={() => setActiveView('sites')}
-                  onAddChallan={() => setModalType(activeView === 'delivery-challans' ? 'challan-issue' : 'challan-receive')}
+                  onAddChallan={
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                      ? () => setModalType(activeView === 'delivery-challans' ? 'challan-issue' : 'challan-receive')
+                      : undefined
+                  }
                   onUpdateChallanLine={
                     hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
                       ? async (id, payload) => {
@@ -1435,11 +1455,11 @@ export default function DashboardPage() {
                   invoices={invoices}
                   sites={sites}
                   onBack={() => setActiveView('sites')}
-                  onCreateInvoice={() => setModalType('invoice')}
-                  onPayInvoice={(sId) => {
+                  onCreateInvoice={hasTaskPermission(user, 'INVOICES_CREATE') ? () => setModalType('invoice') : undefined}
+                  onPayInvoice={hasTaskPermission(user, 'PAYMENTS_RECEIVE') ? (sId) => {
                     setPreselectedSiteId(sId);
                     setModalType('payment');
-                  }}
+                  } : undefined}
                 />
               )}
 
@@ -1449,7 +1469,7 @@ export default function DashboardPage() {
                   payments={payments}
                   sites={sites}
                   onBack={() => setActiveView('sites')}
-                  onOpenPayment={() => setModalType('payment')}
+                  onOpenPayment={hasTaskPermission(user, 'PAYMENTS_RECEIVE') ? () => setModalType('payment') : undefined}
                 />
               )}
 
@@ -1462,9 +1482,9 @@ export default function DashboardPage() {
                   payments={payments}
                   sites={sites}
                   onBack={() => setActiveView('sites')}
-                  onOpenIssue={() => setModalType('challan-issue')}
-                  onOpenReceive={() => setModalType('challan-receive')}
-                  onOpenPayment={() => setModalType('payment')}
+                  onOpenIssue={hasTaskPermission(user, 'CHALLANS_ISSUE') ? () => setModalType('challan-issue') : undefined}
+                  onOpenReceive={hasTaskPermission(user, 'CHALLANS_RECEIVE') ? () => setModalType('challan-receive') : undefined}
+                  onOpenPayment={hasTaskPermission(user, 'PAYMENTS_RECEIVE') ? () => setModalType('payment') : undefined}
                 />
               )}
               {(activeView === 'party-pending-inv' || activeView === 'party-pending') && (

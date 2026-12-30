@@ -87,7 +87,7 @@ export const SIDEBAR_TASK_MAP = {
   'import-data': 'IMPORT_DATA',
   'software-settings': 'SETTINGS_MANAGE',
   'users-management': 'USERS_MANAGE',
-  'usage-bills': 'INVOICES_VIEW',
+  'usage-bills': 'SETTINGS_MANAGE',
 };
 
 export function hasTaskPermission(user, taskKey) {

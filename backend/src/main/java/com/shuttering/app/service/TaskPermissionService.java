@@ -222,6 +222,30 @@ public class TaskPermissionService {
         }
     }
 
+    public void requireAnyTask(AppUser user, String... taskKeys) {
+        if (user != null && user.getRole() == Role.ADMIN) {
+            return;
+        }
+        Map<String, Boolean> perms = effectivePermissions(user);
+        for (String key : taskKeys) {
+            if (Boolean.TRUE.equals(perms.get(key))) {
+                return;
+            }
+        }
+        String primaryKey = taskKeys.length > 0 ? taskKeys[0] : "UNKNOWN";
+        String label = TASK_LABEL_MAP.getOrDefault(primaryKey, primaryKey);
+        auditLogService.record(
+                user,
+                user != null ? user.getCompany() : null,
+                "SECURITY",
+                "TASK_DENIED",
+                "DENIED",
+                "Blocked restricted task '" + label + "' (" + String.join(" | ", taskKeys) + ")"
+        );
+        throw new ApiException(HttpStatus.FORBIDDEN,
+                "Permission denied: '" + label + "' is disabled by Admin.");
+    }
+
     private Map<String, Boolean> computeStaffAllowedMap(String staffRole, String restrictedJson) {
         return switch (staffRole) {
             case "ADMIN" -> defaultPermissionMap(true);

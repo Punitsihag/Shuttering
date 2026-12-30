@@ -1042,8 +1042,9 @@ export function ImportDataView({ result, onImport, onClearAll, onBack, onGoToSit
 
 const SUB_USER_TASKS = TASK_DEFINITIONS.filter((t) => t.key !== 'USERS_MANAGE');
 const VIEW_TASK_KEYS = new Set([
-  'SITES_VIEW', 'PARTIES_VIEW', 'QUOTATIONS_VIEW', 'CHALLANS_VIEW',
-  'INVENTORY_VIEW', 'INVOICES_VIEW', 'PAYMENTS_VIEW', 'REPORTS_VIEW', 'GST_REPORTS',
+  'SITES_VIEW', 'PARTIES_VIEW', 'PARTY_BALANCE_VIEW', 'QUOTATIONS_VIEW', 'CHALLANS_VIEW',
+  'INVENTORY_VIEW', 'VENDOR_CHALLANS_VIEW', 'MASTER_DATA_VIEW',
+  'INVOICES_VIEW', 'PAYMENTS_VIEW', 'REPORTS_VIEW', 'GST_REPORTS',
 ]);
 
 function ToggleSwitch({ checked, onChange, label, disabled = false }) {
@@ -1071,7 +1072,7 @@ function ToggleSwitch({ checked, onChange, label, disabled = false }) {
 const USER_LEVELS = [
   { value: 'RESTRICTED', label: 'CUSTOM (TOGGLES)', desc: 'Enable or disable specific sections using toggle switches below' },
   { value: 'EDITOR', label: 'EDITOR', desc: 'Create and edit records (no user management, import, or settings)' },
-  { value: 'VIEWER', label: 'VIEWER', desc: 'Read-only view access across sections' },
+  { value: 'VIEWER', label: 'VIEW ONLY (ALL EXCEPT SETTINGS & ADMIN)', desc: 'Read-only view of all sections, reports, balance sheets, vendors & invoices (no edit/delete, no settings/admin)' },
   { value: 'ADMIN', label: 'MANAGER (ALL EXCEPT USERS)', desc: 'Full workspace access except creating users or changing permissions' },
 ];
 
@@ -1242,21 +1243,46 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
     }
   };
 
+  const openAddViewer = () => {
+    setEditingUser(null);
+    setShowPwd(false);
+    setForm({
+      fullName: '',
+      phone: '',
+      email: '',
+      password: '',
+      permissionRole: 'VIEWER',
+      permissions: Array.from(VIEW_TASK_KEYS),
+      active: true,
+    });
+    setModalOpen(true);
+  };
+
   return (
     <div className="space-y-4">
       <BackHeader
         title="Sub-Users & Access Control"
         onBack={onBack}
         rightSlot={
-          <button
-            type="button"
-            aria-label="Add User (Ctrl+N)"
-            onClick={openAdd}
-            className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={16} />
-            ADD SUB-USER
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={openAddViewer}
+              className="h-[40px] px-4 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Eye size={15} />
+              ADD VIEW-ONLY USER
+            </button>
+            <button
+              type="button"
+              aria-label="Add User (Ctrl+N)"
+              onClick={openAdd}
+              className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus size={16} />
+              ADD SUB-USER
+            </button>
+          </div>
         }
       />
 

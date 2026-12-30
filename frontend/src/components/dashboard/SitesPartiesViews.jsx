@@ -446,43 +446,53 @@ export function SitesView({
                       {s.pendingQty || 0}
                     </td>
                     <td className="px-[10px] py-3 text-right space-x-1 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onQuickAction(s.id, 'challan-issue')}
-                        className="px-2 py-1 rounded bg-blue-50 text-[#1565c0] text-xs font-bold cursor-pointer hover:bg-blue-100"
-                      >
-                        Issue
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onQuickAction(s.id, 'challan-receive')}
-                        className="px-2 py-1 rounded bg-green-50 text-[#2e7d32] text-xs font-bold cursor-pointer hover:bg-green-100"
-                      >
-                        Receive
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onQuickAction(s.id, 'invoice')}
-                        className="px-2 py-1 rounded bg-amber-50 text-amber-800 text-xs font-bold cursor-pointer hover:bg-amber-100"
-                      >
-                        Bill
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onQuickAction(s.id, 'payment')}
-                        className="px-2 py-1 rounded bg-emerald-50 text-emerald-800 text-xs font-bold cursor-pointer hover:bg-emerald-100"
-                      >
-                        Pay
-                      </button>
-                      <select
-                        value={s.status}
-                        onChange={(e) => onChangeStatus(s.id, e.target.value)}
-                        className="px-1.5 py-1 border border-slate-300 rounded text-xs bg-white"
-                      >
-                        <option value="CURRENT">Current</option>
-                        <option value="CLOSED">Closed</option>
-                        <option value="DEFAULTER">Defaulter</option>
-                      </select>
+                      {onQuickAction && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onQuickAction(s.id, 'challan-issue')}
+                            className="px-2 py-1 rounded bg-blue-50 text-[#1565c0] text-xs font-bold cursor-pointer hover:bg-blue-100"
+                          >
+                            Issue
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onQuickAction(s.id, 'challan-receive')}
+                            className="px-2 py-1 rounded bg-green-50 text-[#2e7d32] text-xs font-bold cursor-pointer hover:bg-green-100"
+                          >
+                            Receive
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onQuickAction(s.id, 'invoice')}
+                            className="px-2 py-1 rounded bg-amber-50 text-amber-800 text-xs font-bold cursor-pointer hover:bg-amber-100"
+                          >
+                            Bill
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onQuickAction(s.id, 'payment')}
+                            className="px-2 py-1 rounded bg-emerald-50 text-emerald-800 text-xs font-bold cursor-pointer hover:bg-emerald-100"
+                          >
+                            Pay
+                          </button>
+                        </>
+                      )}
+                      {onChangeStatus ? (
+                        <select
+                          value={s.status}
+                          onChange={(e) => onChangeStatus(s.id, e.target.value)}
+                          className="px-1.5 py-1 border border-slate-300 rounded text-xs bg-white"
+                        >
+                          <option value="CURRENT">Current</option>
+                          <option value="CLOSED">Closed</option>
+                          <option value="DEFAULTER">Defaulter</option>
+                        </select>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-bold">
+                          {s.status}
+                        </span>
+                      )}
                       {onEditSite && (
                         <button
                           type="button"
@@ -624,14 +634,16 @@ export function PartiesView({
               DELETE ALL
             </button>
           )}
-          <button
-            type="button"
-            onClick={onOpenAddParty}
-            className="w-[180px] h-[41.5px] bg-[#37a239] hover:bg-[#2e8b30] text-white font-bold text-[14px] px-[20px] py-[8px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
-          >
-            <Plus size={16} />
-            ADD PARTY
-          </button>
+          {onOpenAddParty && (
+            <button
+              type="button"
+              onClick={onOpenAddParty}
+              className="w-[180px] h-[41.5px] bg-[#37a239] hover:bg-[#2e8b30] text-white font-bold text-[14px] px-[20px] py-[8px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Plus size={16} />
+              ADD PARTY
+            </button>
+          )}
         </div>
       </div>
 
@@ -644,7 +656,7 @@ export function PartiesView({
                 <th className="px-4 py-2 border-r border-[#cccccc]/40">Party Name</th>
                 <th className="px-4 py-2 border-r border-[#cccccc]/40">Mobile Number</th>
                 <th className="px-4 py-2 border-r border-[#cccccc]/40">Address</th>
-                <th className="px-4 py-2 text-right">Actions</th>
+                {(onEditParty || onDeleteParty) && <th className="px-4 py-2 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
@@ -667,22 +679,28 @@ export function PartiesView({
                       .filter(Boolean)
                       .join(', ') || '—'}
                   </td>
-                  <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => onEditParty(p)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer hover:bg-blue-100"
-                    >
-                      <Edit2 size={13} /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteParty(p.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
-                    >
-                      <Trash2 size={13} /> Delete
-                    </button>
-                  </td>
+                  {(onEditParty || onDeleteParty) && (
+                    <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                      {onEditParty && (
+                        <button
+                          type="button"
+                          onClick={() => onEditParty(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer hover:bg-blue-100"
+                        >
+                          <Edit2 size={13} /> Edit
+                        </button>
+                      )}
+                      {onDeleteParty && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteParty(p.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
+                        >
+                          <Trash2 size={13} /> Delete
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

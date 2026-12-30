@@ -247,41 +247,47 @@ export function DailyRegisterReportView({
             {tab === 'IN' ? (
               <>
                 <p className="text-sm text-slate-600">
-                  You have not received any item in this account yet. Click this button to receive items.
+                  {onOpenReceive ? 'You have not received any item in this account yet. Click this button to receive items.' : 'No receiving entries found for this date.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={onOpenReceive}
-                  className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-5 py-2.5 rounded-[4px] uppercase cursor-pointer"
-                >
-                  RECEIVE ITEMS
-                </button>
+                {onOpenReceive && (
+                  <button
+                    type="button"
+                    onClick={onOpenReceive}
+                    className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-5 py-2.5 rounded-[4px] uppercase cursor-pointer"
+                  >
+                    RECEIVE ITEMS
+                  </button>
+                )}
               </>
             ) : tab === 'PAYMENT' ? (
               <>
                 <p className="text-sm text-slate-600">
-                  No payment entry has been found in this account. Click this button to add payment entry.
+                  {onOpenPayment ? 'No payment entry has been found in this account. Click this button to add payment entry.' : 'No payment entries found for this date.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={onOpenPayment}
-                  className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-5 py-2.5 rounded-[4px] uppercase cursor-pointer"
-                >
-                  RECEIVE PAYMENT
-                </button>
+                {onOpenPayment && (
+                  <button
+                    type="button"
+                    onClick={onOpenPayment}
+                    className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-5 py-2.5 rounded-[4px] uppercase cursor-pointer"
+                  >
+                    RECEIVE PAYMENT
+                  </button>
+                )}
               </>
             ) : (
               <>
                 <p className="text-sm text-slate-600">
-                  You have not issued any item in this account yet. Click this button to issue items.
+                  {onOpenIssue ? 'You have not issued any item in this account yet. Click this button to issue items.' : 'No issue entries found for this date.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={onOpenIssue}
-                  className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-5 py-2.5 rounded-[4px] uppercase cursor-pointer"
-                >
-                  + ISSUE ITEMS
-                </button>
+                {onOpenIssue && (
+                  <button
+                    type="button"
+                    onClick={onOpenIssue}
+                    className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-5 py-2.5 rounded-[4px] uppercase cursor-pointer"
+                  >
+                    + ISSUE ITEMS
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -844,15 +850,17 @@ export function ChallanRegisterView({
             </button>
           )}
 
-          <button
-            type="button"
-            aria-label="Add Challan (Ctrl+N)"
-            onClick={onAddChallan}
-            className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={16} />
-            ADD CHALLAN
-          </button>
+          {onAddChallan && (
+            <button
+              type="button"
+              aria-label="Add Challan (Ctrl+N)"
+              onClick={onAddChallan}
+              className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus size={16} />
+              ADD CHALLAN
+            </button>
+          )}
         </div>
       </div>
 
@@ -1171,15 +1179,17 @@ export function InvoiceRegisterView({
             </div>
           )}
 
-          <button
-            type="button"
-            aria-label="Create Invoice (Ctrl+N)"
-            onClick={onCreateInvoice}
-            className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={16} />
-            INVOICE
-          </button>
+          {onCreateInvoice && (
+            <button
+              type="button"
+              aria-label="Create Invoice (Ctrl+N)"
+              onClick={onCreateInvoice}
+              className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus size={16} />
+              INVOICE
+            </button>
+          )}
 
           {sortOpen && (
             <div className="absolute right-44 top-12 z-30 bg-white rounded shadow-xl border border-slate-200 p-3.5 w-60 text-xs space-y-2">
@@ -1242,7 +1252,7 @@ export function InvoiceRegisterView({
                       {Number(inv.totalAmount || 0).toFixed(2)}
                     </td>
                     <td className="px-3 py-2.5 text-right space-x-1.5 whitespace-nowrap">
-                      {inv.status !== 'PAID' && (
+                      {onPayInvoice && inv.status !== 'PAID' && (
                         <button
                           type="button"
                           onClick={() => onPayInvoice(inv.siteId)}
@@ -1414,15 +1424,17 @@ export function PaymentRegisterView({
             </div>
           )}
 
-          <button
-            type="button"
-            aria-label="Create Payment (Ctrl+N)"
-            onClick={onOpenPayment}
-            className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={16} />
-            PAYMENT
-          </button>
+          {onOpenPayment && (
+            <button
+              type="button"
+              aria-label="Create Payment (Ctrl+N)"
+              onClick={onOpenPayment}
+              className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus size={16} />
+              PAYMENT
+            </button>
+          )}
         </div>
       </div>
 

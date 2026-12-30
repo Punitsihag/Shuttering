@@ -695,15 +695,17 @@ export function SaleInvoiceRegisterView({
             </div>
           )}
 
-          <button
-            type="button"
-            aria-label="Create Invoice (Ctrl+N)"
-            onClick={onOpenCreateSaleInvoice}
-            className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={16} />
-            INVOICE
-          </button>
+          {onOpenCreateSaleInvoice && (
+            <button
+              type="button"
+              aria-label="Create Invoice (Ctrl+N)"
+              onClick={onOpenCreateSaleInvoice}
+              className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus size={16} />
+              INVOICE
+            </button>
+          )}
 
           {sortOpen && (
             <div className="absolute right-36 top-12 z-30 bg-white rounded shadow-xl border border-slate-200 p-3.5 w-60 text-xs space-y-2">
@@ -773,7 +775,7 @@ export function SaleInvoiceRegisterView({
                       ₹{Number(s.totalAmount || 0).toLocaleString('en-IN')}
                     </td>
                     <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-                      {s.status !== 'PAID' && (
+                      {onMarkPaid && s.status !== 'PAID' && (
                         <button
                           type="button"
                           onClick={() => onMarkPaid(s.id)}
@@ -795,13 +797,15 @@ export function SaleInvoiceRegisterView({
                       >
                         <Printer size={12} /> Print
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSaleInvoice(s.id)}
-                        className="inline-flex items-center gap-1 px-2 py-1 bg-red-50 text-red-700 rounded text-xs font-bold cursor-pointer"
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                      {onDeleteSaleInvoice && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteSaleInvoice(s.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 bg-red-50 text-red-700 rounded text-xs font-bold cursor-pointer"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))
