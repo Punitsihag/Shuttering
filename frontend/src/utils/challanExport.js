@@ -171,9 +171,7 @@ function buildChallanData(lines, ctx = {}) {
     companyAddr1: settings.godownAddress1 || settings.officeAddress1 || DEFAULT_COMPANY.addressLine1,
     companyAddr2: [settings.godownPlace || settings.officePlace, settings.godownState || settings.officeState, settings.godownPincode || settings.officePincode].filter(Boolean).join(', ')
       || DEFAULT_COMPANY.addressLine2,
-    phones: ctx.user?.phone
-      ? [ctx.user.phone, ...DEFAULT_COMPANY.phones.slice(1)]
-      : DEFAULT_COMPANY.phones,
+    phones: DEFAULT_COMPANY.phones,
     challanNo: String(first.challanNumber || ''),
     dateText: formatChallanDate(first.challanDate),
     rawDate: first.challanDate || new Date().toISOString().slice(0, 10),
