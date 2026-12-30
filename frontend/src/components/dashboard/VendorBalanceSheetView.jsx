@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ChevronDown,
+  ChevronRight,
   Edit2,
   FileSpreadsheet,
   FileText,
@@ -40,6 +42,17 @@ export default function VendorBalanceSheetView({
   const [search, setSearch] = useState('');
   const [editingRow, setEditingRow] = useState(null);
   const [toast, setToast] = useState(null);
+  const [expandedVendors, setExpandedVendors] = useState(() => new Set());
+  const [expandedChallans, setExpandedChallans] = useState(() => new Set());
+
+  const toggleKey = (setter, key) => {
+    setter((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
@@ -486,17 +499,32 @@ export default function VendorBalanceSheetView({
         />
       </div>
 
-      {/* Item-wise Vendor Balance Sheet (grouped once per vendor) */}
+      {/* Item-wise Vendor Balance Sheet (collapsible per vendor with ChevronDown) */}
       <div className="bg-white rounded-[6px] border border-slate-300 overflow-hidden">
-        <div className="px-4 py-2 bg-[#0b2c59] text-white text-xs font-bold uppercase">
-          Vendor Material Balance Summary ({groupedVendorItems.length} vendors &bull; {itemRows.length} items)
+        <div className="px-4 py-2 bg-[#0b2c59] text-white text-xs font-bold uppercase flex items-center justify-between gap-2">
+          <span>Vendor Material Balance Summary ({groupedVendorItems.length} vendors &bull; {itemRows.length} items)</span>
+          {selectedVendor === 'ALL' && groupedVendorItems.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (expandedVendors.size === groupedVendorItems.length) {
+                  setExpandedVendors(new Set());
+                } else {
+                  setExpandedVendors(new Set(groupedVendorItems.map(([vn]) => vn)));
+                }
+              }}
+              className="text-[10.5px] font-bold bg-white/15 hover:bg-white/25 px-2.5 py-1 rounded cursor-pointer normal-case"
+            >
+              {expandedVendors.size === groupedVendorItems.length ? 'Collapse All' : 'Expand All'}
+            </button>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[#2c4762] text-white uppercase text-[10px] font-bold">
                 <th className="px-3 py-2 w-10">S.No</th>
-                <th className="px-3 py-2">Item Name</th>
+                <th className="px-3 py-2">Vendor / Item Name</th>
                 <th className="px-2 py-2 text-right">Purchased</th>
                 <th className="px-2 py-2 text-right">Rental In</th>
                 <th className="px-2 py-2 text-right">Ret (Purch)</th>
@@ -512,43 +540,80 @@ export default function VendorBalanceSheetView({
               ) : groupedVendorItems.length === 0 ? (
                 <tr><td colSpan={9} className="py-8 text-center text-slate-500">No vendor purchase/rental challans yet. Add them inside Vendors &rarr; Purchased Material / Rental Material.</td></tr>
               ) : (
-                groupedVendorItems.map(([vendorName, vRows]) => (
-                  <React.Fragment key={vendorName}>
-                    <tr className="bg-sky-50 border-t border-sky-200">
-                      <td colSpan={9} className="px-3 py-1.5 font-bold text-[#01276B] text-xs">
-                        {vendorName} <span className="font-normal text-slate-500">({vRows.length} {vRows.length === 1 ? 'item' : 'items'})</span>
-                      </td>
-                    </tr>
-                    {vRows.map((r, i) => (
-                      <tr key={`${vendorName}-${r.itemName}`} className="hover:bg-slate-50">
-                        <td className="px-3 py-2 text-slate-500">{i + 1}</td>
-                        <td className="px-3 py-2 font-semibold">{r.itemName}</td>
-                        <td className="px-2 py-2 text-right text-blue-700 font-semibold">{r.purchasedQty}</td>
-                        <td className="px-2 py-2 text-right text-amber-700 font-semibold">{r.rentalInQty}</td>
-                        <td className="px-2 py-2 text-right text-rose-600">{r.returnedPurchaseQty}</td>
-                        <td className="px-2 py-2 text-right text-rose-600">{r.returnedRentalQty}</td>
-                        <td className="px-2 py-2 text-right font-extrabold text-amber-900 bg-amber-50/60">{r.netRentalDue}</td>
-                        <td className="px-2 py-2 text-right text-slate-600">{r.unitWeightKg.toFixed(2)}</td>
-                        <td className="px-3 py-2 text-right font-bold">{r.netTotalWt.toLocaleString('en-IN')}</td>
+                groupedVendorItems.map(([vendorName, vRows]) => {
+                  const isOpen = selectedVendor !== 'ALL' || expandedVendors.has(vendorName);
+                  const vPurch = vRows.reduce((s, r) => s + r.purchasedQty, 0);
+                  const vRent = vRows.reduce((s, r) => s + r.rentalInQty, 0);
+                  const vRetP = vRows.reduce((s, r) => s + r.returnedPurchaseQty, 0);
+                  const vRetR = vRows.reduce((s, r) => s + r.returnedRentalQty, 0);
+                  const vNetRent = vRows.reduce((s, r) => s + r.netRentalDue, 0);
+                  const vWtPc = vRows.reduce((s, r) => s + r.unitWeightKg, 0);
+                  const vBalWt = Math.round(vRows.reduce((s, r) => s + r.netTotalWt, 0) * 100) / 100;
+                  return (
+                    <React.Fragment key={vendorName}>
+                      <tr
+                        onClick={() => selectedVendor === 'ALL' && toggleKey(setExpandedVendors, vendorName)}
+                        className={`bg-sky-50 hover:bg-sky-100/80 border-t border-sky-200 transition-colors ${selectedVendor === 'ALL' ? 'cursor-pointer' : ''}`}
+                      >
+                        <td className="px-3 py-2 text-[#01276B]">
+                          {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                        </td>
+                        <td className="px-3 py-2 font-bold text-[#01276B] text-xs">
+                          {vendorName} <span className="font-normal text-slate-500">({vRows.length} {vRows.length === 1 ? 'item' : 'items'})</span>
+                        </td>
+                        <td className="px-2 py-2 text-right text-blue-800 font-bold tabular-nums">{vPurch}</td>
+                        <td className="px-2 py-2 text-right text-amber-800 font-bold tabular-nums">{vRent}</td>
+                        <td className="px-2 py-2 text-right text-rose-700 font-bold tabular-nums">{vRetP}</td>
+                        <td className="px-2 py-2 text-right text-rose-700 font-bold tabular-nums">{vRetR}</td>
+                        <td className="px-2 py-2 text-right font-extrabold text-amber-900 bg-amber-100/60 tabular-nums">{vNetRent}</td>
+                        <td className="px-2 py-2 text-right text-slate-600 font-semibold tabular-nums">{vWtPc.toFixed(2)}</td>
+                        <td className="px-3 py-2 text-right font-extrabold text-[#01276B] tabular-nums">{vBalWt.toLocaleString('en-IN')}</td>
                       </tr>
-                    ))}
-                  </React.Fragment>
-                ))
+                      {isOpen && vRows.map((r, i) => (
+                        <tr key={`${vendorName}-${r.itemName}`} className="bg-white hover:bg-slate-50">
+                          <td className="px-3 py-1.5 text-slate-400 text-right">{i + 1}</td>
+                          <td className="px-3 py-1.5 pl-6 font-semibold text-slate-800">{r.itemName}</td>
+                          <td className="px-2 py-1.5 text-right text-blue-700 font-semibold">{r.purchasedQty}</td>
+                          <td className="px-2 py-1.5 text-right text-amber-700 font-semibold">{r.rentalInQty}</td>
+                          <td className="px-2 py-1.5 text-right text-rose-600">{r.returnedPurchaseQty}</td>
+                          <td className="px-2 py-1.5 text-right text-rose-600">{r.returnedRentalQty}</td>
+                          <td className="px-2 py-1.5 text-right font-extrabold text-amber-900 bg-amber-50/60">{r.netRentalDue}</td>
+                          <td className="px-2 py-1.5 text-right text-slate-600">{r.unitWeightKg.toFixed(2)}</td>
+                          <td className="px-3 py-1.5 text-right font-bold">{r.netTotalWt.toLocaleString('en-IN')}</td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Challan History Table (grouped once per challan no., vendor name shown once) */}
+      {/* Challan History Table (click chevron to expand item-level challan details) */}
       <div className="bg-white rounded-[6px] border border-slate-300 overflow-hidden">
-        <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 text-xs font-bold text-[#01276B] uppercase">
-          Detailed Vendor Challan History ({groupedChallans.length} challans &bull; {filteredChallans.length} items)
+        <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 text-xs font-bold text-[#01276B] uppercase flex items-center justify-between gap-2">
+          <span>Detailed Vendor Challan History ({groupedChallans.length} challans &bull; {filteredChallans.length} items) — Click chevron for items</span>
+          {groupedChallans.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const allKeys = groupedChallans.map((lines) => `${lines[0].challanNumber}-${lines[0].challanType}-${lines[0].vendorName}`);
+                if (expandedChallans.size === allKeys.length) setExpandedChallans(new Set());
+                else setExpandedChallans(new Set(allKeys));
+              }}
+              className="text-[10.5px] font-bold bg-[#01276B]/10 hover:bg-[#01276B]/20 text-[#01276B] px-2.5 py-1 rounded cursor-pointer normal-case"
+            >
+              {expandedChallans.size === groupedChallans.length ? 'Collapse All' : 'Expand All'}
+            </button>
+          )}
         </div>
         <div className="overflow-x-auto max-h-[55vh]">
           <table className="w-full text-left border-collapse text-xs">
-            <thead className="sticky top-0 bg-[#2c4762] text-white uppercase text-[10px] font-bold">
+            <thead className="sticky top-0 bg-[#2c4762] text-white uppercase text-[10px] font-bold z-10">
               <tr>
+                <th className="px-2 py-2 w-8"></th>
                 <th className="px-3 py-2">Challan No</th>
                 <th className="px-3 py-2">Date</th>
                 <th className="px-3 py-2">Type</th>
@@ -560,10 +625,12 @@ export default function VendorBalanceSheetView({
             </thead>
             <tbody className="divide-y divide-slate-200">
               {groupedChallans.length === 0 ? (
-                <tr><td colSpan={7} className="py-8 text-center text-slate-400">No vendor challans found.</td></tr>
+                <tr><td colSpan={8} className="py-8 text-center text-slate-400">No vendor challans found.</td></tr>
               ) : (
                 groupedChallans.map((lines) => {
                   const f = lines[0];
+                  const rowKey = `${f.challanNumber}-${f.challanType}-${f.vendorName}`;
+                  const isOpen = expandedChallans.has(rowKey);
                   const tMeta = TYPE_LABEL[f.challanType] || { label: f.challanType, badge: 'bg-slate-100 text-slate-700' };
                   const totQty = lines.reduce((s, x) => s + n(x.quantity), 0);
                   const totWt = Math.round(
@@ -573,8 +640,20 @@ export default function VendorBalanceSheetView({
                   const estWt = lines.find((x) => n(x.estimateWeight) > 0)?.estimateWeight;
                   const { stdLines: stdShape, ctx } = buildVendorChallanExport(lines, f.challanType, vendors, settings, user, invMap);
                   return (
-                    <React.Fragment key={`${f.challanNumber}-${f.challanType}-${f.vendorName}`}>
-                      <tr className="bg-slate-50/80 hover:bg-slate-50">
+                    <React.Fragment key={rowKey}>
+                      <tr
+                        onClick={() => toggleKey(setExpandedChallans, rowKey)}
+                        className="bg-slate-50/80 hover:bg-blue-50/60 cursor-pointer transition-colors"
+                      >
+                        <td className="px-2 py-2 text-[#01276B] align-middle">
+                          <button
+                            type="button"
+                            aria-label={isOpen ? 'Collapse challan details' : 'Expand challan details'}
+                            className="p-0.5 rounded hover:bg-slate-200/70 cursor-pointer"
+                          >
+                            {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                          </button>
+                        </td>
                         <td className="px-3 py-2 font-mono font-bold text-[#01276B] align-top">
                           {f.challanNumber}
                           <div className="text-[10px] font-sans font-semibold text-slate-500">{lines.length} {lines.length === 1 ? 'item' : 'items'}</div>
@@ -590,52 +669,54 @@ export default function VendorBalanceSheetView({
                           <div>{estVal ? `₹${n(estVal).toLocaleString('en-IN')}` : '—'}</div>
                           <div className="text-[10px] text-slate-500">{estWt ? `${estWt} KG` : '—'}</div>
                         </td>
-                        <td className="px-3 py-2 text-right whitespace-nowrap space-x-1 align-top">
+                        <td className="px-3 py-2 text-right whitespace-nowrap space-x-1 align-top" onClick={(e) => e.stopPropagation()}>
                           <button type="button" onClick={() => exportChallanExcel(stdShape, ctx)} className="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold cursor-pointer">XL</button>
                           <button type="button" onClick={() => exportChallanPdf(stdShape, ctx)} className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-[#01276B] border border-blue-200 text-[10px] font-bold cursor-pointer"><Printer size={10} /> PDF</button>
                         </td>
                       </tr>
-                      <tr className="bg-white">
-                        <td colSpan={7} className="px-3 pb-2.5 pt-0">
-                          <div className="ml-4 pl-3 border-l-2 border-[#0b2c59]/30 overflow-x-auto">
-                            <table className="w-full text-[11px] border-collapse">
-                              <thead>
-                                <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-100">
-                                  <th className="py-1 pr-2 text-left w-7">#</th>
-                                  <th className="py-1 pr-2 text-left">Item Name</th>
-                                  <th className="py-1 px-2 text-right">Qty (PCS)</th>
-                                  <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
-                                  <th className="py-1 px-2 text-right">Total Wt (KG)</th>
-                                  <th className="py-1 px-2 text-right">Rate (₹)</th>
-                                  {canManage && <th className="py-1 pl-2 text-right">Line Actions</th>}
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-50">
-                                {lines.map((c, idx) => {
-                                  const wtPerPc = n(invMap.get(c.inventoryItemId)?.unitWeightKg);
-                                  const lineWt = Math.round(n(c.quantity) * wtPerPc * 100) / 100;
-                                  return (
-                                    <tr key={c.id}>
-                                      <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
-                                      <td className="py-1 pr-2 font-semibold text-slate-800">{c.itemName}</td>
-                                      <td className="py-1 px-2 text-right font-bold text-[#01276B]">{c.quantity}</td>
-                                      <td className="py-1 px-2 text-right text-slate-600">{wtPerPc > 0 ? wtPerPc.toFixed(2) : '—'}</td>
-                                      <td className="py-1 px-2 text-right text-slate-700">{lineWt > 0 ? lineWt.toLocaleString('en-IN') : '—'}</td>
-                                      <td className="py-1 px-2 text-right text-slate-600">₹{n(c.ratePerUnit).toFixed(2)}</td>
-                                      {canManage && (
-                                        <td className="py-1 pl-2 text-right whitespace-nowrap space-x-1">
-                                          <button type="button" onClick={() => setEditingRow({ ...c })} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[#01276B] border border-slate-300 text-[10px] font-bold cursor-pointer"><Edit2 size={10} /> Edit</button>
-                                          <button type="button" onClick={() => handleDeleteRow(c)} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[10px] font-bold cursor-pointer"><Trash2 size={10} /> Del</button>
-                                        </td>
-                                      )}
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        </td>
-                      </tr>
+                      {isOpen && (
+                        <tr className="bg-white">
+                          <td colSpan={8} className="px-3 pb-2.5 pt-1">
+                            <div className="ml-6 pl-3 border-l-2 border-[#0b2c59]/30 overflow-x-auto">
+                              <table className="w-full text-[11px] border-collapse">
+                                <thead>
+                                  <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-100">
+                                    <th className="py-1 pr-2 text-left w-7">#</th>
+                                    <th className="py-1 pr-2 text-left">Item Name</th>
+                                    <th className="py-1 px-2 text-right">Qty (PCS)</th>
+                                    <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
+                                    <th className="py-1 px-2 text-right">Total Wt (KG)</th>
+                                    <th className="py-1 px-2 text-right">Rate (₹)</th>
+                                    {canManage && <th className="py-1 pl-2 text-right">Line Actions</th>}
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-50">
+                                  {lines.map((c, idx) => {
+                                    const wtPerPc = n(invMap.get(c.inventoryItemId)?.unitWeightKg);
+                                    const lineWt = Math.round(n(c.quantity) * wtPerPc * 100) / 100;
+                                    return (
+                                      <tr key={c.id}>
+                                        <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
+                                        <td className="py-1 pr-2 font-semibold text-slate-800">{c.itemName}</td>
+                                        <td className="py-1 px-2 text-right font-bold text-[#01276B]">{c.quantity}</td>
+                                        <td className="py-1 px-2 text-right text-slate-600">{wtPerPc > 0 ? wtPerPc.toFixed(2) : '—'}</td>
+                                        <td className="py-1 px-2 text-right text-slate-700">{lineWt > 0 ? lineWt.toLocaleString('en-IN') : '—'}</td>
+                                        <td className="py-1 px-2 text-right text-slate-600">₹{n(c.ratePerUnit).toFixed(2)}</td>
+                                        {canManage && (
+                                          <td className="py-1 pl-2 text-right whitespace-nowrap space-x-1">
+                                            <button type="button" onClick={() => setEditingRow({ ...c })} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[#01276B] border border-slate-300 text-[10px] font-bold cursor-pointer"><Edit2 size={10} /> Edit</button>
+                                            <button type="button" onClick={() => handleDeleteRow(c)} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[10px] font-bold cursor-pointer"><Trash2 size={10} /> Del</button>
+                                          </td>
+                                        )}
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
                     </React.Fragment>
                   );
                 })

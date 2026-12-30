@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ChevronDown,
+  ChevronRight,
   Download,
   FileSpreadsheet,
   Printer,
@@ -8,6 +10,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { exportBrandedPdf } from '../../utils/exportUtils';
+import { compareChallanNumberAsc } from '../../utils/challanExport';
 
 function fmtDateShort(iso) {
   if (!iso) return '—';
@@ -29,6 +32,19 @@ export default function PartyBalanceSheetView({
   onBack,
 }) {
   const [search, setSearch] = useState('');
+  const [partyOverviewOpen, setPartyOverviewOpen] = useState(true);
+  const [expandedParties, setExpandedParties] = useState(() => new Set());
+  const [expandedChallans, setExpandedChallans] = useState(() => new Set());
+  const [expandedVehicles, setExpandedVehicles] = useState(() => new Set());
+
+  const toggleKey = (setter, key) => {
+    setter((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   // Collect all unique party names from challans, sites, and parties directory
   const partyNames = useMemo(() => {
@@ -157,6 +173,7 @@ export default function PartyBalanceSheetView({
 
     const totalReturnedWt = totalIssuedWt - finalPendingWt;
     const totalKataWeight = retCols.reduce((s, c) => s + (c.kataWeight || 0), 0);
+    const totalWtPerPc = Math.round(rows.reduce((s, r) => s + n(r.wtPerPc), 0) * 100) / 100;
 
     return {
       partyName: effectiveParty,
@@ -165,6 +182,7 @@ export default function PartyBalanceSheetView({
       colTotals,
       totalIssuedQty,
       totalIssuedWt,
+      totalWtPerPc,
       totalReturnedWt: Math.max(0, totalReturnedWt),
       finalPendingQty,
       finalPendingWt,
@@ -172,6 +190,140 @@ export default function PartyBalanceSheetView({
       issueCount: new Set(issues.map((c) => c.challanNumber)).size,
       returnCount: retCols.length,
     };
+  }, [effectiveParty, challans, invMap, siteMap, search]);
+
+  // All-parties holding overview (shows how much item every party currently holds)
+  const partyOverview = useMemo(() => {
+    const pMap = new Map();
+    for (const pName of partyNames) {
+      pMap.set(pName.toLowerCase(), {
+        partyName: pName,
+        items: new Map(),
+        issueChallanSet: new Set(),
+        returnChallanSet: new Set(),
+        kataWeight: 0,
+      });
+    }
+    const kataSeen = new Set();
+    for (const c of challans) {
+      const pName = String(c.partyName || '').trim();
+      if (!pName) continue;
+      const pKey = pName.toLowerCase();
+      if (!pMap.has(pKey)) {
+        pMap.set(pKey, {
+          partyName: pName,
+          items: new Map(),
+          issueChallanSet: new Set(),
+          returnChallanSet: new Set(),
+          kataWeight: 0,
+        });
+      }
+      const entry = pMap.get(pKey);
+      const iKey = String(c.inventoryItemId || c.itemName);
+      const inv = invMap.get(c.inventoryItemId);
+      if (!entry.items.has(iKey)) {
+        entry.items.set(iKey, {
+          key: iKey,
+          itemName: c.itemName || inv?.itemName || 'Item',
+          wtPerPc: n(inv?.unitWeightKg),
+          issuedQty: 0,
+          returnedQty: 0,
+        });
+      }
+      const it = entry.items.get(iKey);
+      const q = n(c.quantity);
+      if (c.type === 'ISSUE' || c.type === 'TRANSFER_IN') {
+        it.issuedQty += q;
+        entry.issueChallanSet.add(c.challanNumber || c.id);
+      } else if (c.type === 'RECEIVE' || c.type === 'RECEIVE_EXCESS' || c.type === 'TRANSFER_OUT' || c.type === 'LOST') {
+        it.returnedQty += q;
+        entry.returnChallanSet.add(c.challanNumber || c.id);
+        const kKey = `${pKey}::${c.challanDate || ''}::${c.challanNumber || c.id}`;
+        if (!kataSeen.has(kKey) && n(c.estimateWeight) > 0) {
+          kataSeen.add(kKey);
+          entry.kataWeight += n(c.estimateWeight);
+        }
+      }
+    }
+    return Array.from(pMap.values()).map((entry) => {
+      const itemList = Array.from(entry.items.values()).map((it) => {
+        const pendingQty = Math.max(0, it.issuedQty - it.returnedQty);
+        return {
+          ...it,
+          pendingQty,
+          issuedWt: it.issuedQty * it.wtPerPc,
+          returnedWt: it.returnedQty * it.wtPerPc,
+          pendingWt: pendingQty * it.wtPerPc,
+        };
+      }).sort((a, b) => a.itemName.localeCompare(b.itemName));
+
+      const issuedQty = itemList.reduce((s, x) => s + x.issuedQty, 0);
+      const returnedQty = itemList.reduce((s, x) => s + x.returnedQty, 0);
+      const pendingQty = itemList.reduce((s, x) => s + x.pendingQty, 0);
+      const issuedWt = itemList.reduce((s, x) => s + x.issuedWt, 0);
+      const returnedWt = itemList.reduce((s, x) => s + x.returnedWt, 0);
+      const pendingWt = itemList.reduce((s, x) => s + x.pendingWt, 0);
+      const activeItemCount = itemList.filter((x) => x.pendingQty > 0).length;
+
+      return {
+        partyName: entry.partyName,
+        itemList,
+        itemCount: itemList.length,
+        activeItemCount,
+        issueCount: entry.issueChallanSet.size,
+        returnCount: entry.returnChallanSet.size,
+        issuedQty,
+        returnedQty,
+        pendingQty,
+        issuedWt,
+        returnedWt,
+        pendingWt,
+        kataWeight: entry.kataWeight,
+      };
+    }).sort((a, b) => a.partyName.localeCompare(b.partyName));
+  }, [partyNames, challans, invMap]);
+
+  // All Issue & Receive challans grouped once per challan for selected party
+  const selectedPartyChallans = useMemo(() => {
+    if (!effectiveParty) return [];
+    const pLower = effectiveParty.toLowerCase();
+    const q = search.trim().toLowerCase();
+    const groups = new Map();
+    for (const c of challans) {
+      if (String(c.partyName || '').trim().toLowerCase() !== pLower) continue;
+      if (q && !`${c.itemName || ''} ${c.challanNumber || ''} ${c.vehicleNo || ''} ${c.siteName || ''}`.toLowerCase().includes(q)) continue;
+      const gKey = `${c.type || ''}::${c.challanNumber || c.id}::${c.challanDate || ''}`;
+      if (!groups.has(gKey)) groups.set(gKey, { key: gKey, lines: [] });
+      groups.get(gKey).lines.push(c);
+    }
+    return Array.from(groups.values())
+      .map(({ key, lines }) => {
+        const f = lines[0];
+        const site = siteMap.get(f.siteId);
+        const totalQty = lines.reduce((s, x) => s + n(x.quantity), 0);
+        const totalWt = Math.round(
+          lines.reduce((s, x) => s + n(x.quantity) * n(invMap.get(x.inventoryItemId)?.unitWeightKg), 0) * 100
+        ) / 100;
+        const kataWt = lines.find((x) => n(x.estimateWeight) > 0)?.estimateWeight || 0;
+        const estVal = lines.find((x) => n(x.estimateValue) > 0)?.estimateValue || 0;
+        return {
+          key,
+          challanNumber: f.challanNumber || '—',
+          challanDate: f.challanDate || '',
+          type: f.type || 'ISSUE',
+          siteName: f.siteName || site?.siteName || '',
+          vehicleNo: f.vehicleNo || '',
+          driverName: f.transporterName || '',
+          driverMobile: f.driverMobile || '',
+          ewayBillNo: f.ewayBillNo || '',
+          totalQty,
+          totalWt,
+          kataWt: n(kataWt),
+          estVal: n(estVal),
+          lines,
+        };
+      })
+      .sort((a, b) => compareChallanNumberAsc(a.challanNumber, b.challanNumber));
   }, [effectiveParty, challans, invMap, siteMap, search]);
 
   const handleExportExcel = async () => {
@@ -427,6 +579,136 @@ export default function PartyBalanceSheetView({
         </div>
       </div>
 
+      {/* All Parties Item Holding Overview (collapsible with ChevronDown) */}
+      {partyOverview.length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setPartyOverviewOpen((v) => !v)}
+            className="w-full px-4 py-2.5 bg-[#0b2c59] text-white text-xs font-bold uppercase flex items-center justify-between gap-2 cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              {partyOverviewOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+              All Parties — Items Currently Held ({partyOverview.length} parties)
+            </span>
+            <span className="text-[11px] font-normal text-sky-200 normal-case">
+              Click any party to see items &amp; quantities held
+            </span>
+          </button>
+          {partyOverviewOpen && (
+            <div className="overflow-x-auto max-h-[340px]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-slate-100 text-[#0d2c54] font-bold border-b border-slate-200 z-10">
+                  <tr>
+                    <th className="px-2 py-2 w-8"></th>
+                    <th className="px-3 py-2">Party Name</th>
+                    <th className="px-2 py-2 text-center">Challans (IH / RH)</th>
+                    <th className="px-2 py-2 text-right">Issued (PCS / KG)</th>
+                    <th className="px-2 py-2 text-right">Returned (PCS / KG)</th>
+                    <th className="px-2 py-2 text-right bg-red-50 text-red-900">Party Has (PCS / KG)</th>
+                    <th className="px-3 py-2 text-right">Schedule</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {partyOverview.map((po) => {
+                    const isOpen = expandedParties.has(po.partyName);
+                    const isSelected = po.partyName === effectiveParty;
+                    return (
+                      <React.Fragment key={po.partyName}>
+                        <tr
+                          onClick={() => toggleKey(setExpandedParties, po.partyName)}
+                          className={`cursor-pointer transition-colors ${isSelected ? 'bg-blue-50/70 hover:bg-blue-100/60' : 'hover:bg-slate-50'}`}
+                        >
+                          <td className="px-2 py-2 text-[#0d2c54]">
+                            {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                          </td>
+                          <td className="px-3 py-2 font-bold text-[#0d2c54]">
+                            {po.partyName}
+                            <div className="text-[10.5px] font-normal text-slate-500">
+                              {po.activeItemCount} active {po.activeItemCount === 1 ? 'item' : 'items'} held ({po.itemCount} total)
+                            </div>
+                          </td>
+                          <td className="px-2 py-2 text-center text-slate-600 tabular-nums">
+                            {po.issueCount} / {po.returnCount}
+                          </td>
+                          <td className="px-2 py-2 text-right tabular-nums">
+                            <div className="font-semibold text-[#0d2c54]">{po.issuedQty.toLocaleString('en-IN')} PCS</div>
+                            <div className="text-[10px] text-slate-500">{Math.round(po.issuedWt).toLocaleString('en-IN')} KG</div>
+                          </td>
+                          <td className="px-2 py-2 text-right tabular-nums">
+                            <div className="font-semibold text-emerald-700">{po.returnedQty.toLocaleString('en-IN')} PCS</div>
+                            <div className="text-[10px] text-slate-500">{Math.round(po.returnedWt).toLocaleString('en-IN')} KG</div>
+                          </td>
+                          <td className="px-2 py-2 text-right tabular-nums bg-red-50/50">
+                            <div className="font-extrabold text-red-700">{po.pendingQty.toLocaleString('en-IN')} PCS</div>
+                            <div className="text-[10px] text-red-800/80">{Math.round(po.pendingWt).toLocaleString('en-IN')} KG</div>
+                          </td>
+                          <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedParty(po.partyName)}
+                              className={`px-2.5 py-1 rounded text-[10.5px] font-bold cursor-pointer ${isSelected ? 'bg-[#0b2c59] text-white' : 'bg-blue-50 hover:bg-blue-100 text-[#1261d4] border border-blue-200'}`}
+                            >
+                              {isSelected ? 'Viewing' : 'Open'}
+                            </button>
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr className="bg-slate-50/70">
+                            <td colSpan={7} className="px-4 py-2.5">
+                              {po.itemList.length === 0 ? (
+                                <div className="text-xs text-slate-400 pl-4">No items issued to {po.partyName} yet.</div>
+                              ) : (
+                                <div className="ml-4 pl-3 border-l-2 border-[#1261d4]/40 overflow-x-auto">
+                                  <table className="w-full text-[11px] border-collapse">
+                                    <thead>
+                                      <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-200">
+                                        <th className="py-1 pr-2 text-left w-7">#</th>
+                                        <th className="py-1 pr-2 text-left">Item Name</th>
+                                        <th className="py-1 px-2 text-right">Issued (PCS)</th>
+                                        <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
+                                        <th className="py-1 px-2 text-right">Returned (PCS)</th>
+                                        <th className="py-1 px-2 text-right">Party Has (PCS)</th>
+                                        <th className="py-1 pl-2 text-right">Pending Wt (KG)</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {po.itemList.map((it, idx) => (
+                                        <tr key={it.key}>
+                                          <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
+                                          <td className="py-1 pr-2 font-semibold text-slate-800">{it.itemName}</td>
+                                          <td className="py-1 px-2 text-right tabular-nums">{it.issuedQty}</td>
+                                          <td className="py-1 px-2 text-right tabular-nums text-slate-600">{it.wtPerPc.toFixed(2)}</td>
+                                          <td className="py-1 px-2 text-right tabular-nums text-emerald-700">{it.returnedQty}</td>
+                                          <td className={`py-1 px-2 text-right tabular-nums font-bold ${it.pendingQty > 0 ? 'text-red-700' : 'text-slate-400'}`}>{it.pendingQty}</td>
+                                          <td className="py-1 pl-2 text-right tabular-nums font-semibold text-[#0d2c54]">{it.pendingWt.toFixed(1)}</td>
+                                        </tr>
+                                      ))}
+                                      <tr className="bg-blue-50/70 font-extrabold text-[#0d2c54] border-t border-slate-200">
+                                        <td className="py-1 pr-2" colSpan={2}>TOTAL</td>
+                                        <td className="py-1 px-2 text-right tabular-nums">{po.issuedQty}</td>
+                                        <td className="py-1 px-2 text-right tabular-nums">{po.itemList.reduce((s, x) => s + x.wtPerPc, 0).toFixed(2)}</td>
+                                        <td className="py-1 px-2 text-right tabular-nums text-emerald-700">{po.returnedQty}</td>
+                                        <td className="py-1 px-2 text-right tabular-nums text-red-700">{po.pendingQty}</td>
+                                        <td className="py-1 pl-2 text-right tabular-nums">{po.pendingWt.toFixed(1)}</td>
+                                      </tr>
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {!matrix ? (
         <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500 text-sm">
           Add a Party and Issue/Receive challans to generate live Balance Sheets automatically.
@@ -526,7 +808,7 @@ export default function PartyBalanceSheetView({
                     <tr className="bg-slate-100 font-extrabold text-[#0d2c54] border-t-2 border-slate-300">
                       <td className="px-2.5 py-2 border-r border-slate-200" colSpan={2}>TOTAL</td>
                       <td className="px-2.5 py-2 border-r border-slate-200 text-right tabular-nums">{matrix.totalIssuedQty}</td>
-                      <td className="px-2.5 py-2 border-r border-slate-200" />
+                      <td className="px-2.5 py-2 border-r border-slate-200 text-right tabular-nums">{matrix.totalWtPerPc.toFixed(2)}</td>
                       <td className="px-2.5 py-2 border-r border-slate-300 text-right tabular-nums">{matrix.totalIssuedWt.toFixed(1)}</td>
                       {matrix.colTotals.map((ct, ci) => (
                         <React.Fragment key={ci}>
@@ -564,15 +846,135 @@ export default function PartyBalanceSheetView({
             </div>
           </div>
 
-          {/* Return Vehicles Summary Table */}
+          {/* All Challans (Issue & Receive) for Selected Party — Expandable with ChevronDown */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 font-bold text-xs text-[#0d2c54] flex items-center justify-between gap-2">
+              <span className="uppercase">
+                {matrix.partyName} — Challan Details ({selectedPartyChallans.length} challans) — Click chevron for items
+              </span>
+              {selectedPartyChallans.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const allKeys = selectedPartyChallans.map((ch) => ch.key);
+                    if (expandedChallans.size === allKeys.length) setExpandedChallans(new Set());
+                    else setExpandedChallans(new Set(allKeys));
+                  }}
+                  className="text-[10.5px] font-bold bg-[#0b2c59]/10 hover:bg-[#0b2c59]/20 text-[#0b2c59] px-2.5 py-1 rounded cursor-pointer"
+                >
+                  {expandedChallans.size === selectedPartyChallans.length ? 'Collapse All' : 'Expand All'}
+                </button>
+              )}
+            </div>
+            <div className="overflow-x-auto max-h-[50vh]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-[#2c4762] text-white uppercase text-[10px] font-bold z-10">
+                  <tr>
+                    <th className="px-2 py-2 w-8"></th>
+                    <th className="px-3 py-2">Challan No.</th>
+                    <th className="px-3 py-2">Date</th>
+                    <th className="px-3 py-2">Type</th>
+                    <th className="px-3 py-2">Site / Location</th>
+                    <th className="px-2 py-2">Vehicle No.</th>
+                    <th className="px-2 py-2 text-right">Total Qty</th>
+                    <th className="px-2 py-2 text-right">Total Wt (KG)</th>
+                    <th className="px-3 py-2 text-right">Kata Wt (KG)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {selectedPartyChallans.length === 0 ? (
+                    <tr><td colSpan={9} className="py-8 text-center text-slate-400">No challans found for {matrix.partyName}.</td></tr>
+                  ) : (
+                    selectedPartyChallans.map((ch) => {
+                      const isOpen = expandedChallans.has(ch.key);
+                      const isRecv = ['RECEIVE', 'RECEIVE_EXCESS', 'TRANSFER_OUT', 'LOST'].includes(ch.type);
+                      return (
+                        <React.Fragment key={ch.key}>
+                          <tr
+                            onClick={() => toggleKey(setExpandedChallans, ch.key)}
+                            className="bg-slate-50/70 hover:bg-blue-50/60 cursor-pointer transition-colors"
+                          >
+                            <td className="px-2 py-2 text-[#0d2c54]">
+                              {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                            </td>
+                            <td className="px-3 py-2 font-mono font-bold text-[#1261d4]">
+                              {ch.challanNumber}
+                              <div className="text-[10px] font-sans font-semibold text-slate-500">{ch.lines.length} {ch.lines.length === 1 ? 'item' : 'items'}</div>
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap">{fmtDateShort(ch.challanDate)}</td>
+                            <td className="px-3 py-2">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isRecv ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}`}>
+                                {ch.type.replace(/_/g, ' ')}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-slate-700">{ch.siteName || '—'}</td>
+                            <td className="px-2 py-2 text-slate-600">{ch.vehicleNo || '—'}</td>
+                            <td className="px-2 py-2 text-right font-bold text-[#0d2c54] tabular-nums">{ch.totalQty} PCS</td>
+                            <td className="px-2 py-2 text-right font-semibold tabular-nums">{ch.totalWt.toLocaleString('en-IN')}</td>
+                            <td className="px-3 py-2 text-right tabular-nums text-slate-600">{ch.kataWt > 0 ? ch.kataWt.toLocaleString('en-IN') : '—'}</td>
+                          </tr>
+                          {isOpen && (
+                            <tr className="bg-white">
+                              <td colSpan={9} className="px-4 py-2.5">
+                                <div className="ml-5 pl-3 border-l-2 border-[#0b2c59]/30 overflow-x-auto">
+                                  {(ch.driverName || ch.driverMobile || ch.ewayBillNo) && (
+                                    <div className="flex flex-wrap gap-4 text-[10.5px] text-slate-600 mb-1.5">
+                                      {ch.driverName && <span><b>Driver:</b> {ch.driverName}</span>}
+                                      {ch.driverMobile && <span><b>Mob:</b> {ch.driverMobile}</span>}
+                                      {ch.ewayBillNo && <span><b>E-Way / Builty:</b> {ch.ewayBillNo}</span>}
+                                    </div>
+                                  )}
+                                  <table className="w-full text-[11px] border-collapse">
+                                    <thead>
+                                      <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-100">
+                                        <th className="py-1 pr-2 text-left w-7">#</th>
+                                        <th className="py-1 pr-2 text-left">Item Name</th>
+                                        <th className="py-1 px-2 text-right">Qty (PCS)</th>
+                                        <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
+                                        <th className="py-1 px-2 text-right">Total Wt (KG)</th>
+                                        <th className="py-1 pl-2 text-right">Rate/Day (₹)</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-50">
+                                      {ch.lines.map((line, li) => {
+                                        const wtPc = n(invMap.get(line.inventoryItemId)?.unitWeightKg);
+                                        const lineWt = Math.round(n(line.quantity) * wtPc * 100) / 100;
+                                        return (
+                                          <tr key={line.id || li}>
+                                            <td className="py-1 pr-2 text-slate-400">{li + 1}</td>
+                                            <td className="py-1 pr-2 font-semibold text-slate-800">{line.itemName}</td>
+                                            <td className="py-1 px-2 text-right font-bold text-[#0d2c54] tabular-nums">{line.quantity}</td>
+                                            <td className="py-1 px-2 text-right text-slate-600 tabular-nums">{wtPc > 0 ? wtPc.toFixed(2) : '—'}</td>
+                                            <td className="py-1 px-2 text-right text-slate-700 tabular-nums">{lineWt > 0 ? lineWt.toLocaleString('en-IN') : '—'}</td>
+                                            <td className="py-1 pl-2 text-right text-slate-600 tabular-nums">{n(line.ratePerDay) > 0 ? `₹${n(line.ratePerDay).toFixed(2)}` : '—'}</td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Return Vehicles Summary Table (expandable with ChevronDown) */}
           {matrix.retCols.length > 0 && (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden max-w-2xl">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden max-w-3xl">
               <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 font-bold text-xs text-[#0d2c54] flex items-center gap-2">
-                <Truck size={14} /> RETURN VEHICLES SUMMARY
+                <Truck size={14} /> RETURN VEHICLES SUMMARY — Click chevron to see returned items
               </div>
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                    <th className="px-2 py-2 w-8"></th>
                     <th className="px-3 py-2">VEHICLE #</th>
                     <th className="px-3 py-2">DATE</th>
                     <th className="px-3 py-2">CHALLAN NO.</th>
@@ -581,17 +983,60 @@ export default function PartyBalanceSheetView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {matrix.retCols.map((col, idx) => (
-                    <tr key={col.key}>
-                      <td className="px-3 py-1.5 font-semibold">{idx + 1}</td>
-                      <td className="px-3 py-1.5">{fmtDateShort(col.challanDate)}</td>
-                      <td className="px-3 py-1.5 font-mono font-bold text-[#1261d4]">{col.challanNumber}</td>
-                      <td className="px-3 py-1.5">{col.vehicleNo || '—'}</td>
-                      <td className="px-3 py-1.5 text-right font-bold tabular-nums">{col.kataWeight || 0}</td>
-                    </tr>
-                  ))}
+                  {matrix.retCols.map((col, idx) => {
+                    const isOpen = expandedVehicles.has(col.key);
+                    const returnedEntries = Array.from(col.itemsReturned.entries()).filter(([, qty]) => qty > 0);
+                    return (
+                      <React.Fragment key={col.key}>
+                        <tr
+                          onClick={() => toggleKey(setExpandedVehicles, col.key)}
+                          className="hover:bg-blue-50/50 cursor-pointer transition-colors"
+                        >
+                          <td className="px-2 py-1.5 text-[#0d2c54]">
+                            {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                          </td>
+                          <td className="px-3 py-1.5 font-semibold">{idx + 1}</td>
+                          <td className="px-3 py-1.5">{fmtDateShort(col.challanDate)}</td>
+                          <td className="px-3 py-1.5 font-mono font-bold text-[#1261d4]">{col.challanNumber}</td>
+                          <td className="px-3 py-1.5">{col.vehicleNo || '—'}</td>
+                          <td className="px-3 py-1.5 text-right font-bold tabular-nums">{col.kataWeight || 0}</td>
+                        </tr>
+                        {isOpen && (
+                          <tr className="bg-slate-50/70">
+                            <td colSpan={6} className="px-4 py-2">
+                              <div className="ml-4 pl-3 border-l-2 border-emerald-500/50 text-[11px] space-y-1">
+                                {(col.location || col.driverName || col.driverMobile) && (
+                                  <div className="flex flex-wrap gap-3 text-slate-600">
+                                    {col.location && <span><b>Location:</b> {col.location}</span>}
+                                    {col.driverName && <span><b>Driver:</b> {col.driverName}</span>}
+                                    {col.driverMobile && <span><b>Mob:</b> {col.driverMobile}</span>}
+                                    {col.builtyNo && col.builtyNo !== 'NA' && <span><b>Builty:</b> {col.builtyNo}</span>}
+                                  </div>
+                                )}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 pt-0.5">
+                                  {returnedEntries.map(([itemKey, qty]) => {
+                                    const rowMeta = matrix.rows.find((r) => r.key === itemKey);
+                                    const invFallback = invMap.get(itemKey) || invMap.get(Number(itemKey));
+                                    const itemLabel = rowMeta?.itemName || invFallback?.itemName || itemKey;
+                                    const wtPc = rowMeta ? rowMeta.wtPerPc : n(invFallback?.unitWeightKg);
+                                    const itemWt = Math.round(qty * wtPc * 100) / 100;
+                                    return (
+                                      <div key={itemKey} className="flex justify-between gap-2 bg-white border border-slate-200 rounded px-2 py-1">
+                                        <span className="font-semibold text-slate-800">{itemLabel}</span>
+                                        <span className="font-bold text-emerald-700 whitespace-nowrap">{qty} PCS {itemWt > 0 ? `(${itemWt} KG)` : ''}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
                   <tr className="bg-slate-100 font-extrabold text-[#0d2c54]">
-                    <td colSpan={4} className="px-3 py-2">TOTAL</td>
+                    <td colSpan={5} className="px-3 py-2">TOTAL</td>
                     <td className="px-3 py-2 text-right tabular-nums">{Math.round(matrix.totalKataWeight)}</td>
                   </tr>
                 </tbody>
