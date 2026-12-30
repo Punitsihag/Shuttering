@@ -292,7 +292,7 @@ export default function VendorBalanceSheetView({
     if (itemRows.length > 0) {
       const tr = ws.getRow(totRow);
       tr.getCell(2).value = 'TOTAL';
-      for (const col of ['D', 'E', 'F', 'G', 'H', 'J', 'K']) {
+      for (const col of ['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K']) {
         tr.getCell(col).value = { formula: `SUM(${col}${startRow}:${col}${totRow - 1})` };
       }
       for (let c = 1; c <= 11; c++) {
@@ -376,6 +376,7 @@ export default function VendorBalanceSheetView({
     const totRetPurch = itemRows.reduce((s, r) => s + n(r.returnedPurchaseQty), 0);
     const totRetRent = itemRows.reduce((s, r) => s + n(r.returnedRentalQty), 0);
     const totNetRent = itemRows.reduce((s, r) => s + n(r.netRentalDue), 0);
+    const totWtPerPc = itemRows.reduce((s, r) => s + n(r.unitWeightKg), 0);
     const totBalWt = itemRows.reduce((s, r) => s + n(r.netTotalWt), 0);
     const totVal = itemRows.reduce((s, r) => s + n(r.totalValue), 0);
     const totInPcs = totPurch + totRentIn;
@@ -390,7 +391,7 @@ export default function VendorBalanceSheetView({
         ]),
         [
           '', 'TOTAL (PCS / KG)', '', totPurch, totRentIn, totRetPurch, totRetRent, totNetRent,
-          '', totBalWt.toFixed(2), totVal.toLocaleString('en-IN'),
+          totWtPerPc.toFixed(2), totBalWt.toFixed(2), totVal.toLocaleString('en-IN'),
         ],
       ],
       { landscape: true, logoUrl: settings?.logoDataUrl }

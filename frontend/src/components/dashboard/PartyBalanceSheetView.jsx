@@ -256,11 +256,13 @@ export default function PartyBalanceSheetView({
     });
 
     const totRowNum = 6 + matrix.rows.length;
+    const totalWtPerPc = Math.round(matrix.rows.reduce((s, r) => s + Number(r.wtPerPc || 0), 0) * 100) / 100;
     const tRow = ws.getRow(totRowNum);
     tRow.font = { bold: true };
     tRow.getCell(1).value = 'TOTAL';
     tRow.getCell(2).value = 'PCS / KG';
     tRow.getCell(3).value = { formula: `SUM(C6:C${Math.max(6, totRowNum - 1)})`, result: matrix.totalIssuedQty };
+    tRow.getCell(4).value = { formula: `SUM(D6:D${Math.max(6, totRowNum - 1)})`, result: totalWtPerPc };
     tRow.getCell(5).value = { formula: `SUM(E6:E${Math.max(6, totRowNum - 1)})`, result: matrix.totalIssuedWt };
     matrix.colTotals.forEach((ct, ci) => {
       const base = 6 + ci * 4;
@@ -323,6 +325,7 @@ export default function PartyBalanceSheetView({
   const handleExportPdf = () => {
     if (!matrix) return;
     const totalReturnedQty = Math.max(0, matrix.totalIssuedQty - matrix.finalPendingQty);
+    const totalWtPerPc = matrix.rows.reduce((s, r) => s + Number(r.wtPerPc || 0), 0);
     const bodyRows = matrix.rows.map((r, idx) => {
       const retQty = Math.max(0, r.issuedQty - r.finalBalQty);
       const retWt = retQty * r.wtPerPc;
@@ -342,7 +345,7 @@ export default function PartyBalanceSheetView({
       '',
       'TOTAL (PCS / KG)',
       matrix.totalIssuedQty,
-      '',
+      totalWtPerPc.toFixed(2),
       matrix.totalIssuedWt.toFixed(1),
       totalReturnedQty,
       matrix.totalReturnedWt.toFixed(1),
