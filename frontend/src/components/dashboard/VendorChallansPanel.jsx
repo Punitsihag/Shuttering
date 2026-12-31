@@ -309,6 +309,7 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
   const [rows, setRows] = useState([]);
   const [saving, setSaving] = useState(false);
   const [pendingDupRows, setPendingDupRows] = useState(null);
+  const [dupMatch, setDupMatch] = useState(null);
 
   const addLine = () => {
     const inv = inventory.find((i) => String(i.id) === draftItemId);
@@ -322,9 +323,10 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
     setDraftRate('');
   };
 
-  const duplicateVendorChallan = useMemo(() => {
+  const checkDuplicate = () => {
+    if (saving) return null;
     return isDuplicateChallanEntry(existingChallans, challanNumber, challanDate, { matchType: type });
-  }, [existingChallans, challanNumber, challanDate, type]);
+  };
 
   const performSave = async (finalRows) => {
     setSaving(true);
@@ -350,9 +352,10 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
           items: finalRows.map((r) => ({ inventoryItemId: r.inventoryItemId, quantity: r.quantity, ratePerUnit: r.ratePerUnit })),
         }),
       });
-      await onSaved();
       setPendingDupRows(null);
+      setDupMatch(null);
       onClose();
+      onSaved();
     } catch (err) {
       alert(err.message);
     } finally {
@@ -373,7 +376,9 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
       alert('Please add at least one item.');
       return;
     }
-    if (duplicateVendorChallan) {
+    const match = checkDuplicate();
+    if (match) {
+      setDupMatch(match);
       setPendingDupRows(finalRows);
       return;
     }
@@ -451,15 +456,8 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
                 type="text"
                 value={challanNumber}
                 onChange={(e) => setChallanNumber(e.target.value)}
-                className={`w-full px-2.5 py-1.5 border rounded font-mono font-bold bg-white ${
-                  duplicateVendorChallan ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
-                }`}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold bg-white"
               />
-              {duplicateVendorChallan && (
-                <div className="mt-1 px-2 py-1 rounded bg-red-50 border border-red-300 text-[10px] font-bold text-red-700 leading-tight">
-                  Duplicate! Same Challan No. &amp; Date already used by {duplicateVendorChallan.vendorName || '—'} ({duplicateVendorChallan.challanDate || '—'}).
-                </div>
-              )}
             </div>
             <div>
               <label className="block text-xs font-bold mb-1">HSN Code</label>
@@ -534,14 +532,14 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
         </form>
       </div>
       <DuplicateChallanNoticeModal
-        open={Boolean(pendingDupRows && duplicateVendorChallan)}
+        open={Boolean(pendingDupRows && dupMatch)}
         challanNumber={challanNumber.trim()}
         challanDate={challanDate}
-        existingLabel={duplicateVendorChallan?.vendorName || '—'}
+        existingLabel={dupMatch?.vendorName || '—'}
         entityKind="Vendor"
         confirmLabel="I want to add this challan"
         submitting={saving}
-        onCancel={() => setPendingDupRows(null)}
+        onCancel={() => { setPendingDupRows(null); setDupMatch(null); }}
         onConfirm={() => performSave(pendingDupRows || [])}
       />
     </div>
@@ -592,14 +590,15 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
     }))
   );
   const [saving, setSaving] = useState(false);
-  const [showDupNotice, setShowDupNotice] = useState(false);
+  const [dupMatch, setDupMatch] = useState(null);
 
-  const duplicateChallan = useMemo(() => {
+  const checkDuplicate = () => {
+    if (saving) return null;
     return isDuplicateChallanEntry(existingChallans, header.challanNumber, header.challanDate, {
       excludeIds: lineIds,
       matchType: type,
     });
-  }, [existingChallans, header.challanNumber, header.challanDate, lineIds, type]);
+  };
 
   const performSave = async () => {
     setSaving(true);
@@ -629,9 +628,9 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
           }),
         });
       }
-      await onSaved();
-      setShowDupNotice(false);
+      setDupMatch(null);
       onClose();
+      onSaved();
     } catch (err) {
       alert(err.message || 'Failed to update vendor challan.');
     } finally {
@@ -641,8 +640,9 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (duplicateChallan) {
-      setShowDupNotice(true);
+    const match = checkDuplicate();
+    if (match) {
+      setDupMatch(match);
       return;
     }
     await performSave();
@@ -675,12 +675,7 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
             <div>
               <label className="block font-bold mb-1">Challan No.</label>
-              <input type="text" required value={header.challanNumber} onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })} className={`w-full px-2.5 py-1.5 border rounded font-mono font-bold bg-white ${duplicateChallan ? 'border-red-500 ring-1 ring-red-300' : 'border-slate-300'}`} />
-              {duplicateChallan && (
-                <div className="mt-1 text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
-                  Duplicate! Same Challan No. &amp; Date exists ({duplicateChallan.vendorName || 'Vendor'}, {duplicateChallan.challanDate || '—'})
-                </div>
-              )}
+              <input type="text" required value={header.challanNumber} onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold bg-white" />
             </div>
             <div>
               <label className="block font-bold mb-1">Date</label>
@@ -779,14 +774,14 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
         </form>
       </div>
       <DuplicateChallanNoticeModal
-        open={Boolean(showDupNotice && duplicateChallan)}
+        open={Boolean(dupMatch)}
         challanNumber={header.challanNumber.trim()}
         challanDate={header.challanDate}
-        existingLabel={duplicateChallan?.vendorName || '—'}
+        existingLabel={dupMatch?.vendorName || '—'}
         entityKind="Vendor"
         confirmLabel="I want to add this challan"
         submitting={saving}
-        onCancel={() => setShowDupNotice(false)}
+        onCancel={() => setDupMatch(null)}
         onConfirm={performSave}
       />
     </div>

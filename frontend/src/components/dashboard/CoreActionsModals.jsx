@@ -214,11 +214,12 @@ function MultiChallanModal({
   const [placeOfSupplyGstin, setPlaceOfSupplyGstin] = useState('');
   const [timeSlot, setTimeSlot] = useState(config.defaultTime);
   const [submitting, setSubmitting] = useState(false);
+  const [dupMatch, setDupMatch] = useState(null);
 
-  const duplicateChallan = useMemo(() => {
-    if (isTransfer) return null;
+  const checkDuplicate = () => {
+    if (isTransfer || submitting) return null;
     return isDuplicateChallanEntry(challans, challanNumber, challanDate, { matchType: config.type });
-  }, [challans, challanNumber, challanDate, isTransfer, config.type]);
+  };
 
   // Auto-fill Place of Supply from selected site (still freely editable separately from Party Bill To)
   useEffect(() => {
@@ -350,7 +351,9 @@ function MultiChallanModal({
       return;
     }
 
-    if (duplicateChallan) {
+    const match = checkDuplicate();
+    if (match) {
+      setDupMatch(match);
       setPendingDupRows(finalRows);
       return;
     }
@@ -474,15 +477,8 @@ function MultiChallanModal({
                 placeholder={isReceive || isExcess ? 'RH-001' : isLost ? 'LC-001' : 'IH-001'}
                 value={challanNumber}
                 onChange={(e) => setChallanNumber(e.target.value)}
-                className={`w-full px-3 py-2 border rounded-[4px] text-sm font-mono font-bold text-[#0d2c54] bg-white focus:outline-none focus:border-[#1261d4] ${
-                  duplicateChallan ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
-                }`}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-mono font-bold text-[#0d2c54] bg-white focus:outline-none focus:border-[#1261d4]"
               />
-              {duplicateChallan && (
-                <div className="mt-1 px-2 py-1 rounded bg-red-50 border border-red-300 text-[10px] font-bold text-red-700 leading-tight">
-                  Duplicate! Same Challan No. &amp; Date already used by {duplicateChallan.partyName || '—'} ({duplicateChallan.challanDate || '—'}).
-                </div>
-              )}
             </div>
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">Challan Date</label>
@@ -490,9 +486,7 @@ function MultiChallanModal({
                 type="date"
                 value={challanDate}
                 onChange={(e) => setChallanDate(e.target.value)}
-                className={`w-full px-3 py-2 border rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4] ${
-                  duplicateChallan ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
-                }`}
+                className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
               />
             </div>
             <div>
@@ -799,14 +793,14 @@ function MultiChallanModal({
       </form>
     </ActionDialogShell>
     <DuplicateChallanNoticeModal
-      open={Boolean(pendingDupRows && duplicateChallan)}
+      open={Boolean(pendingDupRows && dupMatch)}
       challanNumber={challanNumber.trim()}
       challanDate={challanDate}
-      existingLabel={duplicateChallan?.partyName || duplicateChallan?.siteName || '—'}
+      existingLabel={dupMatch?.partyName || dupMatch?.siteName || '—'}
       entityKind="Party"
       confirmLabel="I want to add this challan"
       submitting={submitting}
-      onCancel={() => setPendingDupRows(null)}
+      onCancel={() => { setPendingDupRows(null); setDupMatch(null); }}
       onConfirm={() => performSubmit(pendingDupRows || [])}
     />
     </>

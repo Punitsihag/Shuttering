@@ -468,14 +468,15 @@ function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDele
     }))
   );
   const [saving, setSaving] = useState(false);
-  const [showDupNotice, setShowDupNotice] = useState(false);
+  const [dupMatch, setDupMatch] = useState(null);
 
-  const duplicateChallan = useMemo(() => {
+  const checkDuplicate = () => {
+    if (saving) return null;
     return isDuplicateChallanEntry(allChallans, header.challanNumber, header.challanDate, {
       excludeIds: lineIds,
       matchType: first.type,
     });
-  }, [allChallans, header.challanNumber, header.challanDate, lineIds, first.type]);
+  };
 
   const performSave = async () => {
     setSaving(true);
@@ -504,7 +505,7 @@ function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDele
           ratePerDay: Number(row.ratePerDay || 0),
         });
       }
-      setShowDupNotice(false);
+      setDupMatch(null);
       onClose();
     } catch (err) {
       alert(err.message || 'Failed to update challan.');
@@ -515,8 +516,9 @@ function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDele
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (duplicateChallan) {
-      setShowDupNotice(true);
+    const match = checkDuplicate();
+    if (match) {
+      setDupMatch(match);
       return;
     }
     await performSave();
@@ -555,13 +557,8 @@ function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDele
                 required
                 value={header.challanNumber}
                 onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })}
-                className={`w-full px-2.5 py-1.5 border rounded font-mono font-bold text-[#0d2c54] bg-white ${duplicateChallan ? 'border-red-500 ring-1 ring-red-300' : 'border-slate-300'}`}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold text-[#0d2c54] bg-white"
               />
-              {duplicateChallan && (
-                <div className="mt-1 text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
-                  Duplicate! Same Challan No. &amp; Date exists ({duplicateChallan.partyName || 'Party'}, {duplicateChallan.challanDate || '—'})
-                </div>
-              )}
             </div>
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">Date</label>
@@ -792,14 +789,14 @@ function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDele
         </form>
       </div>
       <DuplicateChallanNoticeModal
-        open={Boolean(showDupNotice && duplicateChallan)}
+        open={Boolean(dupMatch)}
         challanNumber={header.challanNumber.trim()}
         challanDate={header.challanDate}
-        existingLabel={duplicateChallan?.partyName || duplicateChallan?.siteName || '—'}
+        existingLabel={dupMatch?.partyName || dupMatch?.siteName || '—'}
         entityKind="Party"
         confirmLabel="I want to add this challan"
         submitting={saving}
-        onCancel={() => setShowDupNotice(false)}
+        onCancel={() => setDupMatch(null)}
         onConfirm={performSave}
       />
     </div>

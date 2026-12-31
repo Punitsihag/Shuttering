@@ -6,12 +6,13 @@ export function isDuplicateChallanEntry(existingList, challanNumber, challanDate
   const date = String(challanDate || '').trim().slice(0, 10);
   if (!num || !date) return null;
   const typeUpper = matchType ? String(matchType).trim().toUpperCase() : null;
+  const excludeStr = excludeIds ? new Set(Array.from(excludeIds, (id) => String(id))) : null;
 
   return (existingList || []).find((c) => {
-    if (excludeIds && excludeIds.has(c.id)) return false;
+    if (excludeStr && excludeStr.has(String(c.id))) return false;
     if (typeUpper) {
       const cType = String(c.type || c.challanType || '').trim().toUpperCase();
-      if (cType && cType !== typeUpper) return false;
+      if (cType !== typeUpper) return false;
     }
     const cNum = String(c.challanNumber || '').trim().toLowerCase();
     const cDate = String(c.challanDate || '').trim().slice(0, 10);
