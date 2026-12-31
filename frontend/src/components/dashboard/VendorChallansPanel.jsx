@@ -1079,6 +1079,16 @@ export default function VendorChallansPanel({
   const [showAdd, setShowAdd] = useState(false);
   const [editingLines, setEditingLines] = useState(null);
   const [expandedChallans, setExpandedChallans] = useState(() => new Set());
+  const [collapsedYears, setCollapsedYears] = useState(() => new Set());
+
+  const toggleYear = (fyKey) => {
+    setCollapsedYears((prev) => {
+      const next = new Set(prev);
+      if (next.has(fyKey)) next.delete(fyKey);
+      else next.add(fyKey);
+      return next;
+    });
+  };
   const canManage = hasTaskPermission(user, 'VENDOR_CHALLANS_MANAGE');
   const meta = TYPE_META[type];
 
@@ -1265,6 +1275,7 @@ export default function VendorChallansPanel({
                   const rowFy = getFinancialYearForDate(f.challanDate) || 'UNDATED';
                   const prevFy = idx > 0 ? (getFinancialYearForDate(grouped[idx - 1][0]?.challanDate) || 'UNDATED') : null;
                   const showFyHeader = rowFy !== prevFy;
+                  const isYearCollapsed = collapsedYears.has(rowFy);
                   const fyInfo = rowFy === 'UNDATED' ? { label: 'Undated', displayRange: 'No Date Recorded' } : getFinancialYearRange(rowFy);
                   const fyGroupCount = grouped.filter((g) => (getFinancialYearForDate(g[0]?.challanDate) || 'UNDATED') === rowFy).length;
                   const totQty = lines.reduce((s, x) => s + Number(x.quantity || 0), 0);
@@ -1277,16 +1288,33 @@ export default function VendorChallansPanel({
                   return (
                     <React.Fragment key={rowKey}>
                       {showFyHeader && (
-                        <tr className="bg-blue-50 border-y border-blue-200">
-                          <td colSpan={8} className="px-4 py-1.5 text-[11px] font-extrabold text-[#0b2c59] uppercase tracking-wide">
-                            <span className="inline-flex items-center gap-2">
-                              <span className="px-2 py-0.5 rounded bg-[#0b2c59] text-white text-[10px]">{fyInfo.label}</span>
-                              <span>{fyInfo.displayRange}</span>
-                              <span className="font-semibold normal-case text-blue-700">({fyGroupCount} {fyGroupCount === 1 ? 'challan' : 'challans'})</span>
-                            </span>
+                        <tr
+                          onClick={() => toggleYear(rowFy)}
+                          className="bg-blue-50 hover:bg-blue-100/80 border-y border-blue-200 cursor-pointer transition-colors"
+                        >
+                          <td colSpan={8} className="px-3 py-2 text-[11px] font-extrabold text-[#0b2c59] uppercase tracking-wide">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  aria-label={isYearCollapsed ? `Expand ${fyInfo.label}` : `Collapse ${fyInfo.label}`}
+                                  className="p-0.5 rounded hover:bg-blue-200/70 text-[#0b2c59] cursor-pointer"
+                                >
+                                  {isYearCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                                </button>
+                                <span className="px-2 py-0.5 rounded bg-[#0b2c59] text-white text-[10px]">{fyInfo.label}</span>
+                                <span>{fyInfo.displayRange}</span>
+                                <span className="font-semibold normal-case text-blue-700">({fyGroupCount} {fyGroupCount === 1 ? 'challan' : 'challans'})</span>
+                              </span>
+                              <span className="text-[10px] font-semibold normal-case text-blue-600">
+                                {isYearCollapsed ? 'Click to expand' : 'Click to collapse'}
+                              </span>
+                            </div>
                           </td>
                         </tr>
                       )}
+                      {!isYearCollapsed && (
+                      <>
                       <tr
                         onClick={() => toggleChallan(rowKey)}
                         className="bg-slate-50/70 hover:bg-blue-50/60 cursor-pointer transition-colors"
@@ -1369,6 +1397,8 @@ export default function VendorChallansPanel({
                             </div>
                           </td>
                         </tr>
+                      )}
+                      </>
                       )}
                     </React.Fragment>
                   );

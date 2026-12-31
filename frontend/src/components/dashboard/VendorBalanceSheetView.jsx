@@ -79,6 +79,7 @@ export default function VendorBalanceSheetView({
   const [toast, setToast] = useState(null);
   const [expandedVendors, setExpandedVendors] = useState(() => new Set());
   const [expandedChallans, setExpandedChallans] = useState(() => new Set());
+  const [collapsedYears, setCollapsedYears] = useState(() => new Set());
 
   const toggleKey = (setter, key) => {
     setter((prev) => {
@@ -974,6 +975,7 @@ export default function VendorBalanceSheetView({
                   const rowFy = getFinancialYearForDate(f.challanDate) || 'UNDATED';
                   const prevFy = idx > 0 ? (getFinancialYearForDate(groupedChallans[idx - 1][0]?.challanDate) || 'UNDATED') : null;
                   const showFyHeader = rowFy !== prevFy;
+                  const isYearCollapsed = collapsedYears.has(rowFy);
                   const fyInfo = rowFy === 'UNDATED' ? { label: 'Undated', displayRange: 'No Date Recorded' } : getFinancialYearRange(rowFy);
                   const fyGroupCount = groupedChallans.filter((g) => (getFinancialYearForDate(g[0]?.challanDate) || 'UNDATED') === rowFy).length;
                   const tMeta = TYPE_LABEL[f.challanType] || { label: f.challanType, badge: 'bg-slate-100 text-slate-700' };
@@ -987,16 +989,33 @@ export default function VendorBalanceSheetView({
                   return (
                     <React.Fragment key={rowKey}>
                       {showFyHeader && (
-                        <tr className="bg-blue-50 border-y border-blue-200">
-                          <td colSpan={8} className="px-3 py-1.5 text-[11px] font-extrabold text-[#0b2c59] uppercase tracking-wide">
-                            <span className="inline-flex items-center gap-2">
-                              <span className="px-2 py-0.5 rounded bg-[#0b2c59] text-white text-[10px]">{fyInfo.label}</span>
-                              <span>{fyInfo.displayRange}</span>
-                              <span className="font-semibold normal-case text-blue-700">({fyGroupCount} {fyGroupCount === 1 ? 'challan' : 'challans'})</span>
-                            </span>
+                        <tr
+                          onClick={() => toggleKey(setCollapsedYears, rowFy)}
+                          className="bg-blue-50 hover:bg-blue-100/80 border-y border-blue-200 cursor-pointer transition-colors"
+                        >
+                          <td colSpan={8} className="px-3 py-2 text-[11px] font-extrabold text-[#0b2c59] uppercase tracking-wide">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  aria-label={isYearCollapsed ? `Expand ${fyInfo.label}` : `Collapse ${fyInfo.label}`}
+                                  className="p-0.5 rounded hover:bg-blue-200/70 text-[#0b2c59] cursor-pointer"
+                                >
+                                  {isYearCollapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                                </button>
+                                <span className="px-2 py-0.5 rounded bg-[#0b2c59] text-white text-[10px]">{fyInfo.label}</span>
+                                <span>{fyInfo.displayRange}</span>
+                                <span className="font-semibold normal-case text-blue-700">({fyGroupCount} {fyGroupCount === 1 ? 'challan' : 'challans'})</span>
+                              </span>
+                              <span className="text-[10px] font-semibold normal-case text-blue-600">
+                                {isYearCollapsed ? 'Click to expand' : 'Click to collapse'}
+                              </span>
+                            </div>
                           </td>
                         </tr>
                       )}
+                      {!isYearCollapsed && (
+                      <>
                       <tr
                         onClick={() => toggleKey(setExpandedChallans, rowKey)}
                         className="bg-slate-50/80 hover:bg-blue-50/60 cursor-pointer transition-colors"
@@ -1079,6 +1098,8 @@ export default function VendorBalanceSheetView({
                             </div>
                           </td>
                         </tr>
+                      )}
+                      </>
                       )}
                     </React.Fragment>
                   );
