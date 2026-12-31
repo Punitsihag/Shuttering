@@ -3,6 +3,7 @@ import { Trash2, X } from 'lucide-react';
 import { matchStateDropdown } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
 import SearchableItemSelect from './SearchableItemSelect';
+import { showTopToast } from './TopToast';
 
 const INDIAN_STATE_CODES = [
   'ANDAMAN AND NICOBAR ISLANDS (35)',
@@ -849,7 +850,11 @@ export function AddEditCategoryModal({ initialCategory, onClose, onSubmit }) {
 /* ============================================================================
  * 4. ADD CATEGORY SIZES MODAL ("Add <Category> sizes")
  * ==========================================================================*/
-export function AddCategorySizesModal({ category, onClose, onSubmit }) {
+function normalizeItemKeyLocal(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/\s+/g, ' ');
+}
+
+export function AddCategorySizesModal({ category, inventory = [], onClose, onSubmit }) {
   const catName = String(category?.name || '').trim().toUpperCase();
   const [draft, setDraft] = useState({
     itemSize: '',
@@ -861,11 +866,19 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
     lengthMtr: '',
   });
   const [rows, setRows] = useState([]);
+  const [saving, setSaving] = useState(false);
 
   const previewName = draft.itemSize.trim() ? `${catName} ${draft.itemSize.trim().toUpperCase()}` : catName;
+  const previewKey = normalizeItemKeyLocal(previewName);
+  const isDuplicateDraft = Boolean(
+    draft.itemSize.trim() &&
+      ((inventory || []).some((it) => normalizeItemKeyLocal(it.itemName) === previewKey) ||
+        rows.some((r) => normalizeItemKeyLocal(r.itemName) === previewKey))
+  );
   const isRunningLength = draft.rentType === 'RUNNING_LENGTH';
   const canAdd = Boolean(
     draft.itemSize.trim() &&
+      !isDuplicateDraft &&
       draft.availableQty !== '' &&
       Number(draft.availableQty) >= 0 &&
       draft.dailyRate !== '' &&
@@ -874,6 +887,10 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
   );
 
   const handleAddRow = () => {
+    if (isDuplicateDraft) {
+      showTopToast('error', `Duplicate item: "${previewKey}" already exists in Stock Sheet / Godown.`);
+      return;
+    }
     if (!canAdd) return;
     const sizeUpper = draft.itemSize.trim().toUpperCase();
     setRows((prev) => [
@@ -903,30 +920,49 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (saving) return;
     let finalRows = [...rows];
-    if (finalRows.length === 0 && canAdd) {
-      const sizeUpper = draft.itemSize.trim().toUpperCase();
-      finalRows = [
-        {
-          itemSize: sizeUpper,
-          itemName: `${catName} ${sizeUpper}`.trim(),
-          availableQty: Number(draft.availableQty),
-          dailyRate: Number(draft.dailyRate),
-          unitWeightKg: draft.unitWeightKg ? Number(draft.unitWeightKg) : 0,
-          unitValue: draft.unitValue ? Number(draft.unitValue) : 0,
-          runningLengthMode: isRunningLength,
-          lengthMtr: isRunningLength ? Number(draft.lengthMtr) : null,
-        },
-      ];
+    if (finalRows.length === 0 && draft.itemSize.trim()) {
+      if (isDuplicateDraft) {
+        showTopToast('error', `Duplicate item: "${previewKey}" already exists in Stock Sheet / Godown.`);
+        return;
+      }
+      if (canAdd) {
+        const sizeUpper = draft.itemSize.trim().toUpperCase();
+        finalRows = [
+          {
+            itemSize: sizeUpper,
+            itemName: `${catName} ${sizeUpper}`.trim(),
+            availableQty: Number(draft.availableQty),
+            dailyRate: Number(draft.dailyRate),
+            unitWeightKg: draft.unitWeightKg ? Number(draft.unitWeightKg) : 0,
+            unitValue: draft.unitValue ? Number(draft.unitValue) : 0,
+            runningLengthMode: isRunningLength,
+            lengthMtr: isRunningLength ? Number(draft.lengthMtr) : null,
+          },
+        ];
+      }
     }
     if (finalRows.length === 0) {
-      alert('Fill size details and click ADD first.');
+      showTopToast('warning', 'Fill size details and click ADD first.');
       return;
     }
-    await onSubmit('/api/company/inventory/batch', 'POST', {
-      category: category?.name || catName,
-      items: finalRows,
-    });
+    for (const r of finalRows) {
+      const k = normalizeItemKeyLocal(r.itemName);
+      if ((inventory || []).some((it) => normalizeItemKeyLocal(it.itemName) === k)) {
+        showTopToast('error', `Duplicate item: "${k}" already exists in Stock Sheet / Godown.`);
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      await onSubmit('/api/company/inventory/batch', 'POST', {
+        category: category?.name || catName,
+        items: finalRows,
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -938,14 +974,21 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
         <button
           type="submit"
           form="add-sizes-form"
-          className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer"
+          disabled={saving || isDuplicateDraft}
+          className="bg-[#2c4762] hover:bg-[#1f3448] disabled:opacity-60 text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer"
         >
-          SAVE NOW
+          {saving ? 'SAVING...' : 'SAVE NOW'}
         </button>
       }
     >
       <form id="add-sizes-form" onSubmit={handleSave} className="space-y-4">
         <p className="text-xs text-slate-600">Fill details and click add button.</p>
+
+        {isDuplicateDraft && (
+          <div className="px-3 py-2 rounded border border-red-300 bg-red-50 text-red-700 text-xs font-bold">
+            Duplicate item: &ldquo;{previewKey}&rdquo; already exists in Stock Sheet / Godown. Please use a different size/name.
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -955,7 +998,9 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
               placeholder="e.g. 2M"
               value={draft.itemSize}
               onChange={(e) => setDraft({ ...draft, itemSize: e.target.value.toUpperCase() })}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm uppercase"
+              className={`w-full px-3 py-2 border rounded-[4px] text-sm uppercase ${
+                isDuplicateDraft ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+              }`}
             />
           </div>
           <div>
@@ -1096,7 +1141,7 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
 /* ============================================================================
  * 5. EDIT INVENTORY ITEM MODAL ("Edit Item In <Category>")
  * ==========================================================================*/
-export function EditInventoryItemModal({ item, onClose, onSubmit }) {
+export function EditInventoryItemModal({ item, inventory = [], onClose, onSubmit }) {
   const catName = String(item?.category || '').trim().toUpperCase();
   const rawCat = String(item?.category || '');
   const rawName = String(item?.itemName || '');
@@ -1117,24 +1162,42 @@ export function EditInventoryItemModal({ item, onClose, onSubmit }) {
     unitValue: String(item?.unitValue ?? 0),
     description: item?.description || '',
   });
+  const [saving, setSaving] = useState(false);
 
   const computedName = form.itemSize.trim() ? `${catName} ${form.itemSize.trim().toUpperCase()}` : catName;
+  const computedKey = normalizeItemKeyLocal(computedName);
+  const isDuplicateEdit = Boolean(
+    form.itemSize.trim() &&
+      (inventory || []).some(
+        (it) => it.id !== item?.id && normalizeItemKeyLocal(it.itemName) === computedKey
+      )
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
+    if (isDuplicateEdit) {
+      showTopToast('error', `Duplicate item: "${computedKey}" already exists in Stock Sheet / Godown.`);
+      return;
+    }
     const sizeUpper = form.itemSize.trim().toUpperCase();
-    await onSubmit(`/api/company/inventory/${item.id}`, 'PUT', {
-      category: rawCat || catName,
-      itemSize: sizeUpper,
-      itemName: `${catName} ${sizeUpper}`.trim(),
-      availableQty: Number(form.availableQty),
-      unitWeightKg: Number(form.unitWeightKg || 0),
-      dailyRate: Number(form.dailyRate || 0),
-      unitValue: Number(form.unitValue || 0),
-      runningLengthMode: form.runningLengthMode,
-      lengthMtr: form.runningLengthMode && form.lengthMtr ? Number(form.lengthMtr) : null,
-      description: form.description,
-    });
+    setSaving(true);
+    try {
+      await onSubmit(`/api/company/inventory/${item.id}`, 'PUT', {
+        category: rawCat || catName,
+        itemSize: sizeUpper,
+        itemName: `${catName} ${sizeUpper}`.trim(),
+        availableQty: Number(form.availableQty),
+        unitWeightKg: Number(form.unitWeightKg || 0),
+        dailyRate: Number(form.dailyRate || 0),
+        unitValue: Number(form.unitValue || 0),
+        runningLengthMode: form.runningLengthMode,
+        lengthMtr: form.runningLengthMode && form.lengthMtr ? Number(form.lengthMtr) : null,
+        description: form.description,
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -1146,9 +1209,10 @@ export function EditInventoryItemModal({ item, onClose, onSubmit }) {
         <button
           type="submit"
           form="edit-item-form"
-          className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer"
+          disabled={saving || isDuplicateEdit}
+          className="bg-[#2c4762] hover:bg-[#1f3448] disabled:opacity-60 text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer"
         >
-          EDIT ITEM
+          {saving ? 'SAVING...' : 'EDIT ITEM'}
         </button>
       }
     >
@@ -1156,6 +1220,12 @@ export function EditInventoryItemModal({ item, onClose, onSubmit }) {
         <p className="text-xs text-amber-600 font-medium">
           Please enter item size only in below field. Item name will be automcatically created.
         </p>
+
+        {isDuplicateEdit && (
+          <div className="px-3 py-2 rounded border border-red-300 bg-red-50 text-red-700 text-xs font-bold">
+            Duplicate item: &ldquo;{computedKey}&rdquo; already exists in Stock Sheet / Godown.
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -1165,7 +1235,9 @@ export function EditInventoryItemModal({ item, onClose, onSubmit }) {
               required
               value={form.itemSize}
               onChange={(e) => setForm({ ...form, itemSize: e.target.value.toUpperCase() })}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm uppercase"
+              className={`w-full px-3 py-2 border rounded-[4px] text-sm uppercase ${
+                isDuplicateEdit ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+              }`}
             />
           </div>
           <div>

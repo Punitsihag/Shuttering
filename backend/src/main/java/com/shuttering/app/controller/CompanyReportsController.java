@@ -914,9 +914,15 @@ public class CompanyReportsController {
             }
             String[] cols = trimmed.split(",");
             if (target.equals("INVENTORY") && cols.length >= 2) {
+                String cleanName = cols[0].trim().toUpperCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
+                boolean exists = inventoryRepository.findByCompanyIdOrderByIdAsc(company.getId()).stream()
+                        .anyMatch(it -> it.getItemName() != null && it.getItemName().trim().toUpperCase(java.util.Locale.ROOT).replaceAll("\\s+", " ").equals(cleanName));
+                if (exists) {
+                    continue;
+                }
                 InventoryItem item = InventoryItem.builder()
                         .company(company)
-                        .itemName(cols[0].trim().toUpperCase(java.util.Locale.ROOT))
+                        .itemName(cleanName)
                         .category(cols[1].trim())
                         .availableQty(cols.length > 2 ? parseIntSafe(cols[2], 0) : 0)
                         .unitWeightKg(cols.length > 3 ? parseDoubleSafe(cols[3], 10.0) : 10.0)

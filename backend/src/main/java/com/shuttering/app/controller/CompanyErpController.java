@@ -846,7 +846,16 @@ public class CompanyErpController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Category and at least one item size are required.");
         }
         List<InventoryDto> saved = new ArrayList<>();
+        java.util.Set<String> seenInBatch = new java.util.HashSet<>();
         for (InventoryRequest line : req.items()) {
+            String candidateName = !isBlank(line.itemName())
+                    ? line.itemName().trim()
+                    : (!isBlank(line.itemSize()) ? req.category().trim() + " " + line.itemSize().trim() : "");
+            String normKey = normalizeItemKey(candidateName);
+            if (!normKey.isEmpty() && !seenInBatch.add(normKey)) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Duplicate item: \"" + normKey + "\" is listed more than once.");
+            }
             InventoryRequest enriched = new InventoryRequest(
                     line.itemName(), line.itemSize(), req.category(), line.availableQty(),
                     line.unitWeightKg(), line.dailyRate(), line.unitValue(),
@@ -871,12 +880,13 @@ public class CompanyErpController {
         if (req.itemSize() != null) {
             item.setItemSize(req.itemSize().trim());
             if (!isBlank(req.itemSize())) {
-                item.setItemName(item.getCategory() + " " + req.itemSize().trim());
+                item.setItemName((item.getCategory() + " " + req.itemSize().trim()).toUpperCase(java.util.Locale.ROOT));
             }
         }
         if (!isBlank(req.itemName()) && isBlank(req.itemSize())) {
-            item.setItemName(req.itemName().trim());
+            item.setItemName(req.itemName().trim().toUpperCase(java.util.Locale.ROOT));
         }
+        assertNoDuplicateInventoryItem(companyId, item.getItemName(), item.getId());
         if (req.availableQty() != null && req.availableQty() >= 0) item.setAvailableQty(req.availableQty());
         if (req.unitWeightKg() != null && req.unitWeightKg() >= 0) item.setUnitWeightKg(req.unitWeightKg());
         if (req.dailyRate() != null) item.setDailyRate(req.dailyRate());
@@ -897,9 +907,7 @@ public class CompanyErpController {
         Long companyId = requireCompany(user).getId();
         InventoryItem item = inventoryRepository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Inventory item not found."));
-        List<Challan> linkedChallans = challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId).stream()
-                .filter(c -> c.getInventoryItem() != null && id.equals(c.getInventoryItem().getId()))
-                .toList();
+        List<Challan> linkedChallans = challanRepository.findByCompanyIdAndInventoryItemId(companyId, id);
         List<VendorChallan> linkedVendorChallans = vendorChallanRepository.findByCompanyIdAndInventoryItemId(companyId, id);
         if (!force && (item.getIssuedQty() > 0 || !linkedChallans.isEmpty() || !linkedVendorChallans.isEmpty())) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
@@ -910,7 +918,7 @@ public class CompanyErpController {
         }
         stockTxRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
         vendorChallanRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
-        for (Challan c : linkedChallans) challanRepository.delete(c);
+        if (!linkedChallans.isEmpty()) challanRepository.deleteAll(linkedChallans);
         dailyStockEntryRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
         productionRecordRepository.deleteByCompanyIdAndInventoryItemId(companyId, id);
         inventoryRepository.flush();
@@ -2476,18 +2484,36 @@ public class CompanyErpController {
         );
     }
 
+    private static String normalizeItemKey(String raw) {
+        if (raw == null) return "";
+        return raw.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
+    }
+
+    private void assertNoDuplicateInventoryItem(Long companyId, String rawItemName, Long excludeId) {
+        String key = normalizeItemKey(rawItemName);
+        if (key.isEmpty()) return;
+        for (InventoryItem existing : inventoryRepository.findByCompanyIdOrderByIdAsc(companyId)) {
+            if (excludeId != null && excludeId.equals(existing.getId())) continue;
+            if (key.equals(normalizeItemKey(existing.getItemName()))) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Duplicate item: \"" + key + "\" already exists in Stock Sheet / Godown.");
+            }
+        }
+    }
+
     private InventoryItem buildAndSaveInventoryItem(ShutteringCompany company, InventoryRequest req) {
         if (req == null || isBlank(req.category())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Category is required.");
         }
         String category = req.category().trim();
-        String size = nvl(req.itemSize());
-        String fullName = !isBlank(req.itemName())
+        String size = nvl(req.itemSize()).trim().toUpperCase(java.util.Locale.ROOT);
+        String fullName = (!isBlank(req.itemName())
                 ? req.itemName().trim()
-                : (!size.isEmpty() ? category + " " + size : "");
+                : (!size.isEmpty() ? category + " " + size : "")).toUpperCase(java.util.Locale.ROOT);
         if (isBlank(fullName)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Item size or name is required.");
         }
+        assertNoDuplicateInventoryItem(company.getId(), fullName, null);
         int avail = req.availableQty() != null ? req.availableQty() : 0;
         double wt = req.unitWeightKg() != null ? req.unitWeightKg() : 0.0;
         if (avail < 0 || wt < 0) {

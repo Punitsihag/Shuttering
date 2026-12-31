@@ -28,6 +28,7 @@ import { useBranding } from '../context/BrandingContext';
 import { SIDEBAR_TASK_MAP, hasTaskPermission } from '../constants/taskPermissions';
 import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
 import DashboardHomeView from '../components/dashboard/DashboardHomeView';
+import TopToastHost, { showTopToast } from '../components/dashboard/TopToast';
 import { CoreActionModal } from '../components/dashboard/CoreModals';
 import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
 import { BulkInvoicesView } from '../components/dashboard/BulkInvoicesView';
@@ -176,21 +177,23 @@ export default function DashboardPage() {
   const [pwdMsg, setPwdMsg] = useState('');
   const [pwdErr, setPwdErr] = useState('');
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       let activeUser = getStoredUser();
-      try {
-        const freshProfile = await apiRequest('/api/company/profile');
-        if (freshProfile) {
-          const token = localStorage.getItem('shuttering_jwt_token');
-          saveAuthSession({ token, user: freshProfile });
-          setUser(freshProfile);
-          activeUser = freshProfile;
+      if (!silent) {
+        try {
+          const freshProfile = await apiRequest('/api/company/profile');
+          if (freshProfile) {
+            const token = localStorage.getItem('shuttering_jwt_token');
+            saveAuthSession({ token, user: freshProfile });
+            setUser(freshProfile);
+            activeUser = freshProfile;
+          }
+        } catch {
+          // Ignore profile refresh failure if offline
         }
-      } catch {
-        // Ignore profile refresh failure if offline
       }
 
       const safeGet = async (url, taskKey, fallback = []) => {
@@ -644,12 +647,55 @@ export default function DashboardPage() {
     }
   };
 
+  const refreshInventoryOnly = async () => {
+    const upperItem = (row) =>
+      row && row.itemName != null
+        ? {
+            ...row,
+            itemName: String(row.itemName).toUpperCase(),
+            ...(row.itemSize != null ? { itemSize: String(row.itemSize).toUpperCase() } : {}),
+          }
+        : row;
+    try {
+      const [invRes, catsRes] = await Promise.all([
+        apiRequest('/api/company/inventory'),
+        apiRequest('/api/company/item-categories'),
+      ]);
+      setInventory((invRes || []).map(upperItem));
+      setItemCategories(catsRes || []);
+    } catch {
+      // Fallback silently if offline
+    }
+  };
+
   const handleModalSubmit = async (url, method, body) => {
     try {
       const opts = method === 'DELETE'
         ? { method }
         : { method, body: JSON.stringify(body) };
-      await apiRequest(url, opts);
+      const res = await apiRequest(url, opts);
+
+      const upperRow = (row) =>
+        row && row.itemName != null
+          ? {
+              ...row,
+              itemName: String(row.itemName).toUpperCase(),
+              ...(row.itemSize != null ? { itemSize: String(row.itemSize).toUpperCase() } : {}),
+            }
+          : row;
+
+      const isInvWrite = url.startsWith('/api/company/inventory');
+      const isCatWrite = url.startsWith('/api/company/item-categories');
+
+      if (isInvWrite && method === 'PUT' && res?.id) {
+        const updated = upperRow(res);
+        setInventory((prev) => prev.map((it) => (it.id === updated.id ? { ...it, ...updated } : it)));
+      } else if (isInvWrite && method === 'POST' && Array.isArray(res)) {
+        setInventory((prev) => [...prev, ...res.map(upperRow)]);
+      } else if (isInvWrite && method === 'POST' && res?.id) {
+        setInventory((prev) => [...prev, upperRow(res)]);
+      }
+
       setModalType(null);
       setSpModal(null);
       setInvModal(null);
@@ -659,16 +705,43 @@ export default function DashboardPage() {
       setEditingCategory(null);
       setSizingCategory(null);
       setEditingItem(null);
-      await loadAll();
+
+      const label =
+        isInvWrite
+          ? method === 'PUT'
+            ? 'Item updated successfully!'
+            : method === 'DELETE'
+            ? 'Item deleted successfully!'
+            : 'Item saved successfully!'
+          : isCatWrite
+          ? method === 'PUT'
+            ? 'Category updated successfully!'
+            : 'Category saved successfully!'
+          : method === 'PUT'
+          ? 'Updated successfully!'
+          : method === 'DELETE'
+          ? 'Deleted successfully!'
+          : 'Saved successfully!';
+      showTopToast('success', label);
+
+      if (isInvWrite || isCatWrite) {
+        // Fast targeted refresh in background so UI responds instantly
+        refreshInventoryOnly();
+      } else {
+        loadAll({ silent: true });
+      }
       if (REPORT_VIEWS.has(activeView)) {
-        await loadReports();
+        loadReports();
       }
       if (activeView === 'item-history' && itemHistoryData?.item?.id) {
-        const refreshed = await apiRequest(`/api/company/inventory/${itemHistoryData.item.id}/history`);
-        setItemHistoryData(refreshed);
+        apiRequest(`/api/company/inventory/${itemHistoryData.item.id}/history`)
+          .then((refreshed) => setItemHistoryData(refreshed))
+          .catch(() => {});
       }
+      return true;
     } catch (err) {
-      alert(err.message);
+      showTopToast('error', err.message || 'Request failed.');
+      return false;
     }
   };
 
@@ -676,10 +749,19 @@ export default function DashboardPage() {
 
   const handleDeleteWithForce = async (baseUrl, confirmText) => {
     if (confirmText && !window.confirm(confirmText)) return;
+    const invMatch = String(baseUrl || '').match(/^\/api\/company\/inventory\/(\d+)(?:\?|$)/);
+    const invId = invMatch ? Number(invMatch[1]) : null;
     try {
-      await apiRequest(baseUrl, { method: 'DELETE' });
-      await loadAll();
-      if (REPORT_VIEWS.has(activeView)) await loadReports();
+      const res = await apiRequest(baseUrl, { method: 'DELETE' });
+      if (invId != null) {
+        setInventory((prev) => prev.filter((it) => it.id !== invId));
+        showTopToast('success', res?.message || 'Item deleted successfully!');
+        refreshInventoryOnly();
+      } else {
+        showTopToast('success', res?.message || 'Deleted successfully!');
+        loadAll({ silent: true });
+      }
+      if (REPORT_VIEWS.has(activeView)) loadReports();
     } catch (err) {
       const msg = String(err?.message || 'Delete failed.');
       if (canForceDelete && /force\s*delete|linked|cannot delete/i.test(msg)) {
@@ -689,14 +771,18 @@ export default function DashboardPage() {
         if (!proceed) return;
         try {
           const sep = baseUrl.includes('?') ? '&' : '?';
-          await apiRequest(`${baseUrl}${sep}force=true`, { method: 'DELETE' });
-          await loadAll();
-          if (REPORT_VIEWS.has(activeView)) await loadReports();
+          const res2 = await apiRequest(`${baseUrl}${sep}force=true`, { method: 'DELETE' });
+          if (invId != null) {
+            setInventory((prev) => prev.filter((it) => it.id !== invId));
+          }
+          showTopToast('success', res2?.message || 'Force-deleted successfully!');
+          loadAll({ silent: true });
+          if (REPORT_VIEWS.has(activeView)) loadReports();
         } catch (err2) {
-          alert(err2.message || 'Force delete failed.');
+          showTopToast('error', err2.message || 'Force delete failed.');
         }
       } else {
-        alert(msg);
+        showTopToast('error', msg);
       }
     }
   };
@@ -855,6 +941,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#f3f6fb] flex">
+      <TopToastHost />
       {/* Desktop Sidebar */}
       <aside className="hidden md:block w-60 shrink-0">
         <div className="w-60 h-screen sticky top-0">{sidebarNav}</div>
@@ -1317,7 +1404,7 @@ export default function DashboardPage() {
                   inventory={inventory}
                   logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
                   onBack={() => setActiveView('godown-stock')}
-                  onInventoryChanged={loadAll}
+                  onInventoryChanged={refreshInventoryOnly}
                   onGoToProduction={() => setActiveView('production-log')}
                   onEditItem={(itemId) => {
                     const found = inventory.find((x) => x.id === itemId);
@@ -1336,7 +1423,7 @@ export default function DashboardPage() {
                   inventory={inventory}
                   logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
                   onBack={() => setActiveView('daily-godown-stock')}
-                  onInventoryChanged={loadAll}
+                  onInventoryChanged={refreshInventoryOnly}
                 />
               )}
 
@@ -1711,6 +1798,7 @@ export default function DashboardPage() {
         <AddCategorySizesModal
           key={`sizes-${sizingCategory.name}`}
           category={sizingCategory}
+          inventory={inventory}
           onClose={() => {
             setInvModal(null);
             setSizingCategory(null);
@@ -1723,6 +1811,7 @@ export default function DashboardPage() {
         <EditInventoryItemModal
           key={`edit-item-${editingItem.id}`}
           item={editingItem}
+          inventory={inventory}
           onClose={() => {
             setInvModal(null);
             setEditingItem(null);

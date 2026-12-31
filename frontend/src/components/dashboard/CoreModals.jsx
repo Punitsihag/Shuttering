@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
+import { showTopToast } from './TopToast';
 
 export function Modal({ title, onClose, children }) {
   return (
@@ -302,8 +303,15 @@ export function CoreActionModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            const norm = (v) => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
+            const candidate = norm(stockForm.itemName);
+            if ((inventory || []).some((it) => norm(it.itemName) === candidate)) {
+              showTopToast('error', `Duplicate item: "${candidate}" already exists in Stock Sheet / Godown.`);
+              return;
+            }
             onSubmit('/api/company/inventory', 'POST', {
               ...stockForm,
+              itemName: candidate,
               availableQty: Number(stockForm.availableQty),
               unitWeightKg: Number(stockForm.unitWeightKg),
               dailyRate: Number(stockForm.dailyRate),

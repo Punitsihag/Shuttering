@@ -28,6 +28,7 @@ import {
   parseDailyStockExcelFile,
 } from '../../utils/exportUtils';
 import { apiRequest } from '../../api/client';
+import { showTopToast } from './TopToast';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 
 function localIsoDate(d = new Date()) {
@@ -75,6 +76,7 @@ export function DailyGodownStockView({
 
   const showMsg = (type, text) => {
     setToast({ type, text });
+    showTopToast(type, text);
     setTimeout(() => setToast(null), 5000);
   };
 
@@ -228,8 +230,8 @@ export function DailyGodownStockView({
       setSheet(updated);
       setEdits({});
       setRunningInEdit(null);
-      if (onInventoryChanged) await onInventoryChanged();
       showMsg('success', `Saved daily godown stock for ${formatReportDate(stockDate)}. Closing stock will auto-open on ${formatReportDate(addDays(stockDate, 1))}.`);
+      if (onInventoryChanged) Promise.resolve(onInventoryChanged()).catch(() => {});
     } catch (err) {
       showMsg('error', err.message || 'Failed to save daily stock.');
     } finally {
@@ -289,11 +291,26 @@ export function DailyGodownStockView({
     if (!canDeleteItems) return;
     if (!window.confirm(`Delete "${item.itemName}" from the Stock Sheet & Godown?`)) return;
     setDeleting(true);
+    const removeLocally = (id) => {
+      setSheet((prev) => {
+        if (!prev?.sections) return prev;
+        return {
+          ...prev,
+          sections: prev.sections
+            .map((sec) => ({
+              ...sec,
+              items: (sec.items || []).filter((x) => x.inventoryItemId !== id),
+            }))
+            .filter((sec) => (sec.items || []).length > 0),
+        };
+      });
+    };
     try {
       await apiRequest(`/api/company/inventory/${item.inventoryItemId}`, { method: 'DELETE' });
+      removeLocally(item.inventoryItemId);
       showMsg('success', `Deleted "${item.itemName}" from the Stock Sheet.`);
-      if (onInventoryChanged) await onInventoryChanged();
-      await loadSheet(stockDate);
+      if (onInventoryChanged) Promise.resolve(onInventoryChanged()).catch(() => {});
+      loadSheet(stockDate);
     } catch (err) {
       const msg = String(err?.message || 'Failed to delete item.');
       if (canForceDelete && /force\s*delete|linked|cannot delete/i.test(msg)) {
@@ -306,9 +323,10 @@ export function DailyGodownStockView({
         }
         try {
           await apiRequest(`/api/company/inventory/${item.inventoryItemId}?force=true`, { method: 'DELETE' });
+          removeLocally(item.inventoryItemId);
           showMsg('success', `Force-deleted "${item.itemName}" and its linked entries.`);
-          if (onInventoryChanged) await onInventoryChanged();
-          await loadSheet(stockDate);
+          if (onInventoryChanged) Promise.resolve(onInventoryChanged()).catch(() => {});
+          loadSheet(stockDate);
         } catch (err2) {
           showMsg('error', err2.message || 'Force delete failed.');
         }
@@ -890,6 +908,7 @@ export function ProductionLogView({
 
   const showMsg = (type, text) => {
     setToast({ type, text });
+    showTopToast(type, text);
     setTimeout(() => setToast(null), 4000);
   };
 
