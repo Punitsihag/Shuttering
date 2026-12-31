@@ -19,6 +19,7 @@ import { apiRequest } from '../../api/client';
 import { formatLookupAddress } from '../../utils/gstinHelper';
 import { compareChallanNumberDesc } from '../../utils/challanExport';
 import GstinLookupInput from './GstinLookupInput';
+import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
 
 const DATE_PRESETS = [
   'This Month', 'Previous Month', 'Last 1 Month', 'Last 3 Months',
@@ -467,23 +468,16 @@ function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDele
     }))
   );
   const [saving, setSaving] = useState(false);
+  const [showDupNotice, setShowDupNotice] = useState(false);
 
   const duplicateChallan = useMemo(() => {
-    const q = header.challanNumber.trim().toLowerCase();
-    if (!q) return null;
-    return (allChallans || []).find(
-      (c) => !lineIds.has(c.id) && String(c.challanNumber || '').trim().toLowerCase() === q
-    ) || null;
-  }, [allChallans, header.challanNumber, lineIds]);
+    return isDuplicateChallanEntry(allChallans, header.challanNumber, header.challanDate, {
+      excludeIds: lineIds,
+      matchType: first.type,
+    });
+  }, [allChallans, header.challanNumber, header.challanDate, lineIds, first.type]);
 
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (duplicateChallan) {
-      const proceed = window.confirm(
-        `Duplicate Challan No. "${header.challanNumber.trim()}" already exists for ${duplicateChallan.partyName || 'another party'} (${duplicateChallan.challanDate || ''}). Save anyway?`
-      );
-      if (!proceed) return;
-    }
+  const performSave = async () => {
     setSaving(true);
     try {
       const estValNum = header.estimateValue !== '' ? Number(header.estimateValue) : null;
@@ -510,12 +504,22 @@ function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDele
           ratePerDay: Number(row.ratePerDay || 0),
         });
       }
+      setShowDupNotice(false);
       onClose();
     } catch (err) {
       alert(err.message || 'Failed to update challan.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (duplicateChallan) {
+      setShowDupNotice(true);
+      return;
+    }
+    await performSave();
   };
 
   const handleRemoveLine = async (rowId) => {
@@ -555,7 +559,7 @@ function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDele
               />
               {duplicateChallan && (
                 <div className="mt-1 text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
-                  Duplicate Challan No. exists ({duplicateChallan.partyName || 'Party'}, {duplicateChallan.challanDate || '—'})
+                  Duplicate! Same Challan No. &amp; Date exists ({duplicateChallan.partyName || 'Party'}, {duplicateChallan.challanDate || '—'})
                 </div>
               )}
             </div>
@@ -787,6 +791,17 @@ function EditChallanModal({ lines, allChallans = [], onClose, onSaveLine, onDele
           </div>
         </form>
       </div>
+      <DuplicateChallanNoticeModal
+        open={Boolean(showDupNotice && duplicateChallan)}
+        challanNumber={header.challanNumber.trim()}
+        challanDate={header.challanDate}
+        existingLabel={duplicateChallan?.partyName || duplicateChallan?.siteName || '—'}
+        entityKind="Party"
+        confirmLabel="I want to add this challan"
+        submitting={saving}
+        onCancel={() => setShowDupNotice(false)}
+        onConfirm={performSave}
+      />
     </div>
   );
 }

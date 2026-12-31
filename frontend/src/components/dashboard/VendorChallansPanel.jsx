@@ -14,6 +14,7 @@ import { buildVendorChallanExport, compareChallanNumberDesc, exportChallanExcel,
 import { hasTaskPermission } from '../../constants/taskPermissions';
 import { formatLookupAddress } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
+import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
 
 const TYPE_META = {
   PURCHASE: { label: 'Purchased Material', docTitle: 'PURCHASED MATERIAL', prefix: 'PC-', badge: 'bg-blue-100 text-blue-800' },
@@ -307,6 +308,7 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
   const [draftRate, setDraftRate] = useState('');
   const [rows, setRows] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [pendingDupRows, setPendingDupRows] = useState(null);
 
   const addLine = () => {
     const inv = inventory.find((i) => String(i.id) === draftItemId);
@@ -321,32 +323,10 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
   };
 
   const duplicateVendorChallan = useMemo(() => {
-    const num = challanNumber.trim().toLowerCase();
-    if (!num) return null;
-    return (existingChallans || []).find(
-      (c) => String(c.challanNumber || '').trim().toLowerCase() === num
-    ) || null;
-  }, [challanNumber, existingChallans]);
+    return isDuplicateChallanEntry(existingChallans, challanNumber, challanDate, { matchType: type });
+  }, [existingChallans, challanNumber, challanDate, type]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    let finalRows = [...rows];
-    if (finalRows.length === 0 && draftItemId && Number(draftQty) > 0) {
-      const inv = inventory.find((i) => String(i.id) === draftItemId);
-      if (inv) {
-        finalRows = [{ inventoryItemId: inv.id, itemName: inv.itemName, quantity: Number(draftQty), ratePerUnit: Number(draftRate || 0) }];
-      }
-    }
-    if (finalRows.length === 0) {
-      alert('Please add at least one item.');
-      return;
-    }
-    if (duplicateVendorChallan) {
-      const proceed = window.confirm(
-        `DUPLICATE ENTRY WARNING!\n\nChallan No. "${challanNumber.trim()}" already exists in ${meta.label}.\nExisting Vendor: ${duplicateVendorChallan.vendorName || '—'}\nExisting Date: ${duplicateVendorChallan.challanDate || '—'}\n\nDo you still want to save this duplicate challan?`
-      );
-      if (!proceed) return;
-    }
+  const performSave = async (finalRows) => {
     setSaving(true);
     try {
       await apiRequest('/api/company/vendor-challans/batch', {
@@ -371,12 +351,33 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
         }),
       });
       await onSaved();
+      setPendingDupRows(null);
       onClose();
     } catch (err) {
       alert(err.message);
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    let finalRows = [...rows];
+    if (finalRows.length === 0 && draftItemId && Number(draftQty) > 0) {
+      const inv = inventory.find((i) => String(i.id) === draftItemId);
+      if (inv) {
+        finalRows = [{ inventoryItemId: inv.id, itemName: inv.itemName, quantity: Number(draftQty), ratePerUnit: Number(draftRate || 0) }];
+      }
+    }
+    if (finalRows.length === 0) {
+      alert('Please add at least one item.');
+      return;
+    }
+    if (duplicateVendorChallan) {
+      setPendingDupRows(finalRows);
+      return;
+    }
+    await performSave(finalRows);
   };
 
   return (
@@ -456,7 +457,7 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
               />
               {duplicateVendorChallan && (
                 <div className="mt-1 px-2 py-1 rounded bg-red-50 border border-red-300 text-[10px] font-bold text-red-700 leading-tight">
-                  Duplicate! Already used by {duplicateVendorChallan.vendorName || '—'} ({duplicateVendorChallan.challanDate || '—'}).
+                  Duplicate! Same Challan No. &amp; Date already used by {duplicateVendorChallan.vendorName || '—'} ({duplicateVendorChallan.challanDate || '—'}).
                 </div>
               )}
             </div>
@@ -532,6 +533,17 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
           </div>
         </form>
       </div>
+      <DuplicateChallanNoticeModal
+        open={Boolean(pendingDupRows && duplicateVendorChallan)}
+        challanNumber={challanNumber.trim()}
+        challanDate={challanDate}
+        existingLabel={duplicateVendorChallan?.vendorName || '—'}
+        entityKind="Vendor"
+        confirmLabel="I want to add this challan"
+        submitting={saving}
+        onCancel={() => setPendingDupRows(null)}
+        onConfirm={() => performSave(pendingDupRows || [])}
+      />
     </div>
   );
 }
@@ -580,23 +592,16 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
     }))
   );
   const [saving, setSaving] = useState(false);
+  const [showDupNotice, setShowDupNotice] = useState(false);
 
   const duplicateChallan = useMemo(() => {
-    const q = header.challanNumber.trim().toLowerCase();
-    if (!q) return null;
-    return (existingChallans || []).find(
-      (c) => !lineIds.has(c.id) && String(c.challanNumber || '').trim().toLowerCase() === q
-    ) || null;
-  }, [existingChallans, header.challanNumber, lineIds]);
+    return isDuplicateChallanEntry(existingChallans, header.challanNumber, header.challanDate, {
+      excludeIds: lineIds,
+      matchType: type,
+    });
+  }, [existingChallans, header.challanNumber, header.challanDate, lineIds, type]);
 
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (duplicateChallan) {
-      const proceed = window.confirm(
-        `Duplicate ${meta.label} Challan No. "${header.challanNumber.trim()}" already exists for ${duplicateChallan.vendorName || 'another vendor'} (${duplicateChallan.challanDate || ''}). Save anyway?`
-      );
-      if (!proceed) return;
-    }
+  const performSave = async () => {
     setSaving(true);
     try {
       const estValNum = header.estimateValue !== '' ? Number(header.estimateValue) : null;
@@ -625,12 +630,22 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
         });
       }
       await onSaved();
+      setShowDupNotice(false);
       onClose();
     } catch (err) {
       alert(err.message || 'Failed to update vendor challan.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (duplicateChallan) {
+      setShowDupNotice(true);
+      return;
+    }
+    await performSave();
   };
 
   const handleDeleteLine = async (rowId) => {
@@ -663,7 +678,7 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
               <input type="text" required value={header.challanNumber} onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })} className={`w-full px-2.5 py-1.5 border rounded font-mono font-bold bg-white ${duplicateChallan ? 'border-red-500 ring-1 ring-red-300' : 'border-slate-300'}`} />
               {duplicateChallan && (
                 <div className="mt-1 text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 rounded px-2 py-0.5">
-                  Duplicate Challan No. exists ({duplicateChallan.vendorName || 'Vendor'}, {duplicateChallan.challanDate || '—'})
+                  Duplicate! Same Challan No. &amp; Date exists ({duplicateChallan.vendorName || 'Vendor'}, {duplicateChallan.challanDate || '—'})
                 </div>
               )}
             </div>
@@ -763,6 +778,17 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
           </div>
         </form>
       </div>
+      <DuplicateChallanNoticeModal
+        open={Boolean(showDupNotice && duplicateChallan)}
+        challanNumber={header.challanNumber.trim()}
+        challanDate={header.challanDate}
+        existingLabel={duplicateChallan?.vendorName || '—'}
+        entityKind="Vendor"
+        confirmLabel="I want to add this challan"
+        submitting={saving}
+        onCancel={() => setShowDupNotice(false)}
+        onConfirm={performSave}
+      />
     </div>
   );
 }

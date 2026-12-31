@@ -3,6 +3,7 @@ import { RefreshCw, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { formatLookupAddress } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
+import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
 
 function nowDateTimeLocal() {
   const d = new Date();
@@ -186,6 +187,12 @@ function MultiChallanModal({
   const [challanNumber, setChallanNumber] = useState(() =>
     isTransfer ? '' : suggestNextChallanNo(modalType, challans, settings)
   );
+  const [challanDate, setChallanDate] = useState(() => {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  });
+  const [pendingDupRows, setPendingDupRows] = useState(null);
   const [draftItemId, setDraftItemId] = useState('');
   const [draftQty, setDraftQty] = useState('');
   const [draftExtra, setDraftExtra] = useState(''); // Rate, Excess Quantity, or Total Cost
@@ -209,12 +216,9 @@ function MultiChallanModal({
   const [submitting, setSubmitting] = useState(false);
 
   const duplicateChallan = useMemo(() => {
-    const num = challanNumber.trim().toLowerCase();
-    if (!num || isTransfer) return null;
-    return (challans || []).find(
-      (c) => String(c.challanNumber || '').trim().toLowerCase() === num
-    ) || null;
-  }, [challanNumber, challans, isTransfer]);
+    if (isTransfer) return null;
+    return isDuplicateChallanEntry(challans, challanNumber, challanDate, { matchType: config.type });
+  }, [challans, challanNumber, challanDate, isTransfer, config.type]);
 
   // Auto-fill Place of Supply from selected site (still freely editable separately from Party Bill To)
   useEffect(() => {
@@ -347,12 +351,14 @@ function MultiChallanModal({
     }
 
     if (duplicateChallan) {
-      const proceed = window.confirm(
-        `DUPLICATE ENTRY WARNING!\n\nChallan No. "${challanNumber.trim()}" already exists.\nExisting Party: ${duplicateChallan.partyName || '—'}\nExisting Date: ${duplicateChallan.challanDate || '—'}\n\nDo you still want to save this duplicate challan?`
-      );
-      if (!proceed) return;
+      setPendingDupRows(finalRows);
+      return;
     }
 
+    await performSubmit(finalRows);
+  };
+
+  const performSubmit = async (finalRows) => {
     setSubmitting(true);
     try {
       if (isTransfer) {
@@ -376,6 +382,7 @@ function MultiChallanModal({
           siteId: Number(siteId),
           type: config.type,
           challanNumber: challanNumber.trim() || undefined,
+          challanDate: challanDate || undefined,
           items: finalRows.map((r) => ({
             inventoryItemId: r.inventoryItemId,
             quantity: r.quantity,
@@ -399,12 +406,14 @@ function MultiChallanModal({
           timeSlot,
         });
       }
+      setPendingDupRows(null);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
+    <>
     <ActionDialogShell
       title={config.title}
       maxWidth="max-w-[950px]"
@@ -453,9 +462,9 @@ function MultiChallanModal({
           />
         )}
 
-        {/* Prominent Manual Challan No. / HSN / Cartage / Estimate Value / Kata Parchi Weight Strip */}
+        {/* Prominent Manual Challan No. / Date / HSN / Cartage / Estimate Value / Kata Parchi Weight Strip */}
         {!isTransfer && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 bg-slate-50 border border-slate-200 rounded-[6px] p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 bg-slate-50 border border-slate-200 rounded-[6px] p-3">
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">
                 Challan No. ({isReceive || isExcess ? 'RH-001' : isLost ? 'LC-001' : 'IH-001'})
@@ -471,9 +480,20 @@ function MultiChallanModal({
               />
               {duplicateChallan && (
                 <div className="mt-1 px-2 py-1 rounded bg-red-50 border border-red-300 text-[10px] font-bold text-red-700 leading-tight">
-                  Duplicate! Already used by {duplicateChallan.partyName || '—'} ({duplicateChallan.challanDate || '—'}).
+                  Duplicate! Same Challan No. &amp; Date already used by {duplicateChallan.partyName || '—'} ({duplicateChallan.challanDate || '—'}).
                 </div>
               )}
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Challan Date</label>
+              <input
+                type="date"
+                value={challanDate}
+                onChange={(e) => setChallanDate(e.target.value)}
+                className={`w-full px-3 py-2 border rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4] ${
+                  duplicateChallan ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                }`}
+              />
             </div>
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">HSN Code</label>
@@ -778,6 +798,18 @@ function MultiChallanModal({
         </div>
       </form>
     </ActionDialogShell>
+    <DuplicateChallanNoticeModal
+      open={Boolean(pendingDupRows && duplicateChallan)}
+      challanNumber={challanNumber.trim()}
+      challanDate={challanDate}
+      existingLabel={duplicateChallan?.partyName || duplicateChallan?.siteName || '—'}
+      entityKind="Party"
+      confirmLabel="I want to add this challan"
+      submitting={submitting}
+      onCancel={() => setPendingDupRows(null)}
+      onConfirm={() => performSubmit(pendingDupRows || [])}
+    />
+    </>
   );
 }
 
