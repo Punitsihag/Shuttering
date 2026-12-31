@@ -550,7 +550,7 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
   );
 }
 
-function EditVendorChallanModal({ lines, type, vendors = [], parties = [], existingChallans = [], settings, user, onClose, onSaved }) {
+function EditVendorChallanModal({ lines, type, vendors = [], parties = [], inventory = [], existingChallans = [], settings, user, onClose, onSaved }) {
   const first = lines[0] || {};
   const meta = TYPE_META[type] || TYPE_META.PURCHASE;
   const lineIds = useMemo(() => new Set(lines.map((l) => l.id)), [lines]);
@@ -588,13 +588,37 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
   const [itemRows, setItemRows] = useState(() =>
     lines.map((l) => ({
       id: l.id,
+      inventoryItemId: l.inventoryItemId,
       itemName: l.itemName,
       quantity: l.quantity,
       ratePerUnit: l.ratePerUnit ?? 0,
+      isNew: false,
     }))
   );
+  const [draftItemId, setDraftItemId] = useState('');
+  const [draftQty, setDraftQty] = useState('');
+  const [draftRate, setDraftRate] = useState('');
   const [saving, setSaving] = useState(false);
   const [dupMatch, setDupMatch] = useState(null);
+
+  const handleAddNewLine = () => {
+    const inv = inventory.find((i) => String(i.id) === String(draftItemId));
+    if (!inv || Number(draftQty) <= 0) return;
+    setItemRows((prev) => [
+      ...prev,
+      {
+        id: `new-${Date.now()}-${Math.random()}`,
+        inventoryItemId: inv.id,
+        itemName: inv.itemName,
+        quantity: Number(draftQty),
+        ratePerUnit: Number(draftRate || 0),
+        isNew: true,
+      },
+    ]);
+    setDraftItemId('');
+    setDraftQty('');
+    setDraftRate('');
+  };
 
   const checkDuplicate = () => {
     if (saving) return null;
@@ -605,19 +629,45 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
   };
 
   const performSave = async () => {
+    let allRows = [...itemRows];
+    if (draftItemId && Number(draftQty) > 0) {
+      const inv = inventory.find((i) => String(i.id) === String(draftItemId));
+      if (inv) {
+        allRows.push({
+          id: `new-${Date.now()}-${Math.random()}`,
+          inventoryItemId: inv.id,
+          itemName: inv.itemName,
+          quantity: Number(draftQty),
+          ratePerUnit: Number(draftRate || 0),
+          isNew: true,
+        });
+      }
+    }
+    const existingRows = allRows.filter((r) => !r.isNew);
+    const newRows = allRows.filter((r) => r.isNew);
+    if (allRows.length === 0) {
+      alert('Please keep or add at least one item.');
+      return;
+    }
+
     setSaving(true);
     try {
       const estValNum = header.estimateValue !== '' ? Number(header.estimateValue) : null;
       const estWtNum = header.estimateWeight !== '' ? Number(header.estimateWeight) : null;
-      for (let i = 0; i < itemRows.length; i += 1) {
-        const row = itemRows[i];
+      const finalChallanNo = header.challanNumber.trim() || first.challanNumber;
+      const finalDate = header.challanDate || first.challanDate;
+      const finalHsn = header.hsnCode.trim() || '730890';
+      const finalTransport = header.transportCharge === '' ? 0 : Number(header.transportCharge);
+
+      for (let i = 0; i < existingRows.length; i += 1) {
+        const row = existingRows[i];
         await apiRequest(`/api/company/vendor-challans/${row.id}`, {
           method: 'PUT',
           body: JSON.stringify({
-            challanNumber: header.challanNumber.trim() || first.challanNumber,
-            challanDate: header.challanDate || first.challanDate,
-            hsnCode: header.hsnCode.trim() || '730890',
-            transportCharge: i === 0 ? (header.transportCharge === '' ? 0 : Number(header.transportCharge)) : 0,
+            challanNumber: finalChallanNo,
+            challanDate: finalDate,
+            hsnCode: finalHsn,
+            transportCharge: i === 0 ? finalTransport : 0,
             estimateValue: estValNum,
             estimateWeight: estWtNum,
             vehicleNo: header.vehicleNo,
@@ -632,6 +682,36 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
           }),
         });
       }
+
+      if (newRows.length > 0) {
+        await apiRequest('/api/company/vendor-challans/batch', {
+          method: 'POST',
+          body: JSON.stringify({
+            vendorId: first.vendorId ? Number(first.vendorId) : null,
+            vendorName: first.vendorName || addrs.billToName || 'Vendor',
+            challanType: type,
+            returnSourceType: header.returnSourceType,
+            challanNumber: finalChallanNo,
+            challanDate: finalDate,
+            hsnCode: finalHsn,
+            transportCharge: existingRows.length === 0 ? finalTransport : 0,
+            estimateValue: estValNum,
+            estimateWeight: estWtNum,
+            vehicleNo: header.vehicleNo,
+            transporterName: header.transporterName,
+            driverMobile: header.driverMobile,
+            ewayBillNo: header.ewayBillNo,
+            notes: header.notes,
+            ...addrs,
+            items: newRows.map((r) => ({
+              inventoryItemId: r.inventoryItemId,
+              quantity: Number(r.quantity),
+              ratePerUnit: Number(r.ratePerUnit || 0),
+            })),
+          }),
+        });
+      }
+
       setDupMatch(null);
       onClose();
       onSaved();
@@ -652,11 +732,15 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
     await performSave();
   };
 
-  const handleDeleteLine = async (rowId) => {
+  const handleDeleteLine = async (row) => {
+    if (row.isNew) {
+      setItemRows((prev) => prev.filter((r) => r.id !== row.id));
+      return;
+    }
     if (!window.confirm('Delete this line item from the vendor challan and restore godown stock?')) return;
     try {
-      await apiRequest(`/api/company/vendor-challans/${rowId}`, { method: 'DELETE' });
-      const next = itemRows.filter((r) => r.id !== rowId);
+      await apiRequest(`/api/company/vendor-challans/${row.id}`, { method: 'DELETE' });
+      const next = itemRows.filter((r) => r.id !== row.id);
       await onSaved();
       if (next.length === 0) onClose();
       else setItemRows(next);
@@ -722,6 +806,56 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
             </div>
           )}
 
+          {/* Add Missing Item Builder */}
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-3 space-y-2">
+            <div className="text-[11px] font-bold text-emerald-900 uppercase">+ Add Forgotten Item to This Challan</div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+              <div className="sm:col-span-5">
+                <label className="block text-[11px] font-semibold mb-1">Choose Item</label>
+                <SearchableItemSelect
+                  items={inventory}
+                  value={draftItemId}
+                  onChange={setDraftItemId}
+                  placeholder="Search item... (e.g. 24)"
+                  inputClassName="rounded py-1.5 text-xs"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-semibold mb-1">Qty (PCS)</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={draftQty}
+                  onChange={(e) => setDraftQty(e.target.value)}
+                  placeholder="Qty"
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white text-xs"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-semibold mb-1">Rate (₹)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={draftRate}
+                  onChange={(e) => setDraftRate(e.target.value)}
+                  placeholder="Rate"
+                  className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white text-xs"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={handleAddNewLine}
+                  disabled={!draftItemId || Number(draftQty) <= 0}
+                  className="w-full h-[32px] bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white rounded font-bold text-xs cursor-pointer"
+                >
+                  + Add
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div className="border border-slate-200 rounded-lg overflow-hidden">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#2c4762] text-white uppercase text-[10px] font-bold">
@@ -734,8 +868,15 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {itemRows.map((r, idx) => (
-                  <tr key={r.id}>
-                    <td className="px-3 py-2 font-semibold">{r.itemName}</td>
+                  <tr key={r.id} className={r.isNew ? 'bg-emerald-50/40' : ''}>
+                    <td className="px-3 py-2 font-semibold">
+                      {r.itemName}
+                      {r.isNew && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9.5px] font-bold">
+                          NEW
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-1.5">
                       <input
                         type="number"
@@ -757,7 +898,7 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], exist
                       />
                     </td>
                     <td className="px-3 py-1.5 text-right">
-                      <button type="button" onClick={() => handleDeleteLine(r.id)} className="text-red-600 hover:bg-red-50 p-1 rounded cursor-pointer">
+                      <button type="button" onClick={() => handleDeleteLine(r)} className="text-red-600 hover:bg-red-50 p-1 rounded cursor-pointer">
                         <Trash2 size={14} />
                       </button>
                     </td>
@@ -1067,6 +1208,7 @@ export default function VendorChallansPanel({
           type={type}
           vendors={vendors}
           parties={parties}
+          inventory={inventory}
           existingChallans={list}
           settings={settings}
           user={user}

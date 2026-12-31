@@ -1406,6 +1406,17 @@ export default function DashboardPage() {
                         }
                       : undefined
                   }
+                  onAddChallanLines={
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                      ? async (payload) => {
+                          await apiRequest('/api/company/challans/batch', {
+                            method: 'POST',
+                            body: JSON.stringify(payload),
+                          });
+                          await loadAll();
+                        }
+                      : undefined
+                  }
                   onDeleteChallanLine={
                     hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
                       ? async (id) => {
