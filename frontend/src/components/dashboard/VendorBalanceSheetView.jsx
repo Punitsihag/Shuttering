@@ -87,6 +87,10 @@ export default function VendorBalanceSheetView({
           challanDate: editingRow.challanDate,
           quantity: Number(editingRow.quantity),
           ratePerUnit: Number(editingRow.ratePerUnit || 0),
+          estimateValue:
+            editingRow.estimateValue !== '' && editingRow.estimateValue != null
+              ? Number(editingRow.estimateValue)
+              : null,
           estimateWeight: editingRow.estimateWeight !== '' && editingRow.estimateWeight != null ? Number(editingRow.estimateWeight) : null,
           vehicleNo: editingRow.vehicleNo || '',
           transporterName: editingRow.transporterName || '',
@@ -1011,7 +1015,49 @@ export default function VendorBalanceSheetView({
               <label className="block"><span className="font-bold">Date</span><input type="date" value={editingRow.challanDate || ''} onChange={(e) => setEditingRow({ ...editingRow, challanDate: e.target.value })} className="w-full mt-1 px-2.5 py-1.5 border border-slate-300 rounded" /></label>
               <label className="block"><span className="font-bold">Qty (PCS)</span><input type="number" min="1" required value={editingRow.quantity ?? ''} onChange={(e) => setEditingRow({ ...editingRow, quantity: e.target.value })} className="w-full mt-1 px-2.5 py-1.5 border border-slate-300 rounded" /></label>
               <label className="block"><span className="font-bold">Rate (₹)</span><input type="number" min="0" step="0.01" value={editingRow.ratePerUnit ?? ''} onChange={(e) => setEditingRow({ ...editingRow, ratePerUnit: e.target.value })} className="w-full mt-1 px-2.5 py-1.5 border border-slate-300 rounded" /></label>
-              <label className="block"><span className="font-bold">Kata Wt (KG)</span><input type="number" min="0" step="0.01" value={editingRow.estimateWeight ?? ''} onChange={(e) => setEditingRow({ ...editingRow, estimateWeight: e.target.value })} className="w-full mt-1 px-2.5 py-1.5 border border-slate-300 rounded" /></label>
+              <label className="block">
+                <span className="font-bold">Kata Wt (KG)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={editingRow.estimateWeight ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (String(editingRow.challanType || '').toUpperCase() === 'RENTAL_IN') {
+                      let nextEst = editingRow.estimateValue;
+                      if (val === '') {
+                        nextEst = '';
+                      } else {
+                        const wt = Number(val);
+                        if (Number.isFinite(wt) && wt >= 0) {
+                          nextEst = String(Math.round(wt * 82.6 * 100) / 100);
+                        }
+                      }
+                      setEditingRow({ ...editingRow, estimateWeight: val, estimateValue: nextEst });
+                    } else {
+                      setEditingRow({ ...editingRow, estimateWeight: val });
+                    }
+                  }}
+                  className="w-full mt-1 px-2.5 py-1.5 border border-slate-300 rounded"
+                />
+              </label>
+              <label className="block">
+                <span className="font-bold">
+                  Estimate Value (₹)
+                  {String(editingRow.challanType || '').toUpperCase() === 'RENTAL_IN' && (
+                    <span className="ml-1 text-[10px] font-semibold text-blue-700">(Auto: Wt × 82.6)</span>
+                  )}
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={editingRow.estimateValue ?? ''}
+                  onChange={(e) => setEditingRow({ ...editingRow, estimateValue: e.target.value })}
+                  className="w-full mt-1 px-2.5 py-1.5 border border-slate-300 rounded"
+                />
+              </label>
               <label className="block"><span className="font-bold">Vehicle No.</span><input type="text" value={editingRow.vehicleNo || ''} onChange={(e) => setEditingRow({ ...editingRow, vehicleNo: e.target.value })} className="w-full mt-1 px-2.5 py-1.5 border border-slate-300 rounded" /></label>
             </div>
             <label className="block"><span className="font-bold">Driver / Notes</span><input type="text" value={editingRow.notes || ''} onChange={(e) => setEditingRow({ ...editingRow, notes: e.target.value })} className="w-full mt-1 px-2.5 py-1.5 border border-slate-300 rounded" /></label>

@@ -475,12 +475,35 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
               <input type="number" min="0" step="0.01" value={cartage} onChange={(e) => setCartage(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <label className="block text-xs font-bold mb-1">Estimate Value (₹)</label>
-              <input type="number" min="0" step="0.01" value={estimateValue} onChange={(e) => setEstimateValue(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+              <label className="block text-xs font-bold mb-1">
+                Estimate Value (₹)
+                {type === 'RENTAL_IN' && <span className="ml-1 text-[10px] font-semibold text-blue-700">(Auto: Wt × 82.6)</span>}
+              </label>
+              <input type="number" min="0" step="0.01" placeholder={type === 'RENTAL_IN' ? 'Auto from Kata Wt × 82.6' : ''} value={estimateValue} onChange={(e) => setEstimateValue(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
               <label className="block text-xs font-bold mb-1">Kata Parchi Wt (KG)</label>
-              <input type="number" min="0" step="0.01" value={estimateWeight} onChange={(e) => setEstimateWeight(e.target.value)} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={estimateWeight}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setEstimateWeight(val);
+                  if (type === 'RENTAL_IN') {
+                    if (val === '') {
+                      setEstimateValue('');
+                    } else {
+                      const wt = Number(val);
+                      if (Number.isFinite(wt) && wt >= 0) {
+                        setEstimateValue(String(Math.round(wt * 82.6 * 100) / 100));
+                      }
+                    }
+                  }
+                }}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+              />
             </div>
           </div>
 
@@ -807,12 +830,38 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], inven
               <input type="number" min="0" step="0.01" value={header.transportCharge} onChange={(e) => setHeader({ ...header, transportCharge: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
-              <label className="block font-bold mb-1">Estimate Value (₹)</label>
-              <input type="number" min="0" step="0.01" value={header.estimateValue} onChange={(e) => setHeader({ ...header, estimateValue: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+              <label className="block font-bold mb-1">
+                Estimate Value (₹)
+                {type === 'RENTAL_IN' && <span className="ml-1 text-[10px] font-semibold text-blue-700">(Auto: Wt × 82.6)</span>}
+              </label>
+              <input type="number" min="0" step="0.01" placeholder={type === 'RENTAL_IN' ? 'Auto from Kata Wt × 82.6' : ''} value={header.estimateValue} onChange={(e) => setHeader({ ...header, estimateValue: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
               <label className="block font-bold mb-1">Kata Parchi Wt (KG)</label>
-              <input type="number" min="0" step="0.01" value={header.estimateWeight} onChange={(e) => setHeader({ ...header, estimateWeight: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={header.estimateWeight}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (type === 'RENTAL_IN') {
+                    let nextEst = header.estimateValue;
+                    if (val === '') {
+                      nextEst = '';
+                    } else {
+                      const wt = Number(val);
+                      if (Number.isFinite(wt) && wt >= 0) {
+                        nextEst = String(Math.round(wt * 82.6 * 100) / 100);
+                      }
+                    }
+                    setHeader({ ...header, estimateWeight: val, estimateValue: nextEst });
+                  } else {
+                    setHeader({ ...header, estimateWeight: val });
+                  }
+                }}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
+              />
             </div>
           </div>
 

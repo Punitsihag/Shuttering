@@ -519,12 +519,15 @@ function MultiChallanModal({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Estimate Value (₹)</label>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">
+                Estimate Value (₹)
+                {isIssue && <span className="ml-1 text-[10px] font-semibold text-blue-700">(Auto: Wt × 82.6)</span>}
+              </label>
               <input
                 type="number"
                 min="0"
                 step="0.01"
-                placeholder="Manual value"
+                placeholder={isIssue ? 'Auto from Kata Wt × 82.6' : 'Manual value'}
                 value={estimateValue}
                 onChange={(e) => setEstimateValue(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
@@ -538,7 +541,20 @@ function MultiChallanModal({
                 step="0.01"
                 placeholder="Kata parchi weight"
                 value={estimateWeight}
-                onChange={(e) => setEstimateWeight(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setEstimateWeight(val);
+                  if (isIssue) {
+                    if (val === '') {
+                      setEstimateValue('');
+                    } else {
+                      const wt = Number(val);
+                      if (Number.isFinite(wt) && wt >= 0) {
+                        setEstimateValue(String(Math.round(wt * 82.6 * 100) / 100));
+                      }
+                    }
+                  }
+                }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
               />
             </div>

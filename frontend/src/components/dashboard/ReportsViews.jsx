@@ -688,12 +688,15 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Estimate Value (₹)</label>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">
+                Estimate Value (₹)
+                {isIssue && <span className="ml-1 text-[10px] font-semibold text-blue-700">(Auto: Wt × 82.6)</span>}
+              </label>
               <input
                 type="number"
                 min="0"
                 step="0.01"
-                placeholder="Manual value"
+                placeholder={isIssue ? 'Auto from Kata Wt × 82.6' : 'Manual value'}
                 value={header.estimateValue}
                 onChange={(e) => setHeader({ ...header, estimateValue: e.target.value })}
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
@@ -707,7 +710,23 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
                 step="0.01"
                 placeholder="Manual Kata weight"
                 value={header.estimateWeight}
-                onChange={(e) => setHeader({ ...header, estimateWeight: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (isIssue) {
+                    let nextEst = header.estimateValue;
+                    if (val === '') {
+                      nextEst = '';
+                    } else {
+                      const wt = Number(val);
+                      if (Number.isFinite(wt) && wt >= 0) {
+                        nextEst = String(Math.round(wt * 82.6 * 100) / 100);
+                      }
+                    }
+                    setHeader({ ...header, estimateWeight: val, estimateValue: nextEst });
+                  } else {
+                    setHeader({ ...header, estimateWeight: val });
+                  }
+                }}
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
               />
             </div>
