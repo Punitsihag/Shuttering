@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { exportBrandedPdf } from '../../utils/exportUtils';
+import { exportBrandedPdf, exportPartiesExcel, exportPartiesPdf } from '../../utils/exportUtils';
 import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
   Copy,
   Edit2,
+  FileSpreadsheet,
   FileText,
   Filter,
   Plus,
@@ -582,27 +583,41 @@ export function SitesView({
  * 2. PARTIES VIEW (Parties Alt+F3 — /management/customers)
  * ==========================================================================*/
 export function PartiesView({
-  parties,
+  parties = [],
+  logoUrl,
   onBack,
   onOpenAddParty,
   onEditParty,
   onDeleteParty,
   onDeleteAllParties,
+  onTogglePartyStatus,
 }) {
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | ACTIVE | INACTIVE
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
 
+  const counts = useMemo(() => {
+    const total = parties.length;
+    const active = parties.filter((p) => p?.active !== false).length;
+    return { total, active, inactive: total - active };
+  }, [parties]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return parties;
-    return parties.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
+    return parties.filter((p) => {
+      const isActive = p?.active !== false;
+      if (statusFilter === 'ACTIVE' && !isActive) return false;
+      if (statusFilter === 'INACTIVE' && isActive) return false;
+      if (!q) return true;
+      return (
+        String(p.name || '').toLowerCase().includes(q) ||
         (p.phone || '').includes(q) ||
+        (p.gstin || '').toLowerCase().includes(q) ||
         (p.billingAddress || p.address || '').toLowerCase().includes(q)
-    );
-  }, [parties, search]);
+      );
+    });
+  }, [parties, search, statusFilter]);
 
   const paginated = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
 
@@ -618,12 +633,39 @@ export function PartiesView({
           >
             <ArrowLeft size={18} />
           </button>
-          <h1 className="text-[25px] font-bold leading-[1.2] text-[#223354]">
-            {filtered.length} Parties
-          </h1>
+          <div>
+            <h1 className="text-[25px] font-bold leading-[1.2] text-[#223354]">
+              {counts.total} Parties
+            </h1>
+            <div className="flex items-center gap-2 mt-0.5 text-xs font-semibold">
+              <span className="text-emerald-700">{counts.active} Active</span>
+              <span className="text-slate-300">&bull;</span>
+              <span className="text-rose-700">{counts.inactive} Inactive</span>
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            title="Download Parties Excel (.xlsx)"
+            aria-label="Download Parties Excel"
+            onClick={() => exportPartiesExcel(filtered, statusFilter)}
+            className="h-[40px] px-3.5 bg-[#15803d] hover:bg-[#166534] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileSpreadsheet size={15} />
+            Excel
+          </button>
+          <button
+            type="button"
+            title="Download Parties PDF"
+            aria-label="Download Parties PDF"
+            onClick={() => exportPartiesPdf(filtered, statusFilter, logoUrl)}
+            className="h-[40px] px-3.5 bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText size={15} />
+            PDF
+          </button>
           <input
             type="text"
             placeholder="Search (Ctrl+F)"
@@ -632,14 +674,14 @@ export function PartiesView({
               setSearch(e.target.value);
               setPage(0);
             }}
-            className="px-[14px] py-[8.5px] text-[15px] bg-white border border-slate-300 rounded-[4px] w-48 sm:w-56 focus:outline-none focus:border-[#314d67]"
+            className="px-[14px] py-[8.5px] text-[15px] bg-white border border-slate-300 rounded-[4px] w-44 sm:w-52 focus:outline-none focus:border-[#314d67]"
           />
           {onDeleteAllParties && (
             <button
               type="button"
               disabled={(parties || []).length === 0}
               onClick={onDeleteAllParties}
-              className="h-[41.5px] px-4 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 font-bold text-[13px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
+              className="h-[41.5px] px-3.5 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 font-bold text-[13px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
             >
               <Trash2 size={15} />
               DELETE ALL
@@ -650,13 +692,38 @@ export function PartiesView({
               type="button"
               aria-label="Add Party (Ctrl+N)"
               onClick={onOpenAddParty}
-              className="w-[180px] h-[41.5px] bg-[#37a239] hover:bg-[#2e8b30] text-white font-bold text-[14px] px-[20px] py-[8px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
+              className="h-[41.5px] bg-[#37a239] hover:bg-[#2e8b30] text-white font-bold text-[14px] px-[18px] py-[8px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
             >
               <Plus size={16} />
               ADD PARTY
             </button>
           )}
         </div>
+      </div>
+
+      {/* Status Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {[
+          { id: 'ALL', label: `All (${counts.total})`, activeCls: 'bg-[#0b2c59] text-white' },
+          { id: 'ACTIVE', label: `Active (${counts.active})`, activeCls: 'bg-emerald-600 text-white' },
+          { id: 'INACTIVE', label: `Inactive (${counts.inactive})`, activeCls: 'bg-rose-600 text-white' },
+        ].map((chip) => (
+          <button
+            key={chip.id}
+            type="button"
+            onClick={() => {
+              setStatusFilter(chip.id);
+              setPage(0);
+            }}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+              statusFilter === chip.id
+                ? chip.activeCls
+                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {chip.label}
+          </button>
+        ))}
       </div>
 
       <div className="bg-white rounded-[4px] border border-black/8 overflow-hidden shadow-xs">
@@ -666,14 +733,17 @@ export function PartiesView({
               <tr className="h-[52px] bg-[#314d67] text-white text-[13px] font-semibold">
                 <th className="px-4 py-2 border-r border-[#cccccc]/40">Party ID</th>
                 <th className="px-4 py-2 border-r border-[#cccccc]/40">Party Name</th>
+                <th className="px-4 py-2 border-r border-[#cccccc]/40 text-center">Status</th>
                 <th className="px-4 py-2 border-r border-[#cccccc]/40">Mobile Number</th>
                 <th className="px-4 py-2 border-r border-[#cccccc]/40">Address</th>
                 {(onEditParty || onDeleteParty) && <th className="px-4 py-2 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
-              {paginated.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50">
+              {paginated.length > 0 ? paginated.map((p) => {
+                const isActive = p?.active !== false;
+                return (
+                <tr key={p.id} className={isActive ? 'hover:bg-slate-50' : 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/70'}>
                   <td className="px-4 py-3 font-mono text-xs font-bold">
                     {p.partyCode || p.id}
                   </td>
@@ -684,6 +754,33 @@ export function PartiesView({
                         ? 'Unregistered (URP)'
                         : p.gstin || 'Registered'}
                     </div>
+                  </td>
+                  <td className="px-4 py-3 text-center whitespace-nowrap">
+                    <button
+                      type="button"
+                      disabled={!onTogglePartyStatus}
+                      onClick={() => onTogglePartyStatus && onTogglePartyStatus(p, !isActive)}
+                      title={onTogglePartyStatus ? (isActive ? 'Click to mark Inactive' : 'Click to mark Active') : (isActive ? 'Active' : 'Inactive')}
+                      aria-label={`Toggle ${p.name} ${isActive ? 'Inactive' : 'Active'}`}
+                      className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                        isActive
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                      } ${onTogglePartyStatus ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
+                    >
+                      <span
+                        className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                          isActive ? 'bg-emerald-500' : 'bg-slate-300'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                            isActive ? 'translate-x-3.5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </span>
+                      {isActive ? 'Active' : 'Inactive'}
+                    </button>
                   </td>
                   <td className="px-4 py-3 text-sm">{p.phone || '—'}</td>
                   <td className="px-4 py-3 text-xs text-slate-600">
@@ -714,7 +811,14 @@ export function PartiesView({
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              }) : (
+                <tr>
+                  <td colSpan={onEditParty || onDeleteParty ? 6 : 5} className="px-4 py-8 text-center text-sm text-slate-500">
+                    No parties found.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

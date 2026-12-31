@@ -99,9 +99,36 @@ export function DailyGodownStockView({
     }
   }, []);
 
+  const prevChallansSigRef = useRef(null);
+  const challansSig = useMemo(() => {
+    let qtySum = 0;
+    let idSum = 0;
+    for (const c of challans || []) {
+      const t = String(c?.type || '').toUpperCase();
+      if (t === 'ISSUE' || t === 'RECEIVE' || t === 'RECEIVE_EXCESS') {
+        qtySum += Number(c?.quantity || 0);
+        idSum += Number(c?.id || 0);
+      }
+    }
+    return `${(challans || []).length}:${qtySum}:${idSum}`;
+  }, [challans]);
+
   useEffect(() => {
     loadSheet(stockDate);
   }, [stockDate, loadSheet]);
+
+  useEffect(() => {
+    if (prevChallansSigRef.current === null) {
+      prevChallansSigRef.current = challansSig;
+      return;
+    }
+    if (prevChallansSigRef.current !== challansSig) {
+      prevChallansSigRef.current = challansSig;
+      apiRequest(`/api/company/godown-daily?date=${encodeURIComponent(stockDate)}`)
+        .then((data) => setSheet(data))
+        .catch(() => {});
+    }
+  }, [challansSig, stockDate]);
 
   const updateRowField = (item, field, rawVal) => {
     const val = Math.max(0, Math.floor(Number(rawVal) || 0));

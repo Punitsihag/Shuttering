@@ -238,7 +238,8 @@ public class AdminController {
         List<PartyDto> parties = partyEntities.stream().map(p -> new PartyDto(
                 p.getId(), p.getPartyCode(), p.getGstRegistrationType(), p.getGstin(), p.getPan(),
                 p.getName(), p.getBillingAddress(), p.getBillingAddressLine2(), p.getPlace(), p.getPincode(),
-                p.getState(), p.getPhone(), p.getEmail(), p.getAddress(), p.getCity(), p.getNotes(), p.getCreatedAt()
+                p.getState(), p.getPhone(), p.getEmail(), p.getAddress(), p.getCity(), p.getNotes(), p.getCreatedAt(),
+                p.getActive() == null || Boolean.TRUE.equals(p.getActive())
         )).toList();
 
         List<VendorDto> vendors = vendorEntities.stream().map(v -> new VendorDto(
@@ -246,7 +247,8 @@ public class AdminController {
                 v.getAddress(), v.getAddressLine2(), v.getPlace(), v.getPincode(), v.getState(),
                 v.getPhone(), v.getNotes(), v.getCreatedAt(),
                 v.getShipName(), v.getShipAddress(), v.getShipAddressLine2(),
-                v.getShipPlace(), v.getShipPincode(), v.getShipState(), v.getShipGstin()
+                v.getShipPlace(), v.getShipPincode(), v.getShipState(), v.getShipGstin(),
+                v.getActive() == null || Boolean.TRUE.equals(v.getActive())
         )).toList();
 
         List<ChallanDto> challans = challanEntities.stream().map(c -> new ChallanDto(

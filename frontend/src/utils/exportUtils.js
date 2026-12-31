@@ -1134,3 +1134,458 @@ export async function parseDailyStockExcelFile(file) {
 
   return { items, runningMaterialIn, sheetName: ws.name };
 }
+
+function isEntityActive(row) {
+  return row?.active !== false;
+}
+
+function formatPartyAddress(p) {
+  return [p?.billingAddress || p?.address, p?.billingAddressLine2, p?.place || p?.city, p?.state, p?.pincode]
+    .filter(Boolean)
+    .join(', ');
+}
+
+function formatVendorBillAddress(v) {
+  return [v?.address, v?.addressLine2, v?.place, v?.state, v?.pincode]
+    .filter(Boolean)
+    .join(', ');
+}
+
+function formatVendorShipAddress(v) {
+  return [v?.shipAddress, v?.shipAddressLine2, v?.shipPlace, v?.shipState, v?.shipPincode]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * Branded Parties Directory Excel (.xlsx) showing ONLY party details + Total / Active / Inactive counts.
+ */
+export async function exportPartiesExcel(parties = [], filterLabel = 'ALL') {
+  const ExcelJS = (await import('exceljs')).default;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = EXPORT_COMPANY_NAME;
+  workbook.created = new Date();
+
+  const today = new Date().toISOString().slice(0, 10);
+  const ws = workbook.addWorksheet('Parties Directory');
+  const headers = [
+    'S.NO',
+    'PARTY ID',
+    'PARTY NAME',
+    'STATUS',
+    'MOBILE NUMBER',
+    'GST TYPE',
+    'GSTIN',
+    'PAN',
+    'ADDRESS',
+    'STATE',
+    'PINCODE',
+  ];
+
+  const bannerEnd = await addBrandedExcelBanner(
+    workbook,
+    ws,
+    headers.length,
+    `PARTIES DIRECTORY (${filterLabel}) — PARTY COUNT & DETAILS ONLY`,
+    today
+  );
+
+  const list = Array.isArray(parties) ? parties : [];
+  const totalCount = list.length;
+  const activeCount = list.filter(isEntityActive).length;
+  const inactiveCount = totalCount - activeCount;
+
+  const summaryRow = bannerEnd;
+  const headerRowNum = bannerEnd + 2;
+  const firstDataRow = headerRowNum + 1;
+  const lastDataRow = headerRowNum + totalCount;
+
+  const statusRange = lastDataRow >= firstDataRow ? `D${firstDataRow}:D${lastDataRow}` : null;
+  const nameRange = lastDataRow >= firstDataRow ? `C${firstDataRow}:C${lastDataRow}` : null;
+
+  ws.getRow(summaryRow).height = 24;
+  const kpiCells = [
+    { from: 'A', to: 'C', label: 'TOTAL PARTIES', val: nameRange ? { formula: `COUNTA(${nameRange})`, result: totalCount } : 0, bg: 'FFDBEAFE', fg: 'FF01276B', valCol: 'D' },
+    { from: 'E', to: 'F', label: 'ACTIVE PARTIES', val: statusRange ? { formula: `COUNTIF(${statusRange},"ACTIVE")`, result: activeCount } : 0, bg: 'FFDCFCE7', fg: 'FF166534', valCol: 'G' },
+    { from: 'H', to: 'J', label: 'INACTIVE PARTIES', val: statusRange ? { formula: `COUNTIF(${statusRange},"INACTIVE")`, result: inactiveCount } : 0, bg: 'FFFEE2E2', fg: 'FF991B1B', valCol: 'K' },
+  ];
+  for (const k of kpiCells) {
+    ws.mergeCells(`${k.from}${summaryRow}:${k.to}${summaryRow}`);
+    const lbl = ws.getCell(`${k.from}${summaryRow}`);
+    lbl.value = k.label;
+    lbl.font = { name: 'Calibri', size: 10, bold: true, color: { argb: k.fg } };
+    lbl.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: k.bg } };
+    lbl.alignment = { horizontal: 'center', vertical: 'middle' };
+    applyThinBorder(lbl, '94A3B8');
+
+    const vc = ws.getCell(`${k.valCol}${summaryRow}`);
+    vc.value = k.val;
+    vc.numFmt = '#,##0';
+    vc.font = { name: 'Calibri', size: 12, bold: true, color: { argb: k.fg } };
+    vc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: k.bg } };
+    vc.alignment = { horizontal: 'center', vertical: 'middle' };
+    applyThinBorder(vc, '94A3B8');
+  }
+
+  const hRow = ws.getRow(headerRowNum);
+  hRow.height = 24;
+  headers.forEach((h, i) => {
+    const c = hRow.getCell(i + 1);
+    c.value = h;
+    c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF01276B' } };
+    c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    applyThinBorder(c, '0F172A');
+  });
+
+  list.forEach((p, idx) => {
+    const active = isEntityActive(p);
+    const r = ws.getRow(firstDataRow + idx);
+    r.height = 20;
+    const vals = [
+      idx + 1,
+      p.partyCode || p.id || '',
+      String(p.name || '').toUpperCase(),
+      active ? 'ACTIVE' : 'INACTIVE',
+      p.phone || '',
+      p.gstRegistrationType === 'UNREGISTERED' ? 'URP' : 'REGISTERED',
+      p.gstin || '',
+      p.pan || '',
+      formatPartyAddress(p),
+      p.state || '',
+      p.pincode || '',
+    ];
+    vals.forEach((v, ci) => {
+      const cell = r.getCell(ci + 1);
+      cell.value = v;
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        bold: ci === 2 || ci === 3,
+        color: { argb: ci === 3 ? (active ? 'FF166534' : 'FF991B1B') : 'FF0F172A' },
+      };
+      if (ci === 3) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: active ? 'FFDCFCE7' : 'FFFEE2E2' } };
+      }
+      cell.alignment = { horizontal: ci <= 1 || ci === 3 ? 'center' : 'left', vertical: 'middle', wrapText: ci === 8 };
+      applyThinBorder(cell, 'CBD5E1');
+    });
+  });
+
+  [7, 10, 30, 12, 16, 13, 18, 13, 38, 16, 10].forEach((w, i) => {
+    ws.getColumn(i + 1).width = w;
+  });
+
+  const buf = await workbook.xlsx.writeBuffer();
+  triggerWorkbookDownload(buf, `SKYWINN-PARTIES-LIST-${today}.xlsx`);
+}
+
+/**
+ * Branded Parties Directory PDF showing ONLY party details + Total / Active / Inactive counts.
+ */
+export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = '') {
+  const win = window.open('', '_blank', 'width=1100,height=780');
+  if (!win) return;
+
+  const list = Array.isArray(parties) ? parties : [];
+  const totalCount = list.length;
+  const activeCount = list.filter(isEntityActive).length;
+  const inactiveCount = totalCount - activeCount;
+  const formattedDate = formatReportDate();
+  const logoSrc = resolvePdfLogoUrl(logoUrl);
+
+  const rowsHtml = list.length > 0
+    ? list.map((p, idx) => {
+        const active = isEntityActive(p);
+        return `<tr>
+          <td class="num">${idx + 1}</td>
+          <td class="num">${escapeHtml(p.partyCode || p.id || '')}</td>
+          <td class="bold">${escapeHtml(String(p.name || '').toUpperCase())}</td>
+          <td class="status"><span class="${active ? 'badge-active' : 'badge-inactive'}">${active ? 'ACTIVE' : 'INACTIVE'}</span></td>
+          <td>${escapeHtml(p.phone || '—')}</td>
+          <td>${escapeHtml(p.gstRegistrationType === 'UNREGISTERED' ? 'Unregistered' : (p.gstin || 'Registered'))}</td>
+          <td>${escapeHtml(formatPartyAddress(p) || '—')}</td>
+        </tr>`;
+      }).join('')
+    : '<tr><td colspan="7" style="text-align:center;padding:18px;color:#64748b;">No parties found.</td></tr>';
+
+  win.document.write(`<!doctype html>
+<html><head><meta charset="utf-8" /><title>${escapeHtml(EXPORT_COMPANY_NAME)} - Parties List</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Arial, sans-serif; color: #0f172a; padding: 18px; font-size: 11px; }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #01276b; padding-bottom: 10px; margin-bottom: 14px; }
+  .left { display: flex; align-items: center; gap: 12px; }
+  .logo { height: 50px; width: auto; object-fit: contain; }
+  .brand { font-size: 18px; font-weight: 800; color: #01276b; }
+  .title { font-size: 12px; color: #475569; margin-top: 2px; font-weight: 600; }
+  .date { font-size: 12px; font-weight: 700; color: #01276b; background: #eff6ff; padding: 6px 12px; border-radius: 6px; border: 1px solid #bfdbfe; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; text-align: center; }
+  .box.total { background: #eff6ff; border-color: #93c5fd; color: #01276b; }
+  .box.active { background: #f0fdf4; border-color: #86efac; color: #166534; }
+  .box.inactive { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+  .val { font-size: 20px; font-weight: 800; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #01276b; color: #fff; padding: 7px 6px; border: 1px solid #01276b; text-align: left; font-size: 10px; }
+  td { padding: 6px; border: 1px solid #cbd5e1; vertical-align: top; }
+  .num { text-align: center; white-space: nowrap; }
+  .bold { font-weight: 700; }
+  .status { text-align: center; white-space: nowrap; }
+  .badge-active { background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
+  .badge-inactive { background: #fee2e2; color: #991b1b; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
+  @media print { body { padding: 0; } }
+</style></head>
+<body>
+  <div class="header">
+    <div class="left">
+      <img class="logo" src="${escapeHtml(logoSrc)}" alt="SKYWINN Logo" />
+      <div>
+        <div class="brand">${escapeHtml(EXPORT_COMPANY_NAME)}</div>
+        <div class="title">Parties Directory (${escapeHtml(filterLabel)}) — Party Count &amp; Details Only</div>
+      </div>
+    </div>
+    <div class="date">Date: ${escapeHtml(formattedDate)}</div>
+  </div>
+  <div class="summary">
+    <div class="box total"><div class="lbl">Total Parties</div><div class="val">${totalCount}</div></div>
+    <div class="box active"><div class="lbl">Active Parties</div><div class="val">${activeCount}</div></div>
+    <div class="box inactive"><div class="lbl">Inactive Parties</div><div class="val">${inactiveCount}</div></div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:40px;text-align:center;">#</th>
+        <th style="width:65px;text-align:center;">Party ID</th>
+        <th>Party Name</th>
+        <th style="width:80px;text-align:center;">Status</th>
+        <th style="width:110px;">Mobile</th>
+        <th style="width:135px;">GST / Type</th>
+        <th>Address</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 250); });</script>
+</body></html>`);
+  win.document.close();
+}
+
+/**
+ * Branded Vendors Directory Excel (.xlsx) showing ONLY vendor details + Total / Active / Inactive counts.
+ */
+export async function exportVendorsExcel(vendors = [], filterLabel = 'ALL') {
+  const ExcelJS = (await import('exceljs')).default;
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = EXPORT_COMPANY_NAME;
+  workbook.created = new Date();
+
+  const today = new Date().toISOString().slice(0, 10);
+  const ws = workbook.addWorksheet('Vendors Directory');
+  const headers = [
+    'S.NO',
+    'VENDOR NAME',
+    'STATUS',
+    'MOBILE NUMBER',
+    'GST TYPE',
+    'GSTIN',
+    'BILL TO ADDRESS',
+    'SHIP TO NAME',
+    'SHIP TO ADDRESS',
+    'SHIP TO GSTIN',
+  ];
+
+  const bannerEnd = await addBrandedExcelBanner(
+    workbook,
+    ws,
+    headers.length,
+    `VENDORS DIRECTORY (${filterLabel}) — VENDOR COUNT & DETAILS ONLY`,
+    today
+  );
+
+  const list = Array.isArray(vendors) ? vendors : [];
+  const totalCount = list.length;
+  const activeCount = list.filter(isEntityActive).length;
+  const inactiveCount = totalCount - activeCount;
+
+  const summaryRow = bannerEnd;
+  const headerRowNum = bannerEnd + 2;
+  const firstDataRow = headerRowNum + 1;
+  const lastDataRow = headerRowNum + totalCount;
+
+  const statusRange = lastDataRow >= firstDataRow ? `C${firstDataRow}:C${lastDataRow}` : null;
+  const nameRange = lastDataRow >= firstDataRow ? `B${firstDataRow}:B${lastDataRow}` : null;
+
+  ws.getRow(summaryRow).height = 24;
+  const kpiCells = [
+    { from: 'A', to: 'B', label: 'TOTAL VENDORS', val: nameRange ? { formula: `COUNTA(${nameRange})`, result: totalCount } : 0, bg: 'FFDBEAFE', fg: 'FF01276B', valCol: 'C' },
+    { from: 'D', to: 'E', label: 'ACTIVE VENDORS', val: statusRange ? { formula: `COUNTIF(${statusRange},"ACTIVE")`, result: activeCount } : 0, bg: 'FFDCFCE7', fg: 'FF166534', valCol: 'F' },
+    { from: 'G', to: 'I', label: 'INACTIVE VENDORS', val: statusRange ? { formula: `COUNTIF(${statusRange},"INACTIVE")`, result: inactiveCount } : 0, bg: 'FFFEE2E2', fg: 'FF991B1B', valCol: 'J' },
+  ];
+  for (const k of kpiCells) {
+    ws.mergeCells(`${k.from}${summaryRow}:${k.to}${summaryRow}`);
+    const lbl = ws.getCell(`${k.from}${summaryRow}`);
+    lbl.value = k.label;
+    lbl.font = { name: 'Calibri', size: 10, bold: true, color: { argb: k.fg } };
+    lbl.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: k.bg } };
+    lbl.alignment = { horizontal: 'center', vertical: 'middle' };
+    applyThinBorder(lbl, '94A3B8');
+
+    const vc = ws.getCell(`${k.valCol}${summaryRow}`);
+    vc.value = k.val;
+    vc.numFmt = '#,##0';
+    vc.font = { name: 'Calibri', size: 12, bold: true, color: { argb: k.fg } };
+    vc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: k.bg } };
+    vc.alignment = { horizontal: 'center', vertical: 'middle' };
+    applyThinBorder(vc, '94A3B8');
+  }
+
+  const hRow = ws.getRow(headerRowNum);
+  hRow.height = 24;
+  headers.forEach((h, i) => {
+    const c = hRow.getCell(i + 1);
+    c.value = h;
+    c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF01276B' } };
+    c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    applyThinBorder(c, '0F172A');
+  });
+
+  list.forEach((v, idx) => {
+    const active = isEntityActive(v);
+    const r = ws.getRow(firstDataRow + idx);
+    r.height = 20;
+    const billAddr = formatVendorBillAddress(v);
+    const shipAddr = formatVendorShipAddress(v);
+    const vals = [
+      idx + 1,
+      String(v.name || '').toUpperCase(),
+      active ? 'ACTIVE' : 'INACTIVE',
+      v.phone || '',
+      v.gstRegistrationType || '',
+      v.gstin || '',
+      billAddr,
+      v.shipName || '',
+      shipAddr || (billAddr ? 'Same as Bill To' : ''),
+      v.shipGstin || '',
+    ];
+    vals.forEach((val, ci) => {
+      const cell = r.getCell(ci + 1);
+      cell.value = val;
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        bold: ci === 1 || ci === 2,
+        color: { argb: ci === 2 ? (active ? 'FF166534' : 'FF991B1B') : 'FF0F172A' },
+      };
+      if (ci === 2) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: active ? 'FFDCFCE7' : 'FFFEE2E2' } };
+      }
+      cell.alignment = { horizontal: ci === 0 || ci === 2 ? 'center' : 'left', vertical: 'middle', wrapText: ci === 6 || ci === 8 };
+      applyThinBorder(cell, 'CBD5E1');
+    });
+  });
+
+  [7, 28, 12, 16, 16, 18, 34, 24, 34, 18].forEach((w, i) => {
+    ws.getColumn(i + 1).width = w;
+  });
+
+  const buf = await workbook.xlsx.writeBuffer();
+  triggerWorkbookDownload(buf, `SKYWINN-VENDORS-LIST-${today}.xlsx`);
+}
+
+/**
+ * Branded Vendors Directory PDF showing ONLY vendor details + Total / Active / Inactive counts.
+ */
+export function exportVendorsPdf(vendors = [], filterLabel = 'ALL', logoUrl = '') {
+  const win = window.open('', '_blank', 'width=1100,height=780');
+  if (!win) return;
+
+  const list = Array.isArray(vendors) ? vendors : [];
+  const totalCount = list.length;
+  const activeCount = list.filter(isEntityActive).length;
+  const inactiveCount = totalCount - activeCount;
+  const formattedDate = formatReportDate();
+  const logoSrc = resolvePdfLogoUrl(logoUrl);
+
+  const rowsHtml = list.length > 0
+    ? list.map((v, idx) => {
+        const active = isEntityActive(v);
+        const billAddr = formatVendorBillAddress(v);
+        const shipAddr = formatVendorShipAddress(v);
+        const shipDisplay = shipAddr
+          ? `${v.shipName ? `<strong>${escapeHtml(v.shipName)}</strong><br/>` : ''}${escapeHtml(shipAddr)}`
+          : '<span style="color:#94a3b8;font-style:italic;">Same as Bill To</span>';
+        return `<tr>
+          <td class="num">${idx + 1}</td>
+          <td class="bold">${escapeHtml(String(v.name || '').toUpperCase())}${v.gstin ? `<div style="font-size:9px;color:#64748b;font-weight:400;">${escapeHtml(v.gstin)}</div>` : ''}</td>
+          <td class="status"><span class="${active ? 'badge-active' : 'badge-inactive'}">${active ? 'ACTIVE' : 'INACTIVE'}</span></td>
+          <td>${escapeHtml(v.phone || '—')}</td>
+          <td>${escapeHtml(billAddr || '—')}</td>
+          <td>${shipDisplay}</td>
+        </tr>`;
+      }).join('')
+    : '<tr><td colspan="6" style="text-align:center;padding:18px;color:#64748b;">No vendors found.</td></tr>';
+
+  win.document.write(`<!doctype html>
+<html><head><meta charset="utf-8" /><title>${escapeHtml(EXPORT_COMPANY_NAME)} - Vendors List</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Arial, sans-serif; color: #0f172a; padding: 18px; font-size: 11px; }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #01276b; padding-bottom: 10px; margin-bottom: 14px; }
+  .left { display: flex; align-items: center; gap: 12px; }
+  .logo { height: 50px; width: auto; object-fit: contain; }
+  .brand { font-size: 18px; font-weight: 800; color: #01276b; }
+  .title { font-size: 12px; color: #475569; margin-top: 2px; font-weight: 600; }
+  .date { font-size: 12px; font-weight: 700; color: #01276b; background: #eff6ff; padding: 6px 12px; border-radius: 6px; border: 1px solid #bfdbfe; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; text-align: center; }
+  .box.total { background: #eff6ff; border-color: #93c5fd; color: #01276b; }
+  .box.active { background: #f0fdf4; border-color: #86efac; color: #166534; }
+  .box.inactive { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+  .val { font-size: 20px; font-weight: 800; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #01276b; color: #fff; padding: 7px 6px; border: 1px solid #01276b; text-align: left; font-size: 10px; }
+  td { padding: 6px; border: 1px solid #cbd5e1; vertical-align: top; }
+  .num { text-align: center; white-space: nowrap; }
+  .bold { font-weight: 700; }
+  .status { text-align: center; white-space: nowrap; }
+  .badge-active { background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
+  .badge-inactive { background: #fee2e2; color: #991b1b; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
+  @media print { body { padding: 0; } }
+</style></head>
+<body>
+  <div class="header">
+    <div class="left">
+      <img class="logo" src="${escapeHtml(logoSrc)}" alt="SKYWINN Logo" />
+      <div>
+        <div class="brand">${escapeHtml(EXPORT_COMPANY_NAME)}</div>
+        <div class="title">Vendors Directory (${escapeHtml(filterLabel)}) — Vendor Count &amp; Details Only</div>
+      </div>
+    </div>
+    <div class="date">Date: ${escapeHtml(formattedDate)}</div>
+  </div>
+  <div class="summary">
+    <div class="box total"><div class="lbl">Total Vendors</div><div class="val">${totalCount}</div></div>
+    <div class="box active"><div class="lbl">Active Vendors</div><div class="val">${activeCount}</div></div>
+    <div class="box inactive"><div class="lbl">Inactive Vendors</div><div class="val">${inactiveCount}</div></div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:40px;text-align:center;">#</th>
+        <th>Vendor Name / GSTIN</th>
+        <th style="width:80px;text-align:center;">Status</th>
+        <th style="width:110px;">Mobile</th>
+        <th>Bill To Address</th>
+        <th>Ship To Address</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 250); });</script>
+</body></html>`);
+  win.document.close();
+}

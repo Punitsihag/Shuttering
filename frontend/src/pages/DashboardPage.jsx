@@ -246,9 +246,25 @@ export default function DashboardPage() {
         safeGet('/api/company/table-configurations', 'QUOTATIONS_VIEW', []),
         safeGet('/api/company/item-categories', 'INVENTORY_VIEW', []),
       ]);
+      const readActiveOverrides = (kind) => {
+        try {
+          const raw = localStorage.getItem(`skywinn_${kind}_active_v1_${user?.companyId || 'default'}`);
+          return raw ? JSON.parse(raw) : {};
+        } catch {
+          return {};
+        }
+      };
+      const partyOverrides = readActiveOverrides('party');
+      const vendorOverrides = readActiveOverrides('vendor');
+      const applyActive = (row, map) => {
+        if (!row || typeof row.active === 'boolean') return row;
+        return Object.prototype.hasOwnProperty.call(map, String(row.id))
+          ? { ...row, active: Boolean(map[String(row.id)]) }
+          : { ...row, active: true };
+      };
       setSites(sitesRes);
-      setParties(partiesRes);
-      setVendors(vendorsRes);
+      setParties((partiesRes || []).map((p) => applyActive(p, partyOverrides)));
+      setVendors((vendorsRes || []).map((v) => applyActive(v, vendorOverrides)));
       setQuotations(quotRes);
       setAgreements(agrRes);
       const upperItem = (row) =>
@@ -277,7 +293,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.companyId]);
 
   const loadReports = useCallback(async () => {
     const activeUser = getStoredUser();
@@ -896,6 +912,59 @@ export default function DashboardPage() {
     }
   };
 
+  const persistActiveFallback = (kind, id, nextActive) => {
+    try {
+      const key = `skywinn_${kind}_active_v1_${user?.companyId || 'default'}`;
+      const existing = JSON.parse(localStorage.getItem(key) || '{}');
+      existing[String(id)] = Boolean(nextActive);
+      localStorage.setItem(key, JSON.stringify(existing));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleTogglePartyStatus = async (party, nextActive) => {
+    const prevActive = party?.active !== false;
+    setParties((prev) => prev.map((p) => (p.id === party.id ? { ...p, active: nextActive } : p)));
+    try {
+      await apiRequest(`/api/company/parties/${party.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: nextActive }),
+      });
+      showTopToast('success', `${party.name} marked ${nextActive ? 'Active' : 'Inactive'}.`);
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (err?.status === 404 || err?.status === 405 || /not supported|404|405/i.test(msg)) {
+        persistActiveFallback('party', party.id, nextActive);
+        showTopToast('success', `${party.name} marked ${nextActive ? 'Active' : 'Inactive'}.`);
+      } else {
+        setParties((prev) => prev.map((p) => (p.id === party.id ? { ...p, active: prevActive } : p)));
+        showTopToast('error', err.message || 'Failed to update party status.');
+      }
+    }
+  };
+
+  const handleToggleVendorStatus = async (vendor, nextActive) => {
+    const prevActive = vendor?.active !== false;
+    setVendors((prev) => prev.map((v) => (v.id === vendor.id ? { ...v, active: nextActive } : v)));
+    try {
+      await apiRequest(`/api/company/vendors/${vendor.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: nextActive }),
+      });
+      showTopToast('success', `${vendor.name} marked ${nextActive ? 'Active' : 'Inactive'}.`);
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (err?.status === 404 || err?.status === 405 || /not supported|404|405/i.test(msg)) {
+        persistActiveFallback('vendor', vendor.id, nextActive);
+        showTopToast('success', `${vendor.name} marked ${nextActive ? 'Active' : 'Inactive'}.`);
+      } else {
+        setVendors((prev) => prev.map((v) => (v.id === vendor.id ? { ...v, active: prevActive } : v)));
+        showTopToast('error', err.message || 'Failed to update vendor status.');
+      }
+    }
+  };
+
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     setProfileMsg('');
@@ -1316,6 +1385,8 @@ export default function DashboardPage() {
               {activeView === 'parties' && (
                 <PartiesView
                   parties={parties}
+                  logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
+                  onTogglePartyStatus={hasTaskPermission(user, 'PARTIES_MANAGE') ? handleTogglePartyStatus : undefined}
                   onBack={() => setActiveView('sites')}
                   onOpenAddParty={hasTaskPermission(user, 'PARTIES_MANAGE') ? () => {
                     setEditingParty(null);
@@ -1403,6 +1474,8 @@ export default function DashboardPage() {
                   parties={parties}
                   inventory={inventory}
                   settings={settings}
+                  logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
+                  onToggleVendorStatus={hasTaskPermission(user, 'VENDORS_MANAGE') ? handleToggleVendorStatus : undefined}
                   onBack={() => setActiveView('sites')}
                   onOpenAddVendor={() => {
                     setEditingVendor(null);

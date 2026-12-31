@@ -44,6 +44,9 @@ public class Party {
     private String city;
     private String notes;
 
+    @Builder.Default
+    private Boolean active = true;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -51,5 +54,6 @@ public class Party {
     void onCreate() {
         if (createdAt == null) createdAt = Instant.now();
         if (gstRegistrationType == null) gstRegistrationType = "REGISTERED";
+        if (active == null) active = true;
     }
 }

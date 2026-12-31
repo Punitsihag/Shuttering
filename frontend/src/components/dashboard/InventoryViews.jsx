@@ -7,6 +7,8 @@ import {
   ChevronUp,
   Clock,
   Edit2,
+  FileSpreadsheet,
+  FileText,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -17,6 +19,8 @@ import {
   exportBrandedPdf,
   exportDailyStockExcel,
   exportFullGodownStatusExcel,
+  exportVendorsExcel,
+  exportVendorsPdf,
 } from '../../utils/exportUtils';
 import VendorChallansPanel from './VendorChallansPanel';
 import { AddItemsManuallyTab, DeleteAllQtyTab } from './GodownStockTabs';
@@ -110,41 +114,55 @@ function ExportActionButtons({ onExcel, onPdf }) {
  * ==========================================================================*/
 export function VendorsView({
   user,
-  vendors,
+  vendors = [],
   parties = [],
   inventory = [],
   settings,
+  logoUrl,
   onBack,
   onOpenAddVendor,
   onEditVendor,
   onDeleteVendor,
   onDeleteAllVendors,
+  onToggleVendorStatus,
   onInventoryChanged,
 }) {
   const canManageVendors = hasTaskPermission(user, 'VENDORS_MANAGE');
   const canViewVendorChallans = hasTaskPermission(user, 'VENDOR_CHALLANS_VIEW');
   const [tab, setTab] = useState(() => (canManageVendors ? 'directory' : 'PURCHASE'));
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | ACTIVE | INACTIVE
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
 
+  const counts = useMemo(() => {
+    const total = vendors.length;
+    const active = vendors.filter((v) => v?.active !== false).length;
+    return { total, active, inactive: total - active };
+  }, [vendors]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return vendors;
-    return vendors.filter(
-      (v) =>
-        v.name.toLowerCase().includes(q) ||
+    return vendors.filter((v) => {
+      const isActive = v?.active !== false;
+      if (statusFilter === 'ACTIVE' && !isActive) return false;
+      if (statusFilter === 'INACTIVE' && isActive) return false;
+      if (!q) return true;
+      return (
+        String(v.name || '').toLowerCase().includes(q) ||
         (v.phone || '').includes(q) ||
+        (v.gstin || '').toLowerCase().includes(q) ||
         (v.address || '').toLowerCase().includes(q) ||
         (v.shipAddress || '').toLowerCase().includes(q) ||
         (v.shipName || '').toLowerCase().includes(q)
-    );
-  }, [vendors, search]);
+      );
+    });
+  }, [vendors, search, statusFilter]);
 
   const paginated = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
 
   const tabs = [
-    ...(canManageVendors ? [{ id: 'directory', label: `Vendors Directory (${vendors.length})` }] : []),
+    ...(canManageVendors ? [{ id: 'directory', label: `Vendors Directory (${counts.total})` }] : []),
     ...(canViewVendorChallans
       ? [
           { id: 'PURCHASE', label: 'Purchased Material' },
@@ -170,12 +188,34 @@ export function VendorsView({
           </button>
           <div>
             <h1 className="text-[24px] font-bold text-[#223354] leading-tight">Vendors &amp; Material Challans</h1>
-            <p className="text-xs text-slate-500">Manage vendors, Bill To &amp; Ship To addresses, purchased/rental material &amp; issue to vendor challans</p>
+            <p className="text-xs text-slate-500">
+              {counts.total} Vendors (<span className="text-emerald-700 font-semibold">{counts.active} Active</span> &bull; <span className="text-rose-700 font-semibold">{counts.inactive} Inactive</span>) &bull; Bill To &amp; Ship To addresses
+            </p>
           </div>
         </div>
 
         {activeTab === 'directory' && canManageVendors && (
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              title="Download Vendors Excel (.xlsx)"
+              aria-label="Download Vendors Excel"
+              onClick={() => exportVendorsExcel(filtered, statusFilter)}
+              className="h-[40px] px-3.5 bg-[#15803d] hover:bg-[#166534] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileSpreadsheet size={15} />
+              Excel
+            </button>
+            <button
+              type="button"
+              title="Download Vendors PDF"
+              aria-label="Download Vendors PDF"
+              onClick={() => exportVendorsPdf(filtered, statusFilter, logoUrl)}
+              className="h-[40px] px-3.5 bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileText size={15} />
+              PDF
+            </button>
             <input
               type="text"
               placeholder="Search (Ctrl+F)"
@@ -184,13 +224,13 @@ export function VendorsView({
                 setSearch(e.target.value);
                 setPage(0);
               }}
-              className="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-[4px] w-48 sm:w-56 focus:outline-none focus:border-[#2c4762]"
+              className="px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-[4px] w-44 sm:w-52 focus:outline-none focus:border-[#2c4762]"
             />
             {onDeleteAllVendors && vendors.length > 0 && (
               <button
                 type="button"
                 onClick={onDeleteAllVendors}
-                className="h-[40px] px-4 bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-[40px] px-3.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 size={15} />
                 DELETE ALL
@@ -200,7 +240,7 @@ export function VendorsView({
               type="button"
               aria-label="Add Vendor (Ctrl+N)"
               onClick={onOpenAddVendor}
-              className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-[40px] px-4 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus size={16} />
               ADD VENDOR
@@ -228,12 +268,39 @@ export function VendorsView({
       </div>
 
       {activeTab === 'directory' ? (
-        <div className="bg-white rounded-[4px] border border-[#e0e0e0] overflow-hidden">
+        <div className="space-y-3">
+          {/* Status Filter Chips */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'ALL', label: `All (${counts.total})`, activeCls: 'bg-[#0b2c59] text-white' },
+              { id: 'ACTIVE', label: `Active (${counts.active})`, activeCls: 'bg-emerald-600 text-white' },
+              { id: 'INACTIVE', label: `Inactive (${counts.inactive})`, activeCls: 'bg-rose-600 text-white' },
+            ].map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(chip.id);
+                  setPage(0);
+                }}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                  statusFilter === chip.id
+                    ? chip.activeCls
+                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-white rounded-[4px] border border-[#e0e0e0] overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="h-[46px] bg-[#2c4762] text-white text-[12px] font-bold uppercase tracking-wide">
                   <th className="px-4 py-2 border-r border-white/25">VENDOR NAME</th>
+                  <th className="px-4 py-2 border-r border-white/25 text-center">STATUS</th>
                   <th className="px-4 py-2 border-r border-white/25">MOBILE NUMBER</th>
                   <th className="px-4 py-2 border-r border-white/25">BILL TO ADDRESS</th>
                   <th className="px-4 py-2 border-r border-white/25">SHIP TO ADDRESS</th>
@@ -243,13 +310,41 @@ export function VendorsView({
               {paginated.length > 0 ? (
                 <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
                   {paginated.map((v) => {
+                    const isActive = v?.active !== false;
                     const billText = [v.address, v.addressLine2, v.place, v.state, v.pincode].filter(Boolean).join(', ');
                     const shipText = [v.shipAddress, v.shipAddressLine2, v.shipPlace, v.shipState, v.shipPincode].filter(Boolean).join(', ');
                     return (
-                    <tr key={v.id} className="hover:bg-slate-50">
+                    <tr key={v.id} className={isActive ? 'hover:bg-slate-50' : 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/70'}>
                       <td className="px-4 py-3">
                         <div className="font-bold">{v.name}</div>
                         {v.gstin && <div className="text-xs text-slate-500 font-mono">{v.gstin}</div>}
+                      </td>
+                      <td className="px-4 py-3 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          disabled={!onToggleVendorStatus || !canManageVendors}
+                          onClick={() => onToggleVendorStatus && onToggleVendorStatus(v, !isActive)}
+                          title={onToggleVendorStatus && canManageVendors ? (isActive ? 'Click to mark Inactive' : 'Click to mark Active') : (isActive ? 'Active' : 'Inactive')}
+                          aria-label={`Toggle ${v.name} ${isActive ? 'Inactive' : 'Active'}`}
+                          className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                            isActive
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                          } ${onToggleVendorStatus && canManageVendors ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
+                        >
+                          <span
+                            className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                              isActive ? 'bg-emerald-500' : 'bg-slate-300'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                                isActive ? 'translate-x-3.5' : 'translate-x-0.5'
+                              }`}
+                            />
+                          </span>
+                          {isActive ? 'Active' : 'Inactive'}
+                        </button>
                       </td>
                       <td className="px-4 py-3">{v.phone || '—'}</td>
                       <td className="px-4 py-3 text-xs text-slate-600">{billText || '—'}</td>
@@ -287,7 +382,7 @@ export function VendorsView({
               ) : (
                 <tbody>
                   <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">
+                    <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500">
                       No vendors found.
                     </td>
                   </tr>
@@ -335,6 +430,7 @@ export function VendorsView({
                 <ChevronRight size={16} />
               </button>
             </div>
+          </div>
           </div>
         </div>
       ) : (

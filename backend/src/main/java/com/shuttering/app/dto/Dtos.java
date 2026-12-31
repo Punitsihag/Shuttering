@@ -199,7 +199,8 @@ public final class Dtos {
             String email,
             String address,
             String city,
-            String notes
+            String notes,
+            Boolean active
     ) {}
     public record PartyDto(
             Long id,
@@ -218,7 +219,8 @@ public final class Dtos {
             String address,
             String city,
             String notes,
-            Instant createdAt
+            Instant createdAt,
+            Boolean active
     ) {}
 
     // Vendors
@@ -240,7 +242,8 @@ public final class Dtos {
             String shipPlace,
             String shipPincode,
             String shipState,
-            String shipGstin
+            String shipGstin,
+            Boolean active
     ) {}
     public record VendorDto(
             Long id,
@@ -262,8 +265,11 @@ public final class Dtos {
             String shipPlace,
             String shipPincode,
             String shipState,
-            String shipGstin
+            String shipGstin,
+            Boolean active
     ) {}
+
+    public record ActiveStatusRequest(Boolean active) {}
 
     // Quotation Table Configurations
     public record QuotationTableConfigRequest(String tableTypeName, int columnCount, String columnsJson) {}

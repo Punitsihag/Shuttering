@@ -43,11 +43,15 @@ public class Vendor {
     private String shipGstin;
     private String notes;
 
+    @Builder.Default
+    private Boolean active = true;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
     @PrePersist
     void onCreate() {
         if (createdAt == null) createdAt = Instant.now();
+        if (active == null) active = true;
     }
 }

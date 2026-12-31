@@ -120,6 +120,7 @@ public class CompanyErpController {
                 .address(addr)
                 .city(!isBlank(req.place()) ? req.place().trim() : nvl(req.city()))
                 .notes(nvl(req.notes()))
+                .active(req.active() == null || Boolean.TRUE.equals(req.active()))
                 .build();
         return ResponseEntity.status(HttpStatus.CREATED).body(toPartyDto(partyRepository.save(party)));
     }
@@ -141,6 +142,23 @@ public class CompanyErpController {
         if (req.pincode() != null) p.setPincode(req.pincode().trim());
         if (req.state() != null) p.setState(req.state().trim());
         if (req.phone() != null) p.setPhone(req.phone().trim());
+        if (req.active() != null) p.setActive(req.active());
+        return ResponseEntity.ok(toPartyDto(partyRepository.save(p)));
+    }
+
+    @PatchMapping("/parties/{id}/status")
+    @Transactional
+    public ResponseEntity<PartyDto> togglePartyStatus(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id,
+            @RequestBody(required = false) ActiveStatusRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.PARTIES_MANAGE);
+        Long cid = requireCompany(user).getId();
+        Party p = partyRepository.findByIdAndCompanyId(id, cid)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Party not found."));
+        boolean current = p.getActive() == null || Boolean.TRUE.equals(p.getActive());
+        boolean next = (req != null && req.active() != null) ? Boolean.TRUE.equals(req.active()) : !current;
+        p.setActive(next);
         return ResponseEntity.ok(toPartyDto(partyRepository.save(p)));
     }
 
@@ -216,6 +234,7 @@ public class CompanyErpController {
                 .shipPincode(nvl(req.shipPincode()))
                 .shipState(nvl(req.shipState()))
                 .shipGstin(nvl(req.shipGstin()).toUpperCase())
+                .active(req.active() == null || Boolean.TRUE.equals(req.active()))
                 .build();
         return ResponseEntity.status(HttpStatus.CREATED).body(toVendorDto(vendorRepository.save(v)));
     }
@@ -256,6 +275,23 @@ public class CompanyErpController {
         if (req.shipPincode() != null) v.setShipPincode(req.shipPincode().trim());
         if (req.shipState() != null) v.setShipState(req.shipState().trim());
         if (req.shipGstin() != null) v.setShipGstin(req.shipGstin().trim().toUpperCase());
+        if (req.active() != null) v.setActive(req.active());
+        return ResponseEntity.ok(toVendorDto(vendorRepository.save(v)));
+    }
+
+    @PatchMapping("/vendors/{id}/status")
+    @Transactional
+    public ResponseEntity<VendorDto> toggleVendorStatus(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id,
+            @RequestBody(required = false) ActiveStatusRequest req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.VENDORS_MANAGE);
+        Long cid = requireCompany(user).getId();
+        Vendor v = vendorRepository.findByIdAndCompanyId(id, cid)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Vendor not found."));
+        boolean current = v.getActive() == null || Boolean.TRUE.equals(v.getActive());
+        boolean next = (req != null && req.active() != null) ? Boolean.TRUE.equals(req.active()) : !current;
+        v.setActive(next);
         return ResponseEntity.ok(toVendorDto(vendorRepository.save(v)));
     }
 
@@ -2497,7 +2533,8 @@ public class CompanyErpController {
         return new PartyDto(
                 p.getId(), p.getPartyCode(), p.getGstRegistrationType(), p.getGstin(), p.getPan(),
                 p.getName(), p.getBillingAddress(), p.getBillingAddressLine2(), p.getPlace(), p.getPincode(),
-                p.getState(), p.getPhone(), p.getEmail(), p.getAddress(), p.getCity(), p.getNotes(), p.getCreatedAt()
+                p.getState(), p.getPhone(), p.getEmail(), p.getAddress(), p.getCity(), p.getNotes(), p.getCreatedAt(),
+                p.getActive() == null || Boolean.TRUE.equals(p.getActive())
         );
     }
 
@@ -2613,7 +2650,8 @@ public class CompanyErpController {
                 v.getAddress(), v.getAddressLine2(), v.getPlace(), v.getPincode(), v.getState(),
                 v.getPhone(), v.getNotes(), v.getCreatedAt(),
                 v.getShipName(), v.getShipAddress(), v.getShipAddressLine2(),
-                v.getShipPlace(), v.getShipPincode(), v.getShipState(), v.getShipGstin()
+                v.getShipPlace(), v.getShipPincode(), v.getShipState(), v.getShipGstin(),
+                v.getActive() == null || Boolean.TRUE.equals(v.getActive())
         );
     }
 
