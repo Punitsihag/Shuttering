@@ -368,7 +368,7 @@ public class VendorChallanController {
                 v.getVendor() != null ? v.getVendor().getId() : null,
                 v.getVendorName(),
                 v.getInventoryItem().getId(),
-                v.getInventoryItem().getItemName(),
+                v.getInventoryItem().getItemName() != null ? v.getInventoryItem().getItemName().toUpperCase(Locale.ROOT) : "",
                 v.getChallanType(),
                 v.getReturnSourceType(),
                 v.getChallanNumber(),

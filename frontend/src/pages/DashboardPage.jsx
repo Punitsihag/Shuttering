@@ -248,13 +248,21 @@ export default function DashboardPage() {
       setVendors(vendorsRes);
       setQuotations(quotRes);
       setAgreements(agrRes);
-      setInventory(invRes);
-      setStockTransactions(stxRes);
-      setChallans(chlRes);
+      const upperItem = (row) =>
+        row && row.itemName != null
+          ? {
+              ...row,
+              itemName: String(row.itemName).toUpperCase(),
+              ...(row.itemSize != null ? { itemSize: String(row.itemSize).toUpperCase() } : {}),
+            }
+          : row;
+      setInventory((invRes || []).map(upperItem));
+      setStockTransactions((stxRes || []).map(upperItem));
+      setChallans((chlRes || []).map(upperItem));
       setOtherCharges(chgRes);
       setPayments(payRes);
       setInvoices(billsRes);
-      setSaleInvoices(saleRes);
+      setSaleInvoices((saleRes || []).map(upperItem));
       setSettings(settingsRes);
       setStaffUsers(staffRes);
       setUsageBills(usageRes);

@@ -2634,7 +2634,10 @@ public class CompanyErpController {
 
     private InventoryDto toInventoryDto(InventoryItem i) {
         return new InventoryDto(
-                i.getId(), i.getItemName(), i.getItemSize(), i.getCategory(),
+                i.getId(),
+                i.getItemName() != null ? i.getItemName().toUpperCase(java.util.Locale.ROOT) : "",
+                i.getItemSize() != null ? i.getItemSize().toUpperCase(java.util.Locale.ROOT) : "",
+                i.getCategory(),
                 i.getAvailableQty(), i.getIssuedQty(), i.getLostQty(), i.getHiredQty(),
                 i.getScrappedQty(), i.getSoldQty() != null ? i.getSoldQty() : 0,
                 i.getUnitWeightKg(), i.getDailyRate(), i.getUnitValue(),
@@ -2644,7 +2647,8 @@ public class CompanyErpController {
 
     private StockTransactionDto toStockTxDto(StockTransaction t) {
         return new StockTransactionDto(
-                t.getId(), t.getInventoryItem().getId(), t.getInventoryItem().getItemName(),
+                t.getId(), t.getInventoryItem().getId(),
+                t.getInventoryItem().getItemName() != null ? t.getInventoryItem().getItemName().toUpperCase(java.util.Locale.ROOT) : "",
                 t.getVendor() != null ? t.getVendor().getId() : null,
                 t.getVendor() != null ? t.getVendor().getName() : "Self / Internal",
                 t.getType(), t.getQuantity(), t.getUnitRate(), t.getTotalAmount(),
@@ -2657,7 +2661,9 @@ public class CompanyErpController {
     private ChallanDto toChallanDto(Challan c) {
         return new ChallanDto(
                 c.getId(), c.getChallanNumber(), c.getSite().getId(), c.getSite().getSiteName(), c.getSite().getPartyName(),
-                c.getInventoryItem().getId(), c.getInventoryItem().getItemName(), c.getType().name(), c.getQuantity(),
+                c.getInventoryItem().getId(),
+                c.getInventoryItem().getItemName() != null ? c.getInventoryItem().getItemName().toUpperCase(java.util.Locale.ROOT) : "",
+                c.getType().name(), c.getQuantity(),
                 c.getExcessQuantity(), c.getRatePerDay(), c.getTransportCharge(), c.getDamagedCharge(), c.getAdvanceOrDeposit(),
                 c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getDriverMobile(), c.getEwayBillNo(), c.getHsnCode(),
                 c.getEstimateValue(), c.getEstimateWeight(),
@@ -2683,7 +2689,9 @@ public class CompanyErpController {
                 s.getId(), s.getInvoiceNumber(), s.getPartyName(), s.getCustomerGstin(),
                 s.getAddress1(), s.getAddress2(), s.getPlace(), s.getState(), s.getPincode(),
                 s.getGstType(), s.getDiscountAmount() != null ? s.getDiscountAmount() : BigDecimal.ZERO,
-                s.getItemsJson(), s.getItemName(), s.getQuantity(), s.getUnitPrice(),
+                s.getItemsJson(),
+                s.getItemName() != null ? s.getItemName().toUpperCase(java.util.Locale.ROOT) : "",
+                s.getQuantity(), s.getUnitPrice(),
                 s.getGstPercent(), s.getTotalAmount(), s.getSaleDate(), s.getStatus(), s.getCreatedAt()
         );
     }

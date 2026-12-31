@@ -86,7 +86,7 @@ export default function SearchableItemSelect({
   const displayValue = open
     ? query
     : selectedItem
-    ? `${selectedItem.itemName} (Avail: ${selectedItem.availableQty ?? 0}${getExtraMeta ? getExtraMeta(selectedItem) : ''})`
+    ? `${String(selectedItem.itemName || '').toUpperCase()} (Avail: ${selectedItem.availableQty ?? 0}${getExtraMeta ? getExtraMeta(selectedItem) : ''})`
     : '';
 
   return (
@@ -108,7 +108,7 @@ export default function SearchableItemSelect({
           ref={inputRef}
           type="text"
           value={displayValue}
-          placeholder={open && selectedItem ? `Selected: ${selectedItem.itemName} — type to search...` : placeholder}
+          placeholder={open && selectedItem ? `Selected: ${String(selectedItem.itemName || '').toUpperCase()} — type to search...` : placeholder}
           onFocus={() => {
             setOpen(true);
             setActiveIdx(0);
@@ -202,7 +202,7 @@ export default function SearchableItemSelect({
                           : 'hover:bg-slate-50 text-slate-800'
                       }`}
                     >
-                      <span className="truncate font-semibold">{item.itemName}</span>
+                      <span className="truncate font-semibold uppercase">{String(item.itemName || '').toUpperCase()}</span>
                       <span className="text-[10.5px] text-slate-500 whitespace-nowrap tabular-nums">
                         Avail: <b className="text-[#0d2c54]">{item.availableQty ?? 0}</b>
                         {extra}

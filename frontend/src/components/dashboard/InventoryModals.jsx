@@ -756,7 +756,7 @@ export function AddEditCategoryModal({ initialCategory, onClose, onSubmit }) {
       ? `/api/company/item-categories/${initialCategory.id}`
       : '/api/company/item-categories';
     const method = initialCategory ? 'PUT' : 'POST';
-    await onSubmit(url, method, { name, oneDayDiscount, isPlate });
+    await onSubmit(url, method, { name: name.trim().toUpperCase(), oneDayDiscount, isPlate });
   };
 
   return (
@@ -776,14 +776,14 @@ export function AddEditCategoryModal({ initialCategory, onClose, onSubmit }) {
     >
       <form id="category-modal-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold mb-1">Category Name (eg: Plate, Ledger) *</label>
+          <label className="block text-xs font-semibold mb-1">Category Name (eg: PLATE, LEDGER) *</label>
           <input
             type="text"
             required
-            placeholder="e.g. Plate"
+            placeholder="e.g. PLATE"
             value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm"
+            onChange={(e) => setName(e.target.value.toUpperCase())}
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm uppercase"
           />
           <p className="text-xs text-amber-600 font-medium mt-1.5">
             Please write item category name only, do not include size of the item here.
@@ -850,7 +850,7 @@ export function AddEditCategoryModal({ initialCategory, onClose, onSubmit }) {
  * 4. ADD CATEGORY SIZES MODAL ("Add <Category> sizes")
  * ==========================================================================*/
 export function AddCategorySizesModal({ category, onClose, onSubmit }) {
-  const catName = category?.name || '';
+  const catName = String(category?.name || '').trim().toUpperCase();
   const [draft, setDraft] = useState({
     itemSize: '',
     availableQty: '',
@@ -862,7 +862,7 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
   });
   const [rows, setRows] = useState([]);
 
-  const previewName = draft.itemSize.trim() ? `${catName} ${draft.itemSize.trim()}` : catName;
+  const previewName = draft.itemSize.trim() ? `${catName} ${draft.itemSize.trim().toUpperCase()}` : catName;
   const isRunningLength = draft.rentType === 'RUNNING_LENGTH';
   const canAdd = Boolean(
     draft.itemSize.trim() &&
@@ -875,12 +875,13 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
 
   const handleAddRow = () => {
     if (!canAdd) return;
+    const sizeUpper = draft.itemSize.trim().toUpperCase();
     setRows((prev) => [
       ...prev,
       {
         uid: `${Date.now()}-${Math.random()}`,
-        itemSize: draft.itemSize.trim(),
-        itemName: `${catName} ${draft.itemSize.trim()}`,
+        itemSize: sizeUpper,
+        itemName: `${catName} ${sizeUpper}`.trim(),
         availableQty: Number(draft.availableQty),
         dailyRate: Number(draft.dailyRate),
         unitWeightKg: draft.unitWeightKg ? Number(draft.unitWeightKg) : 0,
@@ -904,10 +905,11 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
     e.preventDefault();
     let finalRows = [...rows];
     if (finalRows.length === 0 && canAdd) {
+      const sizeUpper = draft.itemSize.trim().toUpperCase();
       finalRows = [
         {
-          itemSize: draft.itemSize.trim(),
-          itemName: `${catName} ${draft.itemSize.trim()}`,
+          itemSize: sizeUpper,
+          itemName: `${catName} ${sizeUpper}`.trim(),
           availableQty: Number(draft.availableQty),
           dailyRate: Number(draft.dailyRate),
           unitWeightKg: draft.unitWeightKg ? Number(draft.unitWeightKg) : 0,
@@ -922,7 +924,7 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
       return;
     }
     await onSubmit('/api/company/inventory/batch', 'POST', {
-      category: catName,
+      category: category?.name || catName,
       items: finalRows,
     });
   };
@@ -952,8 +954,8 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
               type="text"
               placeholder="e.g. 2M"
               value={draft.itemSize}
-              onChange={(e) => setDraft({ ...draft, itemSize: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+              onChange={(e) => setDraft({ ...draft, itemSize: e.target.value.toUpperCase() })}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm uppercase"
             />
           </div>
           <div>
@@ -962,7 +964,7 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
               type="text"
               disabled
               value={previewName}
-              className="w-full px-3 py-2 border border-slate-200 rounded-[4px] text-sm bg-slate-100 text-slate-600"
+              className="w-full px-3 py-2 border border-slate-200 rounded-[4px] text-sm bg-slate-100 text-slate-600 uppercase font-semibold"
             />
           </div>
         </div>
@@ -1095,12 +1097,15 @@ export function AddCategorySizesModal({ category, onClose, onSubmit }) {
  * 5. EDIT INVENTORY ITEM MODAL ("Edit Item In <Category>")
  * ==========================================================================*/
 export function EditInventoryItemModal({ item, onClose, onSubmit }) {
-  const catName = item?.category || '';
-  const initialSize =
+  const catName = String(item?.category || '').trim().toUpperCase();
+  const rawCat = String(item?.category || '');
+  const rawName = String(item?.itemName || '');
+  const initialSize = String(
     item?.itemSize ||
-    (item?.itemName?.startsWith(`${catName} `)
-      ? item.itemName.slice(catName.length + 1)
-      : item?.itemName || '');
+      (rawCat && rawName.toUpperCase().startsWith(`${catName} `)
+        ? rawName.slice(rawCat.length + 1)
+        : rawName)
+  ).toUpperCase();
 
   const [form, setForm] = useState({
     itemSize: initialSize,
@@ -1113,14 +1118,15 @@ export function EditInventoryItemModal({ item, onClose, onSubmit }) {
     description: item?.description || '',
   });
 
-  const computedName = form.itemSize.trim() ? `${catName} ${form.itemSize.trim()}` : catName;
+  const computedName = form.itemSize.trim() ? `${catName} ${form.itemSize.trim().toUpperCase()}` : catName;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const sizeUpper = form.itemSize.trim().toUpperCase();
     await onSubmit(`/api/company/inventory/${item.id}`, 'PUT', {
-      category: catName,
-      itemSize: form.itemSize.trim(),
-      itemName: computedName,
+      category: rawCat || catName,
+      itemSize: sizeUpper,
+      itemName: `${catName} ${sizeUpper}`.trim(),
       availableQty: Number(form.availableQty),
       unitWeightKg: Number(form.unitWeightKg || 0),
       dailyRate: Number(form.dailyRate || 0),
@@ -1158,8 +1164,8 @@ export function EditInventoryItemModal({ item, onClose, onSubmit }) {
               type="text"
               required
               value={form.itemSize}
-              onChange={(e) => setForm({ ...form, itemSize: e.target.value })}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
+              onChange={(e) => setForm({ ...form, itemSize: e.target.value.toUpperCase() })}
+              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm uppercase"
             />
           </div>
           <div>
@@ -1168,7 +1174,7 @@ export function EditInventoryItemModal({ item, onClose, onSubmit }) {
               type="text"
               disabled
               value={computedName}
-              className="w-full px-3 py-2 border border-slate-200 rounded-[4px] text-sm bg-slate-100 text-slate-600"
+              className="w-full px-3 py-2 border border-slate-200 rounded-[4px] text-sm bg-slate-100 text-slate-600 uppercase font-semibold"
             />
           </div>
         </div>

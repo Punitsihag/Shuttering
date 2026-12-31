@@ -225,7 +225,10 @@ public class AdminController {
         }).toList();
 
         List<InventoryDto> inventory = invEntities.stream().map(i -> new InventoryDto(
-                i.getId(), i.getItemName(), i.getItemSize(), i.getCategory(),
+                i.getId(),
+                i.getItemName() != null ? i.getItemName().toUpperCase(java.util.Locale.ROOT) : "",
+                i.getItemSize() != null ? i.getItemSize().toUpperCase(java.util.Locale.ROOT) : "",
+                i.getCategory(),
                 i.getAvailableQty(), i.getIssuedQty(), i.getLostQty(), i.getHiredQty(),
                 i.getScrappedQty(), i.getSoldQty() != null ? i.getSoldQty() : 0,
                 i.getUnitWeightKg(), i.getDailyRate(), i.getUnitValue(),
@@ -248,7 +251,8 @@ public class AdminController {
 
         List<ChallanDto> challans = challanEntities.stream().map(c -> new ChallanDto(
                 c.getId(), c.getChallanNumber(), c.getSite().getId(), c.getSite().getSiteName(),
-                c.getSite().getPartyName(), c.getInventoryItem().getId(), c.getInventoryItem().getItemName(),
+                c.getSite().getPartyName(), c.getInventoryItem().getId(),
+                c.getInventoryItem().getItemName() != null ? c.getInventoryItem().getItemName().toUpperCase(java.util.Locale.ROOT) : "",
                 c.getType().name(), c.getQuantity(), c.getExcessQuantity(), c.getRatePerDay(),
                 c.getTransportCharge(), c.getDamagedCharge(), c.getAdvanceOrDeposit(),
                 c.getTargetSiteName(), c.getVehicleNo(), c.getTransporterName(), c.getDriverMobile(),

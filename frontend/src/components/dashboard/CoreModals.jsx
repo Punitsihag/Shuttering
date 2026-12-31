@@ -312,7 +312,7 @@ export function CoreActionModal({
           }}
           className="space-y-3"
         >
-          <input type="text" required placeholder="Item Name (e.g. MS Plate 2x3 ft) *" value={stockForm.itemName} onChange={(e) => setStockForm({ ...stockForm, itemName: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
+          <input type="text" required placeholder="Item Name (e.g. MS PLATE 2X3 FT) *" value={stockForm.itemName} onChange={(e) => setStockForm({ ...stockForm, itemName: e.target.value.toUpperCase() })} className="w-full px-3 py-2 border rounded text-sm uppercase" />
           <select value={stockForm.category} onChange={(e) => setStockForm({ ...stockForm, category: e.target.value })} className="w-full px-3 py-2 border rounded text-sm">
             <option value="Plates">Plates</option>
             <option value="Props">Props</option>
@@ -669,7 +669,7 @@ export function CoreActionModal({
         >
           <input type="text" required placeholder="Buyer / Party Name *" value={saleForm.partyName} onChange={(e) => setSaleForm({ ...saleForm, partyName: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
           <input type="text" placeholder="Buyer GSTIN (optional)" value={saleForm.customerGstin} onChange={(e) => setSaleForm({ ...saleForm, customerGstin: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
-          <input type="text" required placeholder="Sold Item Name *" value={saleForm.itemName} onChange={(e) => setSaleForm({ ...saleForm, itemName: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
+          <input type="text" required placeholder="Sold Item Name *" value={saleForm.itemName} onChange={(e) => setSaleForm({ ...saleForm, itemName: e.target.value.toUpperCase() })} className="w-full px-3 py-2 border rounded text-sm uppercase" />
           <div className="grid grid-cols-3 gap-2">
             <input type="number" required min={1} placeholder="Qty" value={saleForm.quantity} onChange={(e) => setSaleForm({ ...saleForm, quantity: e.target.value })} className="w-full px-2.5 py-2 border rounded text-sm" />
             <input type="number" required step="0.01" placeholder="Unit Price" value={saleForm.unitPrice} onChange={(e) => setSaleForm({ ...saleForm, unitPrice: e.target.value })} className="w-full px-2.5 py-2 border rounded text-sm" />

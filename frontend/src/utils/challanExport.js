@@ -146,7 +146,7 @@ function buildChallanData(lines, ctx = {}) {
     if (!hsnCodes.includes(hsn)) hsnCodes.push(hsn);
     return {
       srNo: idx + 1,
-      description: c.itemName || inv?.itemName || '',
+      description: String(c.itemName || inv?.itemName || '').toUpperCase(),
       hsn,
       qty,
       unit: 'PCS',

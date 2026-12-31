@@ -207,10 +207,10 @@ function MasterRowModal({ section, month, initialRow, onClose, onSaved }) {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. LED 1150 MM / PLATE 4'x2'"
+                    placeholder="e.g. LED 1150 MM / PLATE 4'X2'"
                     value={form.material}
-                    onChange={(e) => setForm({ ...form, material: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                    onChange={(e) => setForm({ ...form, material: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg uppercase"
                   />
                 </div>
               </div>
@@ -830,7 +830,7 @@ export default function MasterDataView({ user, onBack }) {
       } else {
         setMonths(res?.months || [targetMonth]);
       }
-      setEntries(rows);
+      setEntries((rows || []).map((row) => (row?.material != null ? { ...row, material: String(row.material).toUpperCase() } : row)));
     } catch (err) {
       alert(err.message || 'Failed to load Master Data.');
     } finally {

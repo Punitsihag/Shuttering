@@ -264,7 +264,7 @@ public class MasterSheetController {
         if (r.haulting() != null) e.setHaulting(r.haulting());
         if (r.cartageFromParty() != null) e.setCartageFromParty(r.cartageFromParty());
         if (r.cartageFromSkywinn() != null) e.setCartageFromSkywinn(r.cartageFromSkywinn());
-        if (r.material() != null) e.setMaterial(r.material().trim());
+        if (r.material() != null) e.setMaterial(r.material().trim().toUpperCase(Locale.ROOT));
         if (r.qty() != null) e.setQty(r.qty());
         if (r.unit() != null) e.setUnit(r.unit().trim());
         if (r.wtPerPcs() != null) e.setWtPerPcs(r.wtPerPcs());
@@ -279,7 +279,8 @@ public class MasterSheetController {
                 e.getTptName(), e.getBuiltyNumber(), e.getPaymentStatus(), e.getPaymentMethod(),
                 e.getVehicleNumber(), e.getDriverName(), e.getDriverNumber(), e.getRemarks(),
                 e.getActualAmount(), e.getHaulting(), e.getCartageFromParty(), e.getCartageFromSkywinn(),
-                e.getMaterial(), e.getQty(), e.getUnit(), e.getWtPerPcs(),
+                e.getMaterial() != null ? e.getMaterial().toUpperCase(Locale.ROOT) : null,
+                e.getQty(), e.getUnit(), e.getWtPerPcs(),
                 e.getLoadingCount(), e.getUnloadingCount(), e.getCreatedAt()
         );
     }

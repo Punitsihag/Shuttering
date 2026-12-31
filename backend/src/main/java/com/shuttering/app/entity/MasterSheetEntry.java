@@ -126,5 +126,11 @@ public class MasterSheetEntry {
         if (wtPerPcs == null) wtPerPcs = 0.0;
         if (loadingCount == null) loadingCount = 0.0;
         if (unloadingCount == null) unloadingCount = 0.0;
+        if (material != null) material = material.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        if (material != null) material = material.trim().toUpperCase(java.util.Locale.ROOT);
     }
 }

@@ -69,4 +69,15 @@ public class InventoryItem {
     @Column(name = "sort_order")
     @Builder.Default
     private Integer sortOrder = 0;
+
+    @PrePersist
+    @PreUpdate
+    void normalizeUppercase() {
+        if (itemName != null) {
+            itemName = itemName.trim().toUpperCase(java.util.Locale.ROOT);
+        }
+        if (itemSize != null) {
+            itemSize = itemSize.trim().toUpperCase(java.util.Locale.ROOT);
+        }
+    }
 }

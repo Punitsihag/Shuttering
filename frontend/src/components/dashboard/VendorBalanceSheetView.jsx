@@ -115,7 +115,7 @@ export default function VendorBalanceSheetView({
     setLoading(true);
     try {
       const data = await apiRequest('/api/company/vendor-challans');
-      setChallans(data || []);
+      setChallans((data || []).map((row) => (row?.itemName != null ? { ...row, itemName: String(row.itemName).toUpperCase() } : row)));
     } catch (err) {
       showMsg('error', err.message || 'Failed to load vendor challans.');
     } finally {

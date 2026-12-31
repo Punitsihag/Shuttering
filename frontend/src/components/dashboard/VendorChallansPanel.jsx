@@ -1063,7 +1063,7 @@ export default function VendorChallansPanel({
     setLoading(true);
     try {
       const data = await apiRequest(`/api/company/vendor-challans?type=${type}`);
-      setList(data || []);
+      setList((data || []).map((row) => (row?.itemName != null ? { ...row, itemName: String(row.itemName).toUpperCase() } : row)));
     } catch (err) {
       alert(err.message);
     } finally {

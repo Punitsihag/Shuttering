@@ -235,7 +235,7 @@ public class CompanyReportsController {
                     BigDecimal val = inv.getUnitValue().multiply(BigDecimal.valueOf(balance)).setScale(2, RoundingMode.HALF_UP);
                     rows.add(new SiteStockSummaryRowDto(
                             s.getId(), s.getSiteNumber(), s.getSiteName(), s.getPartyName(),
-                            inv.getItemName(), issued, received, lost, balance, wt, val
+                            inv.getItemName() != null ? inv.getItemName().toUpperCase(java.util.Locale.ROOT) : "", issued, received, lost, balance, wt, val
                     ));
                 }
             }
@@ -916,7 +916,7 @@ public class CompanyReportsController {
             if (target.equals("INVENTORY") && cols.length >= 2) {
                 InventoryItem item = InventoryItem.builder()
                         .company(company)
-                        .itemName(cols[0].trim())
+                        .itemName(cols[0].trim().toUpperCase(java.util.Locale.ROOT))
                         .category(cols[1].trim())
                         .availableQty(cols.length > 2 ? parseIntSafe(cols[2], 0) : 0)
                         .unitWeightKg(cols.length > 3 ? parseDoubleSafe(cols[3], 10.0) : 10.0)

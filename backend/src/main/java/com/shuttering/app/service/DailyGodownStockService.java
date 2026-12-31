@@ -103,7 +103,7 @@ public class DailyGodownStockService {
 
             DailyStockRowDto row = new DailyStockRowDto(
                     item.getId(),
-                    item.getItemName(),
+                    item.getItemName() != null ? item.getItemName().toUpperCase(Locale.ROOT) : "",
                     cat,
                     isRepair,
                     item.getSortOrder() != null ? item.getSortOrder() : 0,
@@ -431,7 +431,7 @@ public class DailyGodownStockService {
         int fallbackSort = 1;
         for (TemplateImportItemInput in : inputItems) {
             if (in == null || in.itemName() == null || in.itemName().isBlank()) continue;
-            String name = in.itemName().trim();
+            String name = in.itemName().trim().toUpperCase(Locale.ROOT);
             String cat = (in.category() != null && !in.category().isBlank()) ? in.category().trim() : "General";
             boolean isRepair = Boolean.TRUE.equals(in.isRepair()) || "Repair Materials".equalsIgnoreCase(cat);
             double wt = in.unitWeightKg() != null ? Math.max(0.0, in.unitWeightKg()) : 0.0;
@@ -577,7 +577,7 @@ public class DailyGodownStockService {
         return new ProductionRecordDto(
                 r.getId(),
                 r.getInventoryItem().getId(),
-                r.getInventoryItem().getItemName(),
+                r.getInventoryItem().getItemName() != null ? r.getInventoryItem().getItemName().toUpperCase(Locale.ROOT) : "",
                 r.getInventoryItem().getCategory(),
                 r.getProductionDate(),
                 r.getQuantity(),

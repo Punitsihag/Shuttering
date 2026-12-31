@@ -76,5 +76,11 @@ public class SaleInvoice {
         if (saleDate == null) saleDate = LocalDate.now();
         if (gstPercent == null) gstPercent = new BigDecimal("18.00");
         if (status == null) status = "UNPAID";
+        if (itemName != null) itemName = itemName.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        if (itemName != null) itemName = itemName.trim().toUpperCase(java.util.Locale.ROOT);
     }
 }

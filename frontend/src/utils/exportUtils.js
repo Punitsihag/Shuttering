@@ -291,7 +291,7 @@ function populateGodownRunningSheet(ws, startRow, inventory = []) {
     const r = ws.getRow(curRow);
     r.height = 19;
     r.getCell(1).value = item.category || 'General';
-    r.getCell(2).value = item.itemName || '';
+    r.getCell(2).value = String(item.itemName || '').toUpperCase();
     r.getCell(3).value = unitWt;
     r.getCell(4).value = avail;
     r.getCell(5).value = run;
@@ -489,7 +489,7 @@ export async function exportDailyStockExcel(sheet, reportDate, inventory = []) {
     for (const item of sec.items || []) {
       const r = ws.getRow(curRow);
       r.height = 19;
-      r.getCell(1).value = item.itemName;
+      r.getCell(1).value = String(item.itemName || '').toUpperCase();
       r.getCell(2).value = Number(item.openingQty || 0);
       r.getCell(3).value = Number(item.receivedQty || 0);
       r.getCell(4).value = Number(item.productionQty || 0);
@@ -844,7 +844,7 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = []) 
       const rowsHtml = (sec.items || [])
         .map(
           (i) => `<tr>
-            <td>${escapeHtml(i.itemName)}</td>
+            <td>${escapeHtml(String(i.itemName || '').toUpperCase())}</td>
             <td class="num">${i.openingQty}</td>
             <td class="num">${i.receivedQty}</td>
             <td class="num">${i.productionQty}</td>

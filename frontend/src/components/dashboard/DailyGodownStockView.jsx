@@ -714,7 +714,7 @@ export function DailyGodownStockView({
                               }`}
                             >
                               <td className="px-3 py-1.5 border-r border-slate-200 font-medium text-slate-900">
-                                {item.itemName}
+                                {String(item.itemName || '').toUpperCase()}
                               </td>
                               <td className="px-1.5 py-1 border-r border-slate-200 text-right">
                                 {canManageStock && allowOpeningEdit ? (
@@ -1053,7 +1053,7 @@ export function ProductionLogView({
                 ['Date', 'Item Name', 'Category', 'Quantity (Pcs)', 'Wt/Pc (kg)', 'Total Wt (kg)', 'Batch No', 'Notes', 'Entered By'],
                 filteredRecords.map((r) => [
                   r.productionDate,
-                  r.itemName,
+                  String(r.itemName || '').toUpperCase(),
                   r.category,
                   r.quantity,
                   r.unitWeightKg,
@@ -1077,7 +1077,7 @@ export function ProductionLogView({
                 ['Date', 'Item Name', 'Category', 'Qty (Pcs)', 'Wt/Pc (kg)', 'Total Wt (kg)', 'Batch', 'Notes'],
                 filteredRecords.map((r) => [
                   formatReportDate(r.productionDate),
-                  r.itemName,
+                  String(r.itemName || '').toUpperCase(),
                   r.category,
                   r.quantity,
                   Number(r.unitWeightKg || 0).toFixed(2),
@@ -1141,7 +1141,7 @@ export function ProductionLogView({
               <option value="">Select Godown Item...</option>
               {(inventory || []).map((i) => (
                 <option key={i.id} value={i.id}>
-                  {i.itemName} ({i.category} &bull; {i.unitWeightKg} kg/pc)
+                  {String(i.itemName || '').toUpperCase()} ({i.category} &bull; {i.unitWeightKg} kg/pc)
                 </option>
               ))}
             </select>
@@ -1226,7 +1226,7 @@ export function ProductionLogView({
                 filteredRecords.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50">
                     <td className="px-3 py-2 font-semibold whitespace-nowrap">{formatReportDate(r.productionDate)}</td>
-                    <td className="px-3 py-2 font-bold text-[#01276B]">{r.itemName}</td>
+                    <td className="px-3 py-2 font-bold text-[#01276B]">{String(r.itemName || '').toUpperCase()}</td>
                     <td className="px-3 py-2 text-slate-600">{r.category}</td>
                     <td className="px-3 py-2 text-right font-extrabold text-amber-800">+{r.quantity}</td>
                     <td className="px-3 py-2 text-right text-slate-600">{Number(r.unitWeightKg || 0).toFixed(2)}</td>
