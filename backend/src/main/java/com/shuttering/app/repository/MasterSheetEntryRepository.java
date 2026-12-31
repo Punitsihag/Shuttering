@@ -13,6 +13,10 @@ public interface MasterSheetEntryRepository extends JpaRepository<MasterSheetEnt
     List<MasterSheetEntry> findByCompanyIdOrderByIdDesc(Long companyId);
     List<MasterSheetEntry> findByCompanyIdAndSheetMonthOrderBySectionAscSortOrderAscIdAsc(Long companyId, String sheetMonth);
     List<MasterSheetEntry> findByCompanyIdAndSheetMonthAndSectionOrderBySortOrderAscIdAsc(Long companyId, String sheetMonth, String section);
+    Optional<MasterSheetEntry> findFirstByCompanyIdAndSheetMonthAndSectionAndChallanNumberIgnoreCase(
+            Long companyId, String sheetMonth, String section, String challanNumber);
+    Optional<MasterSheetEntry> findFirstByCompanyIdAndSectionAndExtraRefIgnoreCase(
+            Long companyId, String section, String extraRef);
     long countByCompanyIdAndSheetMonth(Long companyId, String sheetMonth);
     void deleteByCompanyIdAndSheetMonth(Long companyId, String sheetMonth);
     void deleteByCompanyIdAndSheetMonthAndSection(Long companyId, String sheetMonth, String section);

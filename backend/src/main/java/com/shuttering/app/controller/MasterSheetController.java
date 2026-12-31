@@ -32,6 +32,7 @@ public class MasterSheetController {
     private final ObjectMapper objectMapper;
     private final com.shuttering.app.service.TaskPermissionService taskPermissionService;
     private final com.shuttering.app.service.VehicleDriverService vehicleDriverService;
+    private final com.shuttering.app.service.MasterSheetSyncService masterSheetSyncService;
 
     public record MasterEntryRequest(
             String sheetMonth,
@@ -104,15 +105,12 @@ public class MasterSheetController {
     @GetMapping
     public ResponseEntity<Map<String, Object>> list(
             @AuthenticationPrincipal AppUser user,
-            @RequestParam(required = false, defaultValue = "2026-11") String month) {
+            @RequestParam(required = false) String month) {
         taskPermissionService.requireTask(user, com.shuttering.app.service.TaskPermissionService.MASTER_DATA_VIEW);
         ShutteringCompany company = requireCompany(user);
-        String targetMonth = (month == null || month.isBlank()) ? "2026-11" : month.trim();
-        List<String> months = new ArrayList<>(masterRepo.findDistinctMonthsByCompanyId(company.getId()));
-        if (!months.contains(targetMonth)) {
-            months.add(targetMonth);
-            months.sort(Comparator.reverseOrder());
-        }
+        String defaultMonth = com.shuttering.app.service.MasterSheetSyncService.toMonth(LocalDate.now());
+        String targetMonth = (month == null || month.isBlank()) ? defaultMonth : month.trim();
+        List<String> months = masterSheetSyncService.listAllMonthsFromStart(company.getId(), targetMonth);
         List<MasterEntryDto> entries = masterRepo
                 .findByCompanyIdAndSheetMonthOrderBySectionAscSortOrderAscIdAsc(company.getId(), targetMonth)
                 .stream()
@@ -123,6 +121,14 @@ public class MasterSheetController {
                 "months", months,
                 "entries", entries
         ));
+    }
+
+    @PostMapping("/sync-all")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> syncAll(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, com.shuttering.app.service.TaskPermissionService.MASTER_DATA_MANAGE);
+        ShutteringCompany company = requireCompany(user);
+        return ResponseEntity.ok(masterSheetSyncService.syncAllExisting(company));
     }
 
     @PostMapping

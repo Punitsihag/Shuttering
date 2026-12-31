@@ -49,6 +49,7 @@ public class CompanyErpController {
     private final AuthService authService;
     private final TaskPermissionService taskPermissionService;
     private final com.shuttering.app.service.VehicleDriverService vehicleDriverService;
+    private final com.shuttering.app.service.MasterSheetSyncService masterSheetSyncService;
 
     // --- Profile ---
 
@@ -1372,6 +1373,11 @@ public class CompanyErpController {
             recordAdvancePayment(company, site, req.advanceOrDeposit(), req.challanDate(), challanNumber);
         }
         vehicleDriverService.upsert(company, saved.getVehicleNo(), saved.getTransporterName(), saved.getDriverMobile());
+        masterSheetSyncService.syncChallanEntry(
+                company, saved.getType(), saved.getChallanNumber(), saved.getChallanDate(),
+                site.getPartyName(), saved.getEstimateWeight(), saved.getTransportCharge(),
+                saved.getVehicleNo(), saved.getTransporterName(), saved.getDriverMobile(),
+                saved.getNotes(), null, null);
         return ResponseEntity.status(HttpStatus.CREATED).body(toChallanDto(saved));
     }
 
@@ -1480,6 +1486,11 @@ public class CompanyErpController {
             recordAdvancePayment(company, site, advanceOrDeposit, req.challanDate(), sharedChallanNo);
         }
         vehicleDriverService.upsert(company, req.vehicleNo(), req.transporterName(), driverMobile);
+        masterSheetSyncService.syncChallanEntry(
+                company, baseType, sharedChallanNo, req.challanDate(),
+                site.getPartyName(), req.estimateWeight(), cartage,
+                req.vehicleNo(), req.transporterName(), driverMobile,
+                req.notes(), null, null);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
@@ -1557,6 +1568,7 @@ public class CompanyErpController {
         }
 
         // 3. Update challan metadata
+        String oldChallanNo = existing.getChallanNumber();
         if (!isBlank(req.challanNumber())) existing.setChallanNumber(req.challanNumber().trim());
         existing.setQuantity(newQty);
         existing.setChallanDate(newDate);
@@ -1578,6 +1590,11 @@ public class CompanyErpController {
         if (req.notes() != null) existing.setNotes(req.notes().trim());
         if (site != null) siteRepository.save(site);
         vehicleDriverService.upsert(company, existing.getVehicleNo(), existing.getTransporterName(), existing.getDriverMobile());
+        masterSheetSyncService.syncChallanEntry(
+                company, existing.getType(), existing.getChallanNumber(), existing.getChallanDate(),
+                site != null ? site.getPartyName() : "", existing.getEstimateWeight(), existing.getTransportCharge(),
+                existing.getVehicleNo(), existing.getTransporterName(), existing.getDriverMobile(),
+                existing.getNotes(), oldChallanNo, oldDate);
 
         return ResponseEntity.ok(toChallanDto(challanRepository.save(existing)));
     }

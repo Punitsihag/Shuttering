@@ -26,6 +26,7 @@ public class DailyGodownController {
     private final ShutteringCompanyRepository companyRepository;
     private final DailyGodownStockService dailyGodownStockService;
     private final TaskPermissionService taskPermissionService;
+    private final com.shuttering.app.service.MasterSheetSyncService masterSheetSyncService;
 
     @GetMapping("/godown-daily")
     public ResponseEntity<DailyStockSheetDto> getDailySheet(
@@ -70,8 +71,12 @@ public class DailyGodownController {
             @AuthenticationPrincipal AppUser user,
             @RequestBody ProductionRecordRequest req) {
         taskPermissionService.requireTask(user, TaskPermissionService.PRODUCTION_MANAGE);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(dailyGodownStockService.createProductionRecord(requireCompany(user), user, req));
+        ShutteringCompany company = requireCompany(user);
+        ProductionRecordDto saved = dailyGodownStockService.createProductionRecord(company, user, req);
+        masterSheetSyncService.syncProductionEntry(
+                company, saved.id(), saved.productionDate(), saved.itemName(),
+                saved.quantity(), saved.unitWeightKg(), saved.batchNo(), saved.notes());
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
     @DeleteMapping("/godown-daily/clear")

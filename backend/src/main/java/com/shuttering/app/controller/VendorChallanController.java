@@ -29,6 +29,7 @@ public class VendorChallanController {
     private final DailyGodownStockService dailyGodownStockService;
     private final TaskPermissionService taskPermissionService;
     private final com.shuttering.app.service.VehicleDriverService vehicleDriverService;
+    private final com.shuttering.app.service.MasterSheetSyncService masterSheetSyncService;
 
     public record VendorChallanLineReq(Long inventoryItemId, Integer quantity, BigDecimal ratePerUnit) {}
 
@@ -206,6 +207,11 @@ public class VendorChallanController {
             saved.add(toDto(vendorChallanRepo.save(vc)));
         }
         vehicleDriverService.upsert(company, req.vehicleNo(), req.transporterName(), req.driverMobile());
+        masterSheetSyncService.syncVendorChallanEntry(
+                company, type, challanNo, date, vName,
+                req.estimateWeight(), req.transportCharge(),
+                req.vehicleNo(), req.transporterName(), req.driverMobile(),
+                req.notes(), null, null);
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
@@ -230,6 +236,7 @@ public class VendorChallanController {
         reverseStock(company, item, vc.getChallanType(), vc.getReturnSourceType(), oldQty, oldDate, "vchallan-edit:" + vc.getChallanNumber());
         applyStock(company, item, vc.getChallanType(), newSource, newQty, newDate, "vchallan-edit:" + vc.getChallanNumber());
 
+        String oldChallanNo = vc.getChallanNumber();
         if (req.challanNumber() != null && !req.challanNumber().isBlank()) vc.setChallanNumber(req.challanNumber().trim());
         vc.setChallanDate(newDate);
         vc.setQuantity(newQty);
@@ -253,6 +260,11 @@ public class VendorChallanController {
         if (req.placeOfSupplyGstin() != null) vc.setPlaceOfSupplyGstin(req.placeOfSupplyGstin().trim().toUpperCase());
         if (req.notes() != null) vc.setNotes(req.notes().trim());
         vehicleDriverService.upsert(company, vc.getVehicleNo(), vc.getTransporterName(), vc.getDriverMobile());
+        masterSheetSyncService.syncVendorChallanEntry(
+                company, vc.getChallanType(), vc.getChallanNumber(), vc.getChallanDate(),
+                vc.getVendorName(), vc.getEstimateWeight(), vc.getTransportCharge(),
+                vc.getVehicleNo(), vc.getTransporterName(), vc.getDriverMobile(),
+                vc.getNotes(), oldChallanNo, oldDate);
         return ResponseEntity.ok(toDto(vendorChallanRepo.save(vc)));
     }
 

@@ -17,6 +17,7 @@ import { exportBrandedPdf } from '../../utils/exportUtils';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
 import { getCurrentFinancialYear, getFinancialYearForMonth, getFinancialYearRange } from '../../utils/financialYear';
+import { showTopToast } from './TopToast';
 
 const SECTIONS = [
   { id: 'ISSUE_MASTER', label: 'Issue Master', fullTitle: 'ISSUE MASTER TRACKING' },
@@ -807,14 +808,20 @@ async function exportMasterSheetExcel(month, entries) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function currentMonthYm() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
 export default function MasterDataView({ user, onBack }) {
-  const [month, setMonth] = useState('2026-11');
-  const [months, setMonths] = useState(['2026-11']);
+  const [month, setMonth] = useState(() => currentMonthYm());
+  const [months, setMonths] = useState(() => [currentMonthYm()]);
   const [selectedFy, setSelectedFy] = useState('ALL');
   const [entries, setEntries] = useState([]);
   const [activeSection, setActiveSection] = useState('ISSUE_MASTER');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
   const [modalRow, setModalRow] = useState(null); // null | {} (new) | row (edit)
 
   const fyOptions = useMemo(() => {
@@ -853,15 +860,44 @@ export default function MasterDataView({ user, onBack }) {
       }
       setEntries((rows || []).map((row) => (row?.material != null ? { ...row, material: String(row.material).toUpperCase() } : row)));
     } catch (err) {
-      alert(err.message || 'Failed to load Master Data.');
+      showTopToast('error', err.message || 'Failed to load Master Data.');
     } finally {
       setLoading(false);
     }
   }, [user?.companyId]);
 
+  const handleSyncAllChallans = useCallback(async (silent = false) => {
+    setSyncing(true);
+    try {
+      const res = await apiRequest('/api/company/master-sheet/sync-all', { method: 'POST' });
+      if (Array.isArray(res?.months) && res.months.length > 0) {
+        setMonths(res.months);
+      }
+      await loadData(month);
+      if (!silent || Number(res?.created || 0) > 0) {
+        showTopToast('success', res?.message || 'All challans synced to monthly Master Sheets!');
+      }
+    } catch (err) {
+      if (!silent) {
+        showTopToast('error', err.message || 'Failed to sync challans to Master Sheet.');
+      }
+    } finally {
+      setSyncing(false);
+    }
+  }, [loadData, month]);
+
   useEffect(() => {
     loadData(month);
   }, [loadData, month]);
+
+  useEffect(() => {
+    const syncKey = `skywinn_master_auto_sync_v1_${user?.companyId || 'default'}`;
+    if (!localStorage.getItem(syncKey)) {
+      localStorage.setItem(syncKey, '1');
+      handleSyncAllChallans(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.companyId]);
 
   const summary = useMemo(() => {
     const wtSum = (sec) => entries.filter((e) => e.section === sec).reduce((a, e) => a + n(e.kantaParchiWeight), 0);
@@ -896,14 +932,15 @@ export default function MasterDataView({ user, onBack }) {
     if (!window.confirm('Delete this master data entry?')) return;
     try {
       await apiRequest(`/api/company/master-sheet/${row.id}`, { method: 'DELETE' });
+      showTopToast('success', 'Master data entry deleted!');
       await loadData(month);
     } catch (err) {
-      alert(err.message);
+      showTopToast('error', err.message || 'Delete failed.');
     }
   };
 
   const handleNewMonth = () => {
-    const input = window.prompt('Enter new month (YYYY-MM), e.g. 2026-12:', '2026-12');
+    const input = window.prompt('Enter new month (YYYY-MM), e.g. 2027-01:', currentMonthYm());
     if (!input || !/^\d{4}-\d{2}$/.test(input.trim())) return;
     const ym = input.trim();
     if (!months.includes(ym)) setMonths((prev) => [ym, ...prev].sort().reverse());
@@ -913,10 +950,11 @@ export default function MasterDataView({ user, onBack }) {
   const handleImportNov = async () => {
     if (!window.confirm(`Import/reset November 2026 Master Sheet data into ${formatMonthLabel(month)}? Existing rows for this month will be replaced.`)) return;
     try {
-      await apiRequest(`/api/company/master-sheet/import-november?month=${encodeURIComponent(month)}&replace=true`, { method: 'POST' });
+      const res = await apiRequest(`/api/company/master-sheet/import-november?month=${encodeURIComponent(month)}&replace=true`, { method: 'POST' });
+      showTopToast('success', res?.message || `Imported November sheet into ${formatMonthLabel(month)}.`);
       await loadData(month);
     } catch (err) {
-      alert(err.message);
+      showTopToast('error', err.message || 'Import failed.');
     }
   };
 
@@ -925,9 +963,10 @@ export default function MasterDataView({ user, onBack }) {
     if (!window.confirm(`Delete ALL entries in "${secMeta?.label}" for ${formatMonthLabel(month)}? This cannot be undone.`)) return;
     try {
       await apiRequest(`/api/company/master-sheet/section?month=${encodeURIComponent(month)}&section=${encodeURIComponent(activeSection)}`, { method: 'DELETE' });
+      showTopToast('success', `Cleared "${secMeta?.label}" for ${formatMonthLabel(month)}.`);
       await loadData(month);
     } catch (err) {
-      alert(err.message);
+      showTopToast('error', err.message || 'Clear failed.');
     }
   };
 
@@ -935,9 +974,10 @@ export default function MasterDataView({ user, onBack }) {
     if (!window.confirm(`Delete ALL master data across EVERY section for ${formatMonthLabel(month)}? This cannot be undone.`)) return;
     try {
       await apiRequest(`/api/company/master-sheet/month?month=${encodeURIComponent(month)}`, { method: 'DELETE' });
+      showTopToast('success', `Cleared all entries for ${formatMonthLabel(month)}.`);
       await loadData(month);
     } catch (err) {
-      alert(err.message);
+      showTopToast('error', err.message || 'Delete month failed.');
     }
   };
 
@@ -1052,6 +1092,16 @@ export default function MasterDataView({ user, onBack }) {
             className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0d2c54] text-xs font-bold cursor-pointer"
           >
             + New Month
+          </button>
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={() => handleSyncAllChallans(false)}
+            title="Sync all existing challans, vendor challans, and production logs into monthly Master Sheets"
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+          >
+            <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
+            {syncing ? 'Syncing...' : 'Sync All Challans'}
           </button>
           <button
             type="button"
