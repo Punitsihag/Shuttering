@@ -866,35 +866,266 @@ export default function MasterDataView({ user, onBack }) {
     }
   }, [user?.companyId]);
 
+  const buildContinuousMonths = useCallback((existingList = [], extraDates = []) => {
+    const all = new Set((existingList || []).filter((m) => /^\d{4}-\d{2}$/.test(String(m || ''))));
+    const today = new Date();
+    const fyStartYear = today.getMonth() + 1 >= 4 ? today.getFullYear() : today.getFullYear() - 1;
+    let earliest = `${fyStartYear}-04`;
+    let latest = currentMonthYm();
+
+    const consider = (ym) => {
+      if (!/^\d{4}-\d{2}$/.test(String(ym || ''))) return;
+      all.add(ym);
+      if (ym < earliest) earliest = ym;
+      if (ym > latest) latest = ym;
+    };
+
+    all.forEach(consider);
+    (extraDates || []).forEach((d) => {
+      if (d) consider(String(d).slice(0, 7));
+    });
+
+    const [ey, em] = earliest.split('-').map(Number);
+    const [ly, lm] = latest.split('-').map(Number);
+    let y = ey;
+    let m = em;
+    let guard = 0;
+    while ((y < ly || (y === ly && m <= lm)) && guard < 120) {
+      all.add(`${y}-${String(m).padStart(2, '0')}`);
+      m += 1;
+      if (m > 12) {
+        m = 1;
+        y += 1;
+      }
+      guard += 1;
+    }
+
+    return Array.from(all).sort((a, b) => b.localeCompare(a));
+  }, []);
+
+  const syncAllViaExistingEndpoints = useCallback(async (existingMonths = []) => {
+    const safeFetchList = async (url) => {
+      try {
+        const res = await apiRequest(url);
+        return Array.isArray(res) ? res : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const [challans, vendorChallans, productions] = await Promise.all([
+      safeFetchList('/api/company/challans'),
+      safeFetchList('/api/company/vendor-challans'),
+      safeFetchList('/api/company/production'),
+    ]);
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const upper = (v) => String(v || '').trim().toUpperCase();
+    const trim = (v) => String(v || '').trim();
+    const toDateStr = (d) => (d ? String(d).slice(0, 10) : todayIso);
+
+    const pendingPayloads = [];
+    const extraDates = [];
+
+    // 1. Party challans grouped by (month, section, challanNumber)
+    const partyGroups = new Map();
+    for (const c of challans) {
+      const type = upper(c?.type);
+      const section = type === 'ISSUE' ? 'ISSUE_MASTER' : type === 'RECEIVE' ? 'RETURN_MASTER' : null;
+      const challanNo = trim(c?.challanNumber);
+      if (!section || !challanNo) continue;
+      const dateStr = toDateStr(c?.challanDate);
+      const ym = dateStr.slice(0, 7);
+      extraDates.push(dateStr);
+      const key = `${ym}::${section}::${upper(challanNo)}`;
+      if (!partyGroups.has(key)) partyGroups.set(key, []);
+      partyGroups.get(key).push({ ...c, _section: section, _dateStr: dateStr, _ym: ym, _challanNo: challanNo });
+    }
+    for (const lines of partyGroups.values()) {
+      const first = lines[0];
+      const isIssue = first._section === 'ISSUE_MASTER';
+      const totalCartage = lines.reduce((sum, x) => sum + n(x?.transportCharge), 0);
+      const kataWt = lines.map((x) => n(x?.estimateWeight)).find((w) => w > 0) || 0;
+      pendingPayloads.push({
+        sheetMonth: first._ym,
+        section: first._section,
+        entryDate: first._dateStr,
+        partyName: upper(first?.partyName),
+        challanNumber: first._challanNo,
+        kantaParchiWeight: kataWt,
+        cartageFromParty: isIssue ? totalCartage : 0,
+        cartageFromSkywinn: isIssue ? 0 : totalCartage,
+        vehicleNumber: upper(lines.map((x) => x?.vehicleNo).find((v) => trim(v))),
+        driverName: upper(lines.map((x) => x?.transporterName).find((v) => trim(v))),
+        driverNumber: trim(lines.map((x) => x?.driverMobile).find((v) => trim(v))),
+        paymentStatus: isIssue ? 'PENDING' : 'NA',
+        paymentMethod: isIssue ? 'IN MONTHLY BILL' : '',
+        remarks: trim(lines.map((x) => x?.notes).find((v) => trim(v))),
+      });
+    }
+
+    // 2. Vendor challans grouped by (month, section, challanNumber)
+    const vendorGroups = new Map();
+    for (const vc of vendorChallans) {
+      const t = upper(vc?.challanType);
+      const section = t === 'PURCHASE' ? 'PURCHASE' : t === 'RENTAL_IN' ? 'RENTAL_MATERIAL' : t === 'RETURN_VENDOR' ? 'ONE_SIDED' : null;
+      const challanNo = trim(vc?.challanNumber);
+      if (!section || !challanNo) continue;
+      const dateStr = toDateStr(vc?.challanDate);
+      const ym = dateStr.slice(0, 7);
+      extraDates.push(dateStr);
+      const key = `${ym}::${section}::${upper(challanNo)}`;
+      if (!vendorGroups.has(key)) vendorGroups.set(key, []);
+      vendorGroups.get(key).push({ ...vc, _section: section, _dateStr: dateStr, _ym: ym, _challanNo: challanNo });
+    }
+    for (const lines of vendorGroups.values()) {
+      const first = lines[0];
+      const totalCartage = lines.reduce((sum, x) => sum + n(x?.transportCharge), 0);
+      const kataWt = lines.map((x) => n(x?.estimateWeight)).find((w) => w > 0) || 0;
+      pendingPayloads.push({
+        sheetMonth: first._ym,
+        section: first._section,
+        entryDate: first._dateStr,
+        partyName: upper(first?.vendorName),
+        challanNumber: first._challanNo,
+        kantaParchiWeight: kataWt,
+        cartageFromParty: 0,
+        cartageFromSkywinn: totalCartage,
+        vehicleNumber: upper(lines.map((x) => x?.vehicleNo).find((v) => trim(v))),
+        driverName: upper(lines.map((x) => x?.transporterName).find((v) => trim(v))),
+        driverNumber: trim(lines.map((x) => x?.driverMobile).find((v) => trim(v))),
+        paymentStatus: '',
+        paymentMethod: '',
+        remarks: trim(lines.map((x) => x?.notes).find((v) => trim(v))),
+      });
+    }
+
+    // 3. Production records
+    for (const pr of productions) {
+      const itemName = upper(pr?.itemName);
+      if (!pr?.id || !itemName) continue;
+      const dateStr = toDateStr(pr?.productionDate);
+      const ym = dateStr.slice(0, 7);
+      extraDates.push(dateStr);
+      pendingPayloads.push({
+        sheetMonth: ym,
+        section: 'PRODUCTION_REPORT',
+        entryDate: dateStr,
+        extraRef: `PROD-${pr.id}`,
+        material: itemName,
+        qty: n(pr?.quantity),
+        unit: 'PCS',
+        wtPerPcs: n(pr?.unitWeightKg),
+        remarks: trim(pr?.notes || pr?.batchNo),
+      });
+    }
+
+    const touchedMonths = Array.from(new Set(pendingPayloads.map((p) => p.sheetMonth))).sort();
+    const existingByMonth = new Map();
+    const nextOrderByKey = new Map();
+    const knownMonths = new Set(existingMonths || []);
+
+    await Promise.all(
+      touchedMonths.map(async (ym) => {
+        try {
+          const data = await apiRequest(`/api/company/master-sheet?month=${encodeURIComponent(ym)}`);
+          const rows = Array.isArray(data?.entries) ? data.entries : [];
+          (data?.months || []).forEach((m) => knownMonths.add(m));
+          const keys = new Set();
+          for (const row of rows) {
+            const sec = upper(row?.section);
+            if (sec === 'PRODUCTION_REPORT' && trim(row?.extraRef)) {
+              keys.add(`PRODUCTION_REPORT::${upper(row.extraRef)}`);
+            } else if (trim(row?.challanNumber)) {
+              keys.add(`${sec}::${upper(row.challanNumber)}`);
+            }
+            const ok = `${ym}::${sec}`;
+            nextOrderByKey.set(ok, Math.max(nextOrderByKey.get(ok) || 0, n(row?.sortOrder)));
+          }
+          existingByMonth.set(ym, keys);
+        } catch {
+          existingByMonth.set(ym, new Set());
+        }
+      })
+    );
+
+    let createdCount = 0;
+    let skippedCount = 0;
+    for (const payload of pendingPayloads) {
+      const seen = existingByMonth.get(payload.sheetMonth) || new Set();
+      const dedupeKey = payload.section === 'PRODUCTION_REPORT'
+        ? `PRODUCTION_REPORT::${upper(payload.extraRef)}`
+        : `${payload.section}::${upper(payload.challanNumber)}`;
+      if (seen.has(dedupeKey)) {
+        skippedCount += 1;
+        continue;
+      }
+      const ok = `${payload.sheetMonth}::${payload.section}`;
+      const sortOrder = (nextOrderByKey.get(ok) || 0) + 1;
+      nextOrderByKey.set(ok, sortOrder);
+      await apiRequest('/api/company/master-sheet', {
+        method: 'POST',
+        body: JSON.stringify({ ...payload, sortOrder }),
+      });
+      seen.add(dedupeKey);
+      existingByMonth.set(payload.sheetMonth, seen);
+      createdCount += 1;
+    }
+
+    const allMonths = buildContinuousMonths(Array.from(knownMonths), extraDates);
+    return {
+      created: createdCount,
+      updated: skippedCount,
+      months: allMonths,
+      message: createdCount > 0
+        ? `Synced Master Sheet: ${createdCount} new row(s) added, ${skippedCount} already present across ${touchedMonths.length} month(s).`
+        : `Master Sheet is already up to date (${skippedCount} existing row(s) checked across ${touchedMonths.length} month(s)).`,
+    };
+  }, [buildContinuousMonths]);
+
   const handleSyncAllChallans = useCallback(async (silent = false) => {
     setSyncing(true);
     try {
-      const res = await apiRequest('/api/company/master-sheet/sync-all', { method: 'POST' });
+      let res;
+      try {
+        res = await apiRequest('/api/company/master-sheet/sync-all', { method: 'POST' });
+      } catch (err) {
+        const msg = String(err?.message || '');
+        const isMissingEndpoint = err?.status === 405 || err?.status === 404 || /not supported|method|405|404/i.test(msg);
+        if (!isMissingEndpoint) throw err;
+        res = await syncAllViaExistingEndpoints(months);
+      }
       if (Array.isArray(res?.months) && res.months.length > 0) {
         setMonths(res.months);
       }
       await loadData(month);
+      if (Array.isArray(res?.months) && res.months.length > 0) {
+        setMonths((prev) => buildContinuousMonths([...prev, ...res.months]));
+      }
       if (!silent || Number(res?.created || 0) > 0) {
         showTopToast('success', res?.message || 'All challans synced to monthly Master Sheets!');
       }
+      return true;
     } catch (err) {
       if (!silent) {
         showTopToast('error', err.message || 'Failed to sync challans to Master Sheet.');
       }
+      return false;
     } finally {
       setSyncing(false);
     }
-  }, [loadData, month]);
+  }, [buildContinuousMonths, loadData, month, months, syncAllViaExistingEndpoints]);
 
   useEffect(() => {
     loadData(month);
   }, [loadData, month]);
 
   useEffect(() => {
-    const syncKey = `skywinn_master_auto_sync_v1_${user?.companyId || 'default'}`;
+    const syncKey = `skywinn_master_auto_sync_v2_${user?.companyId || 'default'}`;
     if (!localStorage.getItem(syncKey)) {
-      localStorage.setItem(syncKey, '1');
-      handleSyncAllChallans(true);
+      handleSyncAllChallans(true).then((ok) => {
+        if (ok) localStorage.setItem(syncKey, '1');
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.companyId]);

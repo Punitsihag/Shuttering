@@ -66,7 +66,9 @@ export async function apiRequest(path, options = {}) {
       : res.status === 403
       ? 'Access denied (403). Your session may have expired — please log out and log in again with your company account.'
       : `Request failed (${res.status})`;
-    throw new Error(data?.message || fallbackMsg);
+    const err = new Error(data?.message || fallbackMsg);
+    err.status = res.status;
+    throw err;
   }
 
   return data;
