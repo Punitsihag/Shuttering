@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { exportBrandedPdf } from '../../utils/exportUtils';
+import VehicleNoAutocomplete from './VehicleNoAutocomplete';
+import { useDriverDirectory } from '../../utils/driverDirectory';
 
 const SECTIONS = [
   { id: 'ISSUE_MASTER', label: 'Issue Master', fullTitle: 'ISSUE MASTER TRACKING' },
@@ -88,6 +90,7 @@ function emptyForm(section, month) {
 function MasterRowModal({ section, month, initialRow, onClose, onSaved }) {
   const isEdit = Boolean(initialRow?.id);
   const isProdLike = section === 'PRODUCTION_REPORT' || section === 'LOADING_UNLOADING';
+  const { drivers: savedDrivers, saveDriver } = useDriverDirectory();
   const isPnL = section === 'ISSUE_MASTER' || section === 'RETURN_MASTER';
 
   const [form, setForm] = useState(() =>
@@ -154,6 +157,13 @@ function MasterRowModal({ section, month, initialRow, onClose, onSaved }) {
         await apiRequest('/api/company/master-sheet', {
           method: 'POST',
           body: JSON.stringify(payload),
+        });
+      }
+      if (form.vehicleNumber && form.vehicleNumber.trim()) {
+        saveDriver({
+          vehicleNo: form.vehicleNumber,
+          driverName: form.driverName,
+          driverMobile: form.driverNumber,
         });
       }
       await onSaved();
@@ -432,10 +442,26 @@ function MasterRowModal({ section, month, initialRow, onClose, onSaved }) {
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-bold mb-1">Vehicle No.</label>
-                  <input
-                    type="text"
+                  <VehicleNoAutocomplete
                     value={form.vehicleNumber}
-                    onChange={(e) => setForm({ ...form, vehicleNumber: e.target.value })}
+                    onChange={(val) => setForm((prev) => ({ ...prev, vehicleNumber: val }))}
+                    drivers={savedDrivers}
+                    onSelectDriver={(d) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        vehicleNumber: d.vehicleNo || prev.vehicleNumber,
+                        driverName: d.driverName || prev.driverName,
+                        driverNumber: d.driverMobile || prev.driverNumber,
+                      }))
+                    }
+                    onExactMatch={(d) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        driverName: prev.driverName || d.driverName || '',
+                        driverNumber: prev.driverNumber || d.driverMobile || '',
+                      }))
+                    }
+                    placeholder="Vehicle No. (e.g. CH)"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
                 </div>

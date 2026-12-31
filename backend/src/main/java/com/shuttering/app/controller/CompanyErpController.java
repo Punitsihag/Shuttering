@@ -48,6 +48,7 @@ public class CompanyErpController {
     private final com.shuttering.app.service.DailyGodownStockService dailyGodownStockService;
     private final AuthService authService;
     private final TaskPermissionService taskPermissionService;
+    private final com.shuttering.app.service.VehicleDriverService vehicleDriverService;
 
     // --- Profile ---
 
@@ -1362,6 +1363,7 @@ public class CompanyErpController {
         if (req.advanceOrDeposit() != null && req.advanceOrDeposit().compareTo(BigDecimal.ZERO) > 0) {
             recordAdvancePayment(company, site, req.advanceOrDeposit(), req.challanDate(), challanNumber);
         }
+        vehicleDriverService.upsert(company, saved.getVehicleNo(), saved.getTransporterName(), saved.getDriverMobile());
         return ResponseEntity.status(HttpStatus.CREATED).body(toChallanDto(saved));
     }
 
@@ -1469,6 +1471,7 @@ public class CompanyErpController {
         if (advanceOrDeposit.compareTo(BigDecimal.ZERO) > 0) {
             recordAdvancePayment(company, site, advanceOrDeposit, req.challanDate(), sharedChallanNo);
         }
+        vehicleDriverService.upsert(company, req.vehicleNo(), req.transporterName(), driverMobile);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
@@ -1566,6 +1569,7 @@ public class CompanyErpController {
         if (req.timeSlot() != null) existing.setTimeSlot(req.timeSlot().trim());
         if (req.notes() != null) existing.setNotes(req.notes().trim());
         if (site != null) siteRepository.save(site);
+        vehicleDriverService.upsert(company, existing.getVehicleNo(), existing.getTransporterName(), existing.getDriverMobile());
 
         return ResponseEntity.ok(toChallanDto(challanRepository.save(existing)));
     }

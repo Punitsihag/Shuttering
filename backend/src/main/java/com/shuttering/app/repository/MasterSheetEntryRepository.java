@@ -10,6 +10,7 @@ import java.util.Optional;
 
 public interface MasterSheetEntryRepository extends JpaRepository<MasterSheetEntry, Long> {
     Optional<MasterSheetEntry> findByIdAndCompanyId(Long id, Long companyId);
+    List<MasterSheetEntry> findByCompanyIdOrderByIdDesc(Long companyId);
     List<MasterSheetEntry> findByCompanyIdAndSheetMonthOrderBySectionAscSortOrderAscIdAsc(Long companyId, String sheetMonth);
     List<MasterSheetEntry> findByCompanyIdAndSheetMonthAndSectionOrderBySortOrderAscIdAsc(Long companyId, String sheetMonth, String section);
     long countByCompanyIdAndSheetMonth(Long companyId, String sheetMonth);

@@ -21,6 +21,8 @@ import { compareChallanNumberDesc } from '../../utils/challanExport';
 import GstinLookupInput from './GstinLookupInput';
 import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
 import SearchableItemSelect from './SearchableItemSelect';
+import VehicleNoAutocomplete from './VehicleNoAutocomplete';
+import { useDriverDirectory } from '../../utils/driverDirectory';
 
 const DATE_PRESETS = [
   'This Month', 'Previous Month', 'Last 1 Month', 'Last 3 Months',
@@ -475,6 +477,7 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
   const [draftRate, setDraftRate] = useState('');
   const [saving, setSaving] = useState(false);
   const [dupMatch, setDupMatch] = useState(null);
+  const { drivers: savedDrivers, saveDriver } = useDriverDirectory([allChallans]);
 
   const handleAddNewLine = () => {
     const inv = (inventory || []).find((i) => String(i.id) === String(draftItemId));
@@ -589,6 +592,13 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
         });
       }
 
+      if (header.vehicleNo && header.vehicleNo.trim()) {
+        saveDriver({
+          vehicleNo: header.vehicleNo,
+          driverName: header.transporterName,
+          driverMobile: header.driverMobile,
+        });
+      }
       setDupMatch(null);
       onClose();
     } catch (err) {
@@ -762,10 +772,26 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-semibold mb-1">Vehicle No.</label>
-              <input
-                type="text"
+              <VehicleNoAutocomplete
                 value={header.vehicleNo}
-                onChange={(e) => setHeader({ ...header, vehicleNo: e.target.value })}
+                onChange={(val) => setHeader((prev) => ({ ...prev, vehicleNo: val }))}
+                drivers={savedDrivers}
+                onSelectDriver={(d) =>
+                  setHeader((prev) => ({
+                    ...prev,
+                    vehicleNo: d.vehicleNo || prev.vehicleNo,
+                    transporterName: d.driverName || prev.transporterName,
+                    driverMobile: d.driverMobile || prev.driverMobile,
+                  }))
+                }
+                onExactMatch={(d) =>
+                  setHeader((prev) => ({
+                    ...prev,
+                    transporterName: prev.transporterName || d.driverName || '',
+                    driverMobile: prev.driverMobile || d.driverMobile || '',
+                  }))
+                }
+                placeholder="Vehicle No. (type e.g. CH)"
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
               />
             </div>

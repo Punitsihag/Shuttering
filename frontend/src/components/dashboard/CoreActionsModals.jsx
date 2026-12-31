@@ -5,6 +5,8 @@ import { formatLookupAddress } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
 import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
 import SearchableItemSelect from './SearchableItemSelect';
+import VehicleNoAutocomplete from './VehicleNoAutocomplete';
+import { useDriverDirectory } from '../../utils/driverDirectory';
 
 function nowDateTimeLocal() {
   const d = new Date();
@@ -216,6 +218,7 @@ function MultiChallanModal({
   const [timeSlot, setTimeSlot] = useState(config.defaultTime);
   const [submitting, setSubmitting] = useState(false);
   const [dupMatch, setDupMatch] = useState(null);
+  const { drivers: savedDrivers, saveDriver } = useDriverDirectory([challans]);
 
   const checkDuplicate = () => {
     if (isTransfer || submitting) return null;
@@ -409,6 +412,9 @@ function MultiChallanModal({
           placeOfSupplyGstin: placeOfSupplyGstin.trim(),
           timeSlot,
         });
+      }
+      if (vehicleNo && vehicleNo.trim()) {
+        saveDriver({ vehicleNo, driverName: transporterName, driverMobile });
       }
       setPendingDupRows(null);
     } finally {
@@ -731,11 +737,20 @@ function MultiChallanModal({
           </div>
           <div>
             <label className="block text-xs font-semibold mb-1">Vehicle No</label>
-            <input
-              type="text"
-              placeholder="Vehicle No"
+            <VehicleNoAutocomplete
               value={vehicleNo}
-              onChange={(e) => setVehicleNo(e.target.value)}
+              onChange={setVehicleNo}
+              drivers={savedDrivers}
+              onSelectDriver={(d) => {
+                setVehicleNo(d.vehicleNo || '');
+                if (d.driverName) setTransporterName(d.driverName);
+                if (d.driverMobile) setDriverMobile(d.driverMobile);
+              }}
+              onExactMatch={(d) => {
+                if (!transporterName && d.driverName) setTransporterName(d.driverName);
+                if (!driverMobile && d.driverMobile) setDriverMobile(d.driverMobile);
+              }}
+              placeholder="Vehicle No (type e.g. CH)"
               className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
             />
           </div>

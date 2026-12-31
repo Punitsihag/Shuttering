@@ -31,6 +31,7 @@ public class MasterSheetController {
     private final ShutteringCompanyRepository companyRepository;
     private final ObjectMapper objectMapper;
     private final com.shuttering.app.service.TaskPermissionService taskPermissionService;
+    private final com.shuttering.app.service.VehicleDriverService vehicleDriverService;
 
     public record MasterEntryRequest(
             String sheetMonth,
@@ -146,6 +147,7 @@ public class MasterSheetController {
                 .sortOrder(nextOrder)
                 .build();
         applyFields(e, req);
+        vehicleDriverService.upsert(company, e.getVehicleNumber(), e.getDriverName(), e.getDriverNumber());
         return ResponseEntity.status(HttpStatus.CREATED).body(toDto(masterRepo.save(e)));
     }
 
@@ -163,6 +165,7 @@ public class MasterSheetController {
         if (req.section() != null && !req.section().isBlank()) e.setSection(req.section().trim().toUpperCase());
         if (req.sortOrder() != null) e.setSortOrder(req.sortOrder());
         applyFields(e, req);
+        vehicleDriverService.upsert(company, e.getVehicleNumber(), e.getDriverName(), e.getDriverNumber());
         return ResponseEntity.ok(toDto(masterRepo.save(e)));
     }
 

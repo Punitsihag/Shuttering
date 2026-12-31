@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import SearchableItemSelect from './SearchableItemSelect';
+import VehicleNoAutocomplete from './VehicleNoAutocomplete';
+import { useDriverDirectory } from '../../utils/driverDirectory';
 
 export function Modal({ title, onClose, children }) {
   return (
@@ -111,6 +113,8 @@ export function CoreActionModal({
     transportCharge: 0,
     damagedCharge: 0,
     vehicleNo: '',
+    transporterName: '',
+    driverMobile: '',
     notes: '',
   });
 
@@ -120,8 +124,10 @@ export function CoreActionModal({
     inventoryItemId: inventory[0]?.id || '',
     quantity: 10,
     vehicleNo: '',
+    transporterName: '',
     notes: '',
   });
+  const { drivers: savedDrivers, saveDriver } = useDriverDirectory();
 
   const [chargeForm, setChargeForm] = useState({
     siteId: preselectedSiteId || sites[0]?.id || '',
@@ -382,6 +388,13 @@ export function CoreActionModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (challanForm.vehicleNo && challanForm.vehicleNo.trim()) {
+              saveDriver({
+                vehicleNo: challanForm.vehicleNo,
+                driverName: challanForm.transporterName,
+                driverMobile: challanForm.driverMobile,
+              });
+            }
             onSubmit('/api/company/challans', 'POST', {
               siteId: Number(challanForm.siteId),
               inventoryItemId: Number(challanForm.inventoryItemId),
@@ -391,6 +404,8 @@ export function CoreActionModal({
               transportCharge: Number(challanForm.transportCharge || 0),
               damagedCharge: Number(challanForm.damagedCharge || 0),
               vehicleNo: challanForm.vehicleNo,
+              transporterName: challanForm.transporterName,
+              driverMobile: challanForm.driverMobile,
               notes: challanForm.notes,
             });
           }}
@@ -410,7 +425,32 @@ export function CoreActionModal({
           />
           <div className="grid grid-cols-2 gap-2">
             <input type="number" required min={1} placeholder="Quantity *" value={challanForm.quantity} onChange={(e) => setChallanForm({ ...challanForm, quantity: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
-            <input type="text" placeholder="Vehicle No" value={challanForm.vehicleNo} onChange={(e) => setChallanForm({ ...challanForm, vehicleNo: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
+            <VehicleNoAutocomplete
+              value={challanForm.vehicleNo}
+              onChange={(val) => setChallanForm((prev) => ({ ...prev, vehicleNo: val }))}
+              drivers={savedDrivers}
+              onSelectDriver={(d) =>
+                setChallanForm((prev) => ({
+                  ...prev,
+                  vehicleNo: d.vehicleNo || prev.vehicleNo,
+                  transporterName: d.driverName || prev.transporterName,
+                  driverMobile: d.driverMobile || prev.driverMobile,
+                }))
+              }
+              onExactMatch={(d) =>
+                setChallanForm((prev) => ({
+                  ...prev,
+                  transporterName: prev.transporterName || d.driverName || '',
+                  driverMobile: prev.driverMobile || d.driverMobile || '',
+                }))
+              }
+              placeholder="Vehicle No (e.g. CH)"
+              className="w-full px-3 py-2 border rounded text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input type="text" placeholder="Driver Name" value={challanForm.transporterName} onChange={(e) => setChallanForm({ ...challanForm, transporterName: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
+            <input type="tel" placeholder="Driver Mobile" value={challanForm.driverMobile} onChange={(e) => setChallanForm({ ...challanForm, driverMobile: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
           </div>
           {challanForm.type === 'LOST' && (
             <input type="number" step="0.01" placeholder="Lost/Damaged Recovery Charge (₹)" value={challanForm.damagedCharge} onChange={(e) => setChallanForm({ ...challanForm, damagedCharge: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
@@ -424,12 +464,20 @@ export function CoreActionModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (transferForm.vehicleNo && transferForm.vehicleNo.trim()) {
+              saveDriver({
+                vehicleNo: transferForm.vehicleNo,
+                driverName: transferForm.transporterName,
+                driverMobile: '',
+              });
+            }
             onSubmit('/api/company/site-transfer', 'POST', {
               fromSiteId: Number(transferForm.fromSiteId),
               toSiteId: Number(transferForm.toSiteId),
               inventoryItemId: Number(transferForm.inventoryItemId),
               quantity: Number(transferForm.quantity),
               vehicleNo: transferForm.vehicleNo,
+              transporterName: transferForm.transporterName,
               notes: transferForm.notes,
             });
           }}
@@ -452,8 +500,28 @@ export function CoreActionModal({
           />
           <div className="grid grid-cols-2 gap-2">
             <input type="number" required min={1} placeholder="Transfer Qty" value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
-            <input type="text" placeholder="Vehicle No" value={transferForm.vehicleNo} onChange={(e) => setTransferForm({ ...transferForm, vehicleNo: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
+            <VehicleNoAutocomplete
+              value={transferForm.vehicleNo}
+              onChange={(val) => setTransferForm((prev) => ({ ...prev, vehicleNo: val }))}
+              drivers={savedDrivers}
+              onSelectDriver={(d) =>
+                setTransferForm((prev) => ({
+                  ...prev,
+                  vehicleNo: d.vehicleNo || prev.vehicleNo,
+                  transporterName: d.driverName || prev.transporterName,
+                }))
+              }
+              onExactMatch={(d) =>
+                setTransferForm((prev) => ({
+                  ...prev,
+                  transporterName: prev.transporterName || d.driverName || '',
+                }))
+              }
+              placeholder="Vehicle No (e.g. CH)"
+              className="w-full px-3 py-2 border rounded text-sm"
+            />
           </div>
+          <input type="text" placeholder="Driver Name (optional)" value={transferForm.transporterName} onChange={(e) => setTransferForm({ ...transferForm, transporterName: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
           <button type="submit" className="w-full bg-[#1e3a8a] text-white font-bold py-2.5 rounded text-sm cursor-pointer">Transfer Items</button>
         </form>
       )}

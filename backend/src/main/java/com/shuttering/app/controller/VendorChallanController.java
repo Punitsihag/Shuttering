@@ -28,6 +28,7 @@ public class VendorChallanController {
     private final ShutteringCompanyRepository companyRepo;
     private final DailyGodownStockService dailyGodownStockService;
     private final TaskPermissionService taskPermissionService;
+    private final com.shuttering.app.service.VehicleDriverService vehicleDriverService;
 
     public record VendorChallanLineReq(Long inventoryItemId, Integer quantity, BigDecimal ratePerUnit) {}
 
@@ -204,6 +205,7 @@ public class VendorChallanController {
                     .build();
             saved.add(toDto(vendorChallanRepo.save(vc)));
         }
+        vehicleDriverService.upsert(company, req.vehicleNo(), req.transporterName(), req.driverMobile());
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }
 
@@ -250,6 +252,7 @@ public class VendorChallanController {
         if (req.placeOfSupplyStateCode() != null) vc.setPlaceOfSupplyStateCode(req.placeOfSupplyStateCode().trim());
         if (req.placeOfSupplyGstin() != null) vc.setPlaceOfSupplyGstin(req.placeOfSupplyGstin().trim().toUpperCase());
         if (req.notes() != null) vc.setNotes(req.notes().trim());
+        vehicleDriverService.upsert(company, vc.getVehicleNo(), vc.getTransporterName(), vc.getDriverMobile());
         return ResponseEntity.ok(toDto(vendorChallanRepo.save(vc)));
     }
 

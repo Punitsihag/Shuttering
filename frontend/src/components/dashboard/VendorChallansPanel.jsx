@@ -16,6 +16,8 @@ import { formatLookupAddress } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
 import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
 import SearchableItemSelect from './SearchableItemSelect';
+import VehicleNoAutocomplete from './VehicleNoAutocomplete';
+import { useDriverDirectory } from '../../utils/driverDirectory';
 
 const TYPE_META = {
   PURCHASE: { label: 'Purchased Material', docTitle: 'PURCHASED MATERIAL', prefix: 'PC-', badge: 'bg-blue-100 text-blue-800' },
@@ -311,6 +313,7 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
   const [saving, setSaving] = useState(false);
   const [pendingDupRows, setPendingDupRows] = useState(null);
   const [dupMatch, setDupMatch] = useState(null);
+  const { drivers: savedDrivers, saveDriver } = useDriverDirectory([existingChallans]);
 
   const addLine = () => {
     const inv = inventory.find((i) => String(i.id) === draftItemId);
@@ -353,6 +356,9 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
           items: finalRows.map((r) => ({ inventoryItemId: r.inventoryItemId, quantity: r.quantity, ratePerUnit: r.ratePerUnit })),
         }),
       });
+      if (vehicleNo && vehicleNo.trim()) {
+        saveDriver({ vehicleNo, driverName: transporterName, driverMobile });
+      }
       setPendingDupRows(null);
       setDupMatch(null);
       onClose();
@@ -521,7 +527,22 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
           )}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <input type="text" placeholder="Vehicle No." value={vehicleNo} onChange={(e) => setVehicleNo(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg" />
+            <VehicleNoAutocomplete
+              value={vehicleNo}
+              onChange={setVehicleNo}
+              drivers={savedDrivers}
+              onSelectDriver={(d) => {
+                setVehicleNo(d.vehicleNo || '');
+                if (d.driverName) setTransporterName(d.driverName);
+                if (d.driverMobile) setDriverMobile(d.driverMobile);
+              }}
+              onExactMatch={(d) => {
+                if (!transporterName && d.driverName) setTransporterName(d.driverName);
+                if (!driverMobile && d.driverMobile) setDriverMobile(d.driverMobile);
+              }}
+              placeholder="Vehicle No. (e.g. CH)"
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+            />
             <input type="text" placeholder="Driver Name" value={transporterName} onChange={(e) => setTransporterName(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg" />
             <input type="text" placeholder="Driver Mobile" value={driverMobile} onChange={(e) => setDriverMobile(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg" />
             <input type="text" placeholder="E-Way Bill No." value={ewayBillNo} onChange={(e) => setEwayBillNo(e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg" />
@@ -600,6 +621,7 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], inven
   const [draftRate, setDraftRate] = useState('');
   const [saving, setSaving] = useState(false);
   const [dupMatch, setDupMatch] = useState(null);
+  const { drivers: savedDrivers, saveDriver } = useDriverDirectory([existingChallans]);
 
   const handleAddNewLine = () => {
     const inv = inventory.find((i) => String(i.id) === String(draftItemId));
@@ -712,6 +734,13 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], inven
         });
       }
 
+      if (header.vehicleNo && header.vehicleNo.trim()) {
+        saveDriver({
+          vehicleNo: header.vehicleNo,
+          driverName: header.transporterName,
+          driverMobile: header.driverMobile,
+        });
+      }
       setDupMatch(null);
       onClose();
       onSaved();
@@ -790,7 +819,28 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], inven
           <AddressPairEditor addrs={addrs} setAddrs={setAddrs} parties={parties} />
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <input type="text" placeholder="Vehicle No." value={header.vehicleNo} onChange={(e) => setHeader({ ...header, vehicleNo: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
+            <VehicleNoAutocomplete
+              value={header.vehicleNo}
+              onChange={(val) => setHeader((prev) => ({ ...prev, vehicleNo: val }))}
+              drivers={savedDrivers}
+              onSelectDriver={(d) =>
+                setHeader((prev) => ({
+                  ...prev,
+                  vehicleNo: d.vehicleNo || prev.vehicleNo,
+                  transporterName: d.driverName || prev.transporterName,
+                  driverMobile: d.driverMobile || prev.driverMobile,
+                }))
+              }
+              onExactMatch={(d) =>
+                setHeader((prev) => ({
+                  ...prev,
+                  transporterName: prev.transporterName || d.driverName || '',
+                  driverMobile: prev.driverMobile || d.driverMobile || '',
+                }))
+              }
+              placeholder="Vehicle No. (e.g. CH)"
+              className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
+            />
             <input type="text" placeholder="Driver Name" value={header.transporterName} onChange={(e) => setHeader({ ...header, transporterName: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
             <input type="text" placeholder="Driver Mobile" value={header.driverMobile} onChange={(e) => setHeader({ ...header, driverMobile: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
             <input type="text" placeholder="E-Way Bill No." value={header.ewayBillNo} onChange={(e) => setHeader({ ...header, ewayBillNo: e.target.value })} className="px-2.5 py-1.5 border border-slate-300 rounded" />
