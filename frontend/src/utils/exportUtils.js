@@ -452,6 +452,10 @@ export function computeTotalRunningMaterial(challans = [], inventory = [], asOfD
     }
   }
 
+  const issuedWtRounded = Math.round(issuedToPartyWtKg * 100) / 100;
+  const receivedWtRounded = Math.round(receivedFromPartyWtKg * 100) / 100;
+  const issuedToPartyMt = Math.round((issuedToPartyWtKg / 1000) * 1000) / 1000;
+  const receivedFromPartyMt = Math.round((receivedFromPartyWtKg / 1000) * 1000) / 1000;
   const totalRunningQty = issuedToPartyQty - receivedFromPartyQty;
   const totalRunningWtKg = Math.round((issuedToPartyWtKg - receivedFromPartyWtKg) * 100) / 100;
   const totalRunningMt = Math.round((totalRunningWtKg / 1000) * 1000) / 1000;
@@ -460,9 +464,11 @@ export function computeTotalRunningMaterial(challans = [], inventory = [], asOfD
     issuedToPartyQty,
     receivedFromPartyQty,
     totalRunningQty,
-    issuedToPartyWtKg: Math.round(issuedToPartyWtKg * 100) / 100,
-    receivedFromPartyWtKg: Math.round(receivedFromPartyWtKg * 100) / 100,
+    issuedToPartyWtKg: issuedWtRounded,
+    receivedFromPartyWtKg: receivedWtRounded,
     totalRunningWtKg,
+    issuedToPartyMt,
+    receivedFromPartyMt,
     totalRunningMt,
   };
 }
@@ -692,18 +698,18 @@ export async function exportDailyStockExcel(sheet, reportDate, inventory = [], c
   const runNetRow = curRow++;
 
   ws.mergeCells(`A${runRow}:G${runRow}`);
-  ws.getCell(`A${runRow}`).value = 'ISSUED TO PARTY (CUMULATIVE QTY — Excl. Vendor IV)';
-  ws.getCell(`H${runRow}`).value = Number(runningStats.issuedToPartyQty || 0);
+  ws.getCell(`A${runRow}`).value = 'ISSUED TO PARTY (MT — Excl. Vendor IV)';
+  ws.getCell(`H${runRow}`).value = Number(runningStats.issuedToPartyWtKg || 0) / 1000;
 
   ws.mergeCells(`A${runRecRow}:G${runRecRow}`);
-  ws.getCell(`A${runRecRow}`).value = 'RECEIVED FROM PARTY (CUMULATIVE QTY — Excl. Purchase)';
-  ws.getCell(`H${runRecRow}`).value = Number(runningStats.receivedFromPartyQty || 0);
+  ws.getCell(`A${runRecRow}`).value = 'RECEIVED FROM PARTY (MT — Excl. Purchase)';
+  ws.getCell(`H${runRecRow}`).value = Number(runningStats.receivedFromPartyWtKg || 0) / 1000;
 
   ws.mergeCells(`A${runNetRow}:G${runNetRow}`);
-  ws.getCell(`A${runNetRow}`).value = 'TOTAL RUNNING MATERIAL = Issued to Party − Received from Party';
+  ws.getCell(`A${runNetRow}`).value = 'TOTAL RUNNING MATERIAL (MT) = Issued to Party − Received from Party';
   ws.getCell(`H${runNetRow}`).value = {
     formula: `H${runRow}-H${runRecRow}`,
-    result: Number(runningStats.totalRunningQty || 0),
+    result: Number(runningStats.totalRunningMt || 0),
   };
 
   const styledSummaryRows = [
@@ -711,46 +717,31 @@ export async function exportDailyStockExcel(sheet, reportDate, inventory = [], c
     { r: repairRow, bg: 'FFFFEDD5', fg: 'FF9A3412', fmt: '#,##0.00' },
     { r: totalGodownKgRow, bg: 'FFBFDBFE', fg: 'FF01276B', fmt: '#,##0.00' },
     { r: totalMtRow, bg: 'FF01276B', fg: 'FFFFFFFF', fmt: '#,##0.000' },
-    { r: runRow, bg: 'FFF1F5F9', fg: 'FF334155', fmt: '#,##0' },
-    { r: runRecRow, bg: 'FFF1F5F9', fg: 'FF334155', fmt: '#,##0' },
-    { r: runNetRow, bg: 'FFFEF3C7', fg: 'FF78350F', fmt: '#,##0' },
+    { r: runRow, bg: 'FFF1F5F9', fg: 'FF334155', fmt: '#,##0.000' },
+    { r: runRecRow, bg: 'FFF1F5F9', fg: 'FF334155', fmt: '#,##0.000' },
+    { r: runNetRow, bg: 'FFFEF3C7', fg: 'FF78350F', fmt: '#,##0.000' },
   ];
 
   if (hasInvSheet && invTotals) {
-    const runSitesQtyRow = curRow++;
     const runSitesKgRow = curRow++;
-    const runSitesMtRow = curRow++;
     const combinedMtRow = curRow++;
 
-    ws.mergeCells(`A${runSitesQtyRow}:G${runSitesQtyRow}`);
-    ws.getCell(`A${runSitesQtyRow}`).value = 'TOTAL RUNNING MATERIAL AT SITES (QTY / PCS)';
-    ws.getCell(`H${runSitesQtyRow}`).value = {
-      formula: `H${runNetRow}`,
-      result: Number(runningStats.totalRunningQty || 0),
-    };
-
     ws.mergeCells(`A${runSitesKgRow}:G${runSitesKgRow}`);
-    ws.getCell(`A${runSitesKgRow}`).value = 'TOTAL RUNNING MATERIAL AT SITES (KG) = Issued Wt − Received Wt';
-    ws.getCell(`H${runSitesKgRow}`).value = Number(runningStats.totalRunningWtKg || 0);
-
-    ws.mergeCells(`A${runSitesMtRow}:G${runSitesMtRow}`);
-    ws.getCell(`A${runSitesMtRow}`).value = 'TOTAL RUNNING MATERIAL AT SITES (MT / TONS)';
-    ws.getCell(`H${runSitesMtRow}`).value = {
-      formula: `H${runSitesKgRow}/1000`,
-      result: Number(runningStats.totalRunningMt || 0),
+    ws.getCell(`A${runSitesKgRow}`).value = 'TOTAL RUNNING MATERIAL AT SITES (KG)';
+    ws.getCell(`H${runSitesKgRow}`).value = {
+      formula: `H${runNetRow}*1000`,
+      result: Number(runningStats.totalRunningWtKg || 0),
     };
 
     ws.mergeCells(`A${combinedMtRow}:G${combinedMtRow}`);
     ws.getCell(`A${combinedMtRow}`).value = 'COMBINED TOTAL STOCK = GODOWN + RUNNING (MT / TONS)';
     ws.getCell(`H${combinedMtRow}`).value = {
-      formula: `H${totalMtRow}+H${runSitesMtRow}`,
+      formula: `H${totalMtRow}+H${runNetRow}`,
       result: Math.round(((Number(sheet?.totalStockWeightKg || 0) + Number(runningStats.totalRunningWtKg || 0)) / 1000) * 1000) / 1000,
     };
 
     styledSummaryRows.push(
-      { r: runSitesQtyRow, bg: 'FFFEF3C7', fg: 'FF92400E', fmt: '#,##0' },
-      { r: runSitesKgRow, bg: 'FFFEF3C7', fg: 'FF92400E', fmt: '#,##0.00' },
-      { r: runSitesMtRow, bg: 'FFFDE68A', fg: 'FF78350F', fmt: '#,##0.000' },
+      { r: runSitesKgRow, bg: 'FFFDE68A', fg: 'FF78350F', fmt: '#,##0.00' },
       { r: combinedMtRow, bg: 'FF065F46', fg: 'FFFFFFFF', fmt: '#,##0.000' }
     );
   }
@@ -993,7 +984,7 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = [], 
     <div class="sum-box"><div class="lbl">Good Stock Weight</div><div class="val">${Number(sheet?.goodStockWeightKg || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg</div></div>
     <div class="sum-box"><div class="lbl">Repair Materials</div><div class="val">${Number(sheet?.repairStockWeightKg || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} kg</div></div>
     <div class="sum-box"><div class="lbl">Total Godown Stock (MT)</div><div class="val">${godownMt.toFixed(3)} MT</div></div>
-    <div class="sum-box"><div class="lbl">Total Running Material (PCS)</div><div class="val">${runningStats.totalRunningQty.toLocaleString('en-IN')}</div></div>
+    <div class="sum-box"><div class="lbl">Total Running Material (MT)</div><div class="val">${runningStats.totalRunningMt.toFixed(3)} MT</div></div>
   </div>
   <table>
     <thead>
@@ -1023,12 +1014,11 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = [], 
       <tr class="grand-good"><td colspan="7">GOOD STOCK TOTAL (KG)</td><td class="num">${Number(sheet?.goodStockWeightKg || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
       <tr class="grand-repair"><td colspan="7">REPAIR MATERIALS TOTAL (KG)</td><td class="num">${Number(sheet?.repairStockWeightKg || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td></tr>
       <tr class="grand-mt"><td colspan="7">TOTAL GODOWN STOCK (MT) = (Good + Repair) / 1000</td><td class="num">${godownMt.toFixed(3)}</td></tr>
-      <tr class="grand-run"><td colspan="7">ISSUED TO PARTY (CUMULATIVE QTY — Excl. Vendor IV)</td><td class="num">${runningStats.issuedToPartyQty.toLocaleString('en-IN')}</td></tr>
-      <tr class="grand-run"><td colspan="7">RECEIVED FROM PARTY (CUMULATIVE QTY — Excl. Purchase)</td><td class="num">${runningStats.receivedFromPartyQty.toLocaleString('en-IN')}</td></tr>
-      <tr class="grand-run"><td colspan="7">TOTAL RUNNING MATERIAL = Issued to Party − Received from Party</td><td class="num">${runningStats.totalRunningQty.toLocaleString('en-IN')}</td></tr>
+      <tr class="grand-run"><td colspan="7">ISSUED TO PARTY (MT — Excl. Vendor IV)</td><td class="num">${runningStats.issuedToPartyMt.toFixed(3)} MT</td></tr>
+      <tr class="grand-run"><td colspan="7">RECEIVED FROM PARTY (MT — Excl. Purchase)</td><td class="num">${runningStats.receivedFromPartyMt.toFixed(3)} MT</td></tr>
+      <tr class="grand-run"><td colspan="7">TOTAL RUNNING MATERIAL (MT) = Issued to Party − Received from Party</td><td class="num">${runningStats.totalRunningMt.toFixed(3)} MT</td></tr>
       ${hasInv ? `
-      <tr class="grand-run"><td colspan="7">TOTAL RUNNING MATERIAL AT SITES (MT)</td><td class="num">${runMt.toFixed(3)}</td></tr>
-      <tr class="grand-combined"><td colspan="7">COMBINED TOTAL STOCK = GODOWN + RUNNING (MT)</td><td class="num">${combinedMt.toFixed(3)}</td></tr>` : ''}
+      <tr class="grand-combined"><td colspan="7">COMBINED TOTAL STOCK = GODOWN + RUNNING (MT)</td><td class="num">${combinedMt.toFixed(3)} MT</td></tr>` : ''}
     </tbody>
   </table>
   <script>
