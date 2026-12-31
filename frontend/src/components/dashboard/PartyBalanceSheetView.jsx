@@ -10,7 +10,14 @@ import {
   Truck,
 } from 'lucide-react';
 import { exportBrandedPdf } from '../../utils/exportUtils';
-import { compareChallanNumberAsc } from '../../utils/challanExport';
+import { compareChallanNumberDesc } from '../../utils/challanExport';
+
+const PARTY_TABS = [
+  { id: 'SCHEDULE', label: 'Balance Schedule', activeClass: 'bg-[#0b2c59] text-white border-[#0b2c59]' },
+  { id: 'ISSUE', label: 'Issued Material (IH)', activeClass: 'bg-blue-700 text-white border-blue-700' },
+  { id: 'RECEIVE', label: 'Received Material (RH)', activeClass: 'bg-emerald-700 text-white border-emerald-700' },
+  { id: 'LOST', label: 'Lost / Damaged', activeClass: 'bg-rose-700 text-white border-rose-700' },
+];
 
 function fmtDateShort(iso) {
   if (!iso) return '—';
@@ -32,6 +39,8 @@ export default function PartyBalanceSheetView({
   onBack,
 }) {
   const [search, setSearch] = useState('');
+  const [partyTab, setPartyTab] = useState('SCHEDULE');
+  const [overviewFilter, setOverviewFilter] = useState('ALL');
   const [partyOverviewOpen, setPartyOverviewOpen] = useState(true);
   const [expandedParties, setExpandedParties] = useState(() => new Set());
   const [expandedChallans, setExpandedChallans] = useState(() => new Set());
@@ -323,8 +332,38 @@ export default function PartyBalanceSheetView({
           lines,
         };
       })
-      .sort((a, b) => compareChallanNumberAsc(a.challanNumber, b.challanNumber));
+      .sort((a, b) => compareChallanNumberDesc(a.challanNumber, b.challanNumber));
   }, [effectiveParty, challans, invMap, siteMap, search]);
+
+  const filteredPartyOverview = useMemo(() => {
+    if (overviewFilter === 'PENDING') return partyOverview.filter((p) => p.pendingQty > 0);
+    if (overviewFilter === 'CLEARED') return partyOverview.filter((p) => p.pendingQty === 0 && p.issuedQty > 0);
+    return partyOverview;
+  }, [partyOverview, overviewFilter]);
+
+  const partyTabCounts = useMemo(() => {
+    const issueCount = selectedPartyChallans.filter((c) => c.type === 'ISSUE' || c.type === 'TRANSFER_IN').length;
+    const recvCount = selectedPartyChallans.filter((c) => c.type === 'RECEIVE' || c.type === 'RECEIVE_EXCESS' || c.type === 'TRANSFER_OUT').length;
+    const lostCount = selectedPartyChallans.filter((c) => c.type === 'LOST').length;
+    return {
+      SCHEDULE: selectedPartyChallans.length,
+      ISSUE: issueCount,
+      RECEIVE: recvCount,
+      LOST: lostCount,
+    };
+  }, [selectedPartyChallans]);
+
+  const activeTabChallans = useMemo(() => {
+    if (partyTab === 'ISSUE') return selectedPartyChallans.filter((c) => c.type === 'ISSUE' || c.type === 'TRANSFER_IN');
+    if (partyTab === 'RECEIVE') return selectedPartyChallans.filter((c) => c.type === 'RECEIVE' || c.type === 'RECEIVE_EXCESS' || c.type === 'TRANSFER_OUT');
+    if (partyTab === 'LOST') return selectedPartyChallans.filter((c) => c.type === 'LOST');
+    return selectedPartyChallans;
+  }, [selectedPartyChallans, partyTab]);
+
+  const retColsDesc = useMemo(() => {
+    if (!matrix?.retCols) return [];
+    return [...matrix.retCols].sort((a, b) => compareChallanNumberDesc(a.challanNumber, b.challanNumber));
+  }, [matrix]);
 
   const handleExportExcel = async () => {
     if (!matrix) return;
@@ -582,19 +621,36 @@ export default function PartyBalanceSheetView({
       {/* All Parties Item Holding Overview (collapsible with ChevronDown) */}
       {partyOverview.length > 0 && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setPartyOverviewOpen((v) => !v)}
-            className="w-full px-4 py-2.5 bg-[#0b2c59] text-white text-xs font-bold uppercase flex items-center justify-between gap-2 cursor-pointer"
-          >
-            <span className="flex items-center gap-2">
+          <div className="w-full px-4 py-2.5 bg-[#0b2c59] text-white text-xs font-bold uppercase flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setPartyOverviewOpen((v) => !v)}
+              className="flex items-center gap-2 cursor-pointer"
+            >
               {partyOverviewOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-              All Parties — Items Currently Held ({partyOverview.length} parties)
-            </span>
-            <span className="text-[11px] font-normal text-sky-200 normal-case">
-              Click any party to see items &amp; quantities held
-            </span>
-          </button>
+              All Parties — Items Currently Held ({filteredPartyOverview.length} / {partyOverview.length} parties)
+            </button>
+            <div className="flex items-center gap-1.5 normal-case">
+              {[
+                ['ALL', 'All'],
+                ['PENDING', 'Pending Only'],
+                ['CLEARED', 'Cleared'],
+              ].map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setOverviewFilter(id)}
+                  className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold cursor-pointer transition-colors ${
+                    overviewFilter === id
+                      ? 'bg-white text-[#0b2c59]'
+                      : 'bg-white/15 text-white hover:bg-white/25'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
           {partyOverviewOpen && (
             <div className="overflow-x-auto max-h-[340px]">
               <table className="w-full text-left border-collapse text-xs">
@@ -610,7 +666,9 @@ export default function PartyBalanceSheetView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {partyOverview.map((po) => {
+                  {filteredPartyOverview.length === 0 ? (
+                    <tr><td colSpan={7} className="py-6 text-center text-slate-400">No parties match this filter.</td></tr>
+                  ) : filteredPartyOverview.map((po) => {
                     const isOpen = expandedParties.has(po.partyName);
                     const isSelected = po.partyName === effectiveParty;
                     return (
@@ -747,7 +805,35 @@ export default function PartyBalanceSheetView({
             </div>
           </div>
 
-          {/* Horizontal Excel-style Balance Matrix */}
+          {/* Separate Movement Tabs (never mix Issued / Received / Lost challans) */}
+          <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+            {PARTY_TABS.map((tab) => {
+              const active = partyTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setPartyTab(tab.id);
+                    setExpandedChallans(new Set());
+                  }}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold border transition-colors inline-flex items-center gap-2 cursor-pointer ${
+                    active
+                      ? tab.activeClass
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${active ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                    {partyTabCounts[tab.id] || 0}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Horizontal Excel-style Balance Matrix (shown on Balance Schedule tab) */}
+          {partyTab === 'SCHEDULE' && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="bg-[#0b2c59] text-white px-4 py-2.5 text-sm font-bold flex items-center justify-between">
               <span>{matrix.partyName.toUpperCase()} — DISPATCH &amp; RETURN BALANCE SCHEDULE</span>
@@ -845,24 +931,25 @@ export default function PartyBalanceSheetView({
               </table>
             </div>
           </div>
+          )}
 
-          {/* All Challans (Issue & Receive) for Selected Party — Expandable with ChevronDown */}
+          {/* Challan Details for Active Tab — Expandable with ChevronDown, Descending Order */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 font-bold text-xs text-[#0d2c54] flex items-center justify-between gap-2">
               <span className="uppercase">
-                {matrix.partyName} — Challan Details ({selectedPartyChallans.length} challans) — Click chevron for items
+                {matrix.partyName} — {(PARTY_TABS.find((t) => t.id === partyTab)?.label) || 'Challan Details'} ({activeTabChallans.length} challans) — Click chevron for items
               </span>
-              {selectedPartyChallans.length > 0 && (
+              {activeTabChallans.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
-                    const allKeys = selectedPartyChallans.map((ch) => ch.key);
+                    const allKeys = activeTabChallans.map((ch) => ch.key);
                     if (expandedChallans.size === allKeys.length) setExpandedChallans(new Set());
                     else setExpandedChallans(new Set(allKeys));
                   }}
                   className="text-[10.5px] font-bold bg-[#0b2c59]/10 hover:bg-[#0b2c59]/20 text-[#0b2c59] px-2.5 py-1 rounded cursor-pointer"
                 >
-                  {expandedChallans.size === selectedPartyChallans.length ? 'Collapse All' : 'Expand All'}
+                  {expandedChallans.size === activeTabChallans.length ? 'Collapse All' : 'Expand All'}
                 </button>
               )}
             </div>
@@ -882,10 +969,10 @@ export default function PartyBalanceSheetView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {selectedPartyChallans.length === 0 ? (
-                    <tr><td colSpan={9} className="py-8 text-center text-slate-400">No challans found for {matrix.partyName}.</td></tr>
+                  {activeTabChallans.length === 0 ? (
+                    <tr><td colSpan={9} className="py-8 text-center text-slate-400">No {(PARTY_TABS.find((t) => t.id === partyTab)?.label || 'challans').toLowerCase()} found for {matrix.partyName}.</td></tr>
                   ) : (
-                    selectedPartyChallans.map((ch) => {
+                    activeTabChallans.map((ch) => {
                       const isOpen = expandedChallans.has(ch.key);
                       const isRecv = ['RECEIVE', 'RECEIVE_EXCESS', 'TRANSFER_OUT', 'LOST'].includes(ch.type);
                       return (
@@ -965,8 +1052,8 @@ export default function PartyBalanceSheetView({
             </div>
           </div>
 
-          {/* Return Vehicles Summary Table (expandable with ChevronDown) */}
-          {matrix.retCols.length > 0 && (
+          {/* Return Vehicles Summary Table (expandable with ChevronDown, descending order) */}
+          {(partyTab === 'SCHEDULE' || partyTab === 'RECEIVE') && retColsDesc.length > 0 && (
             <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden max-w-3xl">
               <div className="px-4 py-2 bg-slate-100 border-b border-slate-200 font-bold text-xs text-[#0d2c54] flex items-center gap-2">
                 <Truck size={14} /> RETURN VEHICLES SUMMARY — Click chevron to see returned items
@@ -983,7 +1070,7 @@ export default function PartyBalanceSheetView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {matrix.retCols.map((col, idx) => {
+                  {retColsDesc.map((col, idx) => {
                     const isOpen = expandedVehicles.has(col.key);
                     const returnedEntries = Array.from(col.itemsReturned.entries()).filter(([, qty]) => qty > 0);
                     return (

@@ -14,7 +14,7 @@ import {
 import { apiRequest } from '../../api/client';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 import { exportBrandedPdf, EXPORT_COMPANY_NAME, formatReportDate } from '../../utils/exportUtils';
-import { buildVendorChallanExport, compareChallanNumberAsc, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
+import { buildVendorChallanExport, compareChallanNumberDesc, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
 
 function n(v) {
   const num = Number(v);
@@ -26,6 +26,27 @@ const TYPE_LABEL = {
   RENTAL_IN: { label: 'Rental Material', badge: 'bg-amber-100 text-amber-800' },
   RETURN_VENDOR: { label: 'Issue to Vendor', badge: 'bg-rose-100 text-rose-800' },
 };
+
+const MATERIAL_TABS = [
+  { id: 'PURCHASE', label: 'Purchased Material', activeClass: 'bg-blue-700 text-white border-blue-700' },
+  { id: 'RENTAL_IN', label: 'Rental Material', activeClass: 'bg-amber-600 text-white border-amber-600' },
+  { id: 'RETURN_VENDOR', label: 'Issue to Vendor', activeClass: 'bg-rose-700 text-white border-rose-700' },
+  { id: 'ALL', label: 'All Combined', activeClass: 'bg-[#0b2c59] text-white border-[#0b2c59]' },
+];
+
+function matchesMaterialTab(c, tab) {
+  if (tab === 'ALL') return true;
+  if (tab === 'PURCHASE') {
+    return c.challanType === 'PURCHASE' || (c.challanType === 'RETURN_VENDOR' && c.returnSourceType !== 'RENTAL_IN');
+  }
+  if (tab === 'RENTAL_IN') {
+    return c.challanType === 'RENTAL_IN' || (c.challanType === 'RETURN_VENDOR' && c.returnSourceType === 'RENTAL_IN');
+  }
+  if (tab === 'RETURN_VENDOR') {
+    return c.challanType === 'RETURN_VENDOR';
+  }
+  return true;
+}
 
 export default function VendorBalanceSheetView({
   user,
@@ -39,6 +60,7 @@ export default function VendorBalanceSheetView({
   const [challans, setChallans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedVendor, setSelectedVendor] = useState('ALL');
+  const [materialTab, setMaterialTab] = useState('PURCHASE');
   const [search, setSearch] = useState('');
   const [editingRow, setEditingRow] = useState(null);
   const [toast, setToast] = useState(null);
@@ -113,25 +135,39 @@ export default function VendorBalanceSheetView({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [vendors, challans]);
 
-  const filteredChallans = useMemo(() => {
+  const baseFiltered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return challans
-      .filter((c) => {
-        if (selectedVendor !== 'ALL' && (c.vendorName || '').trim().toLowerCase() !== selectedVendor.toLowerCase()) {
-          return false;
-        }
-        if (!q) return true;
-        return (
-          (c.vendorName || '').toLowerCase().includes(q) ||
-          (c.itemName || '').toLowerCase().includes(q) ||
-          (c.challanNumber || '').toLowerCase().includes(q) ||
-          (c.vehicleNo || '').toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) => compareChallanNumberAsc(a.challanNumber, b.challanNumber));
+    return challans.filter((c) => {
+      if (selectedVendor !== 'ALL' && (c.vendorName || '').trim().toLowerCase() !== selectedVendor.toLowerCase()) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (c.vendorName || '').toLowerCase().includes(q) ||
+        (c.itemName || '').toLowerCase().includes(q) ||
+        (c.challanNumber || '').toLowerCase().includes(q) ||
+        (c.vehicleNo || '').toLowerCase().includes(q)
+      );
+    });
   }, [challans, selectedVendor, search]);
 
-  // Aggregate item-wise balance rows for selected vendor (or all vendors)
+  const tabCounts = useMemo(() => {
+    const countGroups = (list) => new Set(list.map((c) => `${c.challanNumber || c.id}::${c.challanType || ''}`)).size;
+    return {
+      PURCHASE: countGroups(baseFiltered.filter((c) => matchesMaterialTab(c, 'PURCHASE'))),
+      RENTAL_IN: countGroups(baseFiltered.filter((c) => matchesMaterialTab(c, 'RENTAL_IN'))),
+      RETURN_VENDOR: countGroups(baseFiltered.filter((c) => matchesMaterialTab(c, 'RETURN_VENDOR'))),
+      ALL: countGroups(baseFiltered),
+    };
+  }, [baseFiltered]);
+
+  const filteredChallans = useMemo(() => {
+    return baseFiltered
+      .filter((c) => matchesMaterialTab(c, materialTab))
+      .sort((a, b) => compareChallanNumberDesc(a.challanNumber, b.challanNumber));
+  }, [baseFiltered, materialTab]);
+
+  // Aggregate item-wise balance rows strictly for the active materialTab
   const itemRows = useMemo(() => {
     const map = new Map();
     for (const c of filteredChallans) {
@@ -161,6 +197,7 @@ export default function VendorBalanceSheetView({
       } else if (c.challanType === 'RETURN_VENDOR') {
         if (c.returnSourceType === 'RENTAL_IN') row.returnedRentalQty += q;
         else row.returnedPurchaseQty += q;
+        if (materialTab === 'RETURN_VENDOR') row.totalValue += val;
       }
     }
 
@@ -168,21 +205,32 @@ export default function VendorBalanceSheetView({
       .map((r) => {
         const netPurchased = Math.max(0, r.purchasedQty - r.returnedPurchaseQty);
         const netRentalDue = Math.max(0, r.rentalInQty - r.returnedRentalQty);
-        const netBalanceQty = netPurchased + netRentalDue;
+        const totalReturned = r.returnedPurchaseQty + r.returnedRentalQty;
+        const netBalanceQty = materialTab === 'PURCHASE'
+          ? netPurchased
+          : materialTab === 'RENTAL_IN'
+          ? netRentalDue
+          : materialTab === 'RETURN_VENDOR'
+          ? totalReturned
+          : netPurchased + netRentalDue;
+        const netPurchasedWt = Math.round(netPurchased * r.unitWeightKg * 100) / 100;
         const netRentalWt = Math.round(netRentalDue * r.unitWeightKg * 100) / 100;
+        const returnedWt = Math.round(totalReturned * r.unitWeightKg * 100) / 100;
         const netTotalWt = Math.round(netBalanceQty * r.unitWeightKg * 100) / 100;
         return {
           ...r,
-          totalReturned: r.returnedPurchaseQty + r.returnedRentalQty,
+          totalReturned,
           netPurchased,
           netRentalDue,
           netBalanceQty,
+          netPurchasedWt,
           netRentalWt,
+          returnedWt,
           netTotalWt,
         };
       })
       .sort((a, b) => a.vendorName.localeCompare(b.vendorName) || a.itemName.localeCompare(b.itemName));
-  }, [filteredChallans, invMap]);
+  }, [filteredChallans, invMap, materialTab]);
 
   const groupedVendorItems = useMemo(() => {
     const map = new Map();
@@ -201,22 +249,33 @@ export default function VendorBalanceSheetView({
       map.get(k).push(c);
     }
     return Array.from(map.values()).sort((a, b) =>
-      compareChallanNumberAsc(a[0]?.challanNumber, b[0]?.challanNumber)
+      compareChallanNumberDesc(a[0]?.challanNumber, b[0]?.challanNumber)
     );
   }, [filteredChallans]);
 
   const kpis = useMemo(() => {
-    let purchQty = 0, rentQty = 0, retQty = 0, netRentBal = 0, netWt = 0, totalVal = 0;
+    let purchQty = 0, rentQty = 0, retQty = 0, netPurchBal = 0, netRentBal = 0, netWt = 0, totalVal = 0;
     for (const r of itemRows) {
       purchQty += r.purchasedQty;
       rentQty += r.rentalInQty;
       retQty += r.totalReturned;
+      netPurchBal += r.netPurchased;
       netRentBal += r.netRentalDue;
       netWt += r.netTotalWt;
       totalVal += r.totalValue;
     }
-    return { purchQty, rentQty, retQty, netRentBal, netWt: Math.round(netWt * 100) / 100, totalVal: Math.round(totalVal) };
+    return {
+      purchQty,
+      rentQty,
+      retQty,
+      netPurchBal,
+      netRentBal,
+      netWt: Math.round(netWt * 100) / 100,
+      totalVal: Math.round(totalVal),
+    };
   }, [itemRows]);
+
+  const activeTabMeta = MATERIAL_TABS.find((t) => t.id === materialTab) || MATERIAL_TABS[0];
 
   const handleDeleteRow = async (c) => {
     if (!canManage) return;
@@ -237,34 +296,49 @@ export default function VendorBalanceSheetView({
     wb.creator = EXPORT_COMPANY_NAME;
     wb.created = new Date();
     const vendorLabel = selectedVendor === 'ALL' ? 'ALL VENDORS' : selectedVendor;
-    const safeName = vendorLabel.replace(/[\\/*?:[\] ]+/g, '_').slice(0, 28);
-    const ws = wb.addWorksheet(`Vendor_${safeName}`);
+    const safeName = vendorLabel.replace(/[\\/*?:[\] ]+/g, '_').slice(0, 20);
+    const tabSlug = materialTab === 'PURCHASE' ? 'Purchased' : materialTab === 'RENTAL_IN' ? 'Rental' : materialTab === 'RETURN_VENDOR' ? 'IssueToVendor' : 'All';
+    const ws = wb.addWorksheet(`${tabSlug}_${safeName}`.slice(0, 31));
 
-    ws.columns = [
-      { width: 7 }, { width: 24 }, { width: 28 }, { width: 13 }, { width: 13 },
-      { width: 13 }, { width: 13 }, { width: 14 }, { width: 11 }, { width: 14 }, { width: 14 },
-    ];
+    const isAll = materialTab === 'ALL';
+    const maxCols = isAll ? 11 : 9;
+    ws.columns = isAll
+      ? [
+          { width: 7 }, { width: 24 }, { width: 28 }, { width: 13 }, { width: 13 },
+          { width: 13 }, { width: 13 }, { width: 14 }, { width: 11 }, { width: 14 }, { width: 14 },
+        ]
+      : [
+          { width: 7 }, { width: 24 }, { width: 28 }, { width: 14 }, { width: 14 },
+          { width: 15 }, { width: 11 }, { width: 14 }, { width: 14 },
+        ];
+    const lastColLet = isAll ? 'K' : 'I';
 
-    ws.mergeCells('A1:K1');
+    ws.mergeCells(`A1:${lastColLet}1`);
     ws.getCell('A1').value = `${EXPORT_COMPANY_NAME} — CHANDIGARH`;
     ws.getCell('A1').font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
     ws.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B2C59' } };
     ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 28;
 
-    ws.mergeCells('A2:H2');
-    ws.getCell('A2').value = `VENDOR BALANCE SHEET (PURCHASE & RENTAL) — ${vendorLabel}`;
+    ws.mergeCells(`A2:${isAll ? 'H' : 'F'}2`);
+    ws.getCell('A2').value = `VENDOR BALANCE SHEET (${activeTabMeta.label.toUpperCase()}) — ${vendorLabel}`;
     ws.getCell('A2').font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FF0B2C59' } };
-    ws.mergeCells('I2:K2');
-    ws.getCell('I2').value = `Date: ${formatReportDate(new Date().toISOString().slice(0, 10))}`;
-    ws.getCell('I2').font = { name: 'Arial', size: 10, bold: true };
-    ws.getCell('I2').alignment = { horizontal: 'right', vertical: 'middle' };
+    ws.mergeCells(`${isAll ? 'I' : 'G'}2:${lastColLet}2`);
+    ws.getCell(`${isAll ? 'I' : 'G'}2`).value = `Date: ${formatReportDate(new Date().toISOString().slice(0, 10))}`;
+    ws.getCell(`${isAll ? 'I' : 'G'}2`).font = { name: 'Arial', size: 10, bold: true };
+    ws.getCell(`${isAll ? 'I' : 'G'}2`).alignment = { horizontal: 'right', vertical: 'middle' };
     ws.getRow(2).height = 22;
 
-    const headers = [
-      'S.NO', 'VENDOR NAME', 'ITEM NAME', 'PURCHASED', 'RENTAL IN',
-      'RET (PURCH)', 'RET (RENT)', 'NET RENTAL BAL', 'WT/PC (KG)', 'TOTAL BAL WT', 'EST VALUE (₹)',
-    ];
+    const headers = materialTab === 'PURCHASE'
+      ? ['S.NO', 'VENDOR NAME', 'ITEM NAME', 'PURCHASED (PCS)', 'RETURNED (PCS)', 'NET BALANCE (PCS)', 'WT/PC (KG)', 'BAL WT (KG)', 'EST VALUE (₹)']
+      : materialTab === 'RENTAL_IN'
+      ? ['S.NO', 'VENDOR NAME', 'ITEM NAME', 'RENTAL IN (PCS)', 'RETURNED (PCS)', 'NET RENTAL DUE (PCS)', 'WT/PC (KG)', 'BAL WT (KG)', 'EST VALUE (₹)']
+      : materialTab === 'RETURN_VENDOR'
+      ? ['S.NO', 'VENDOR NAME', 'ITEM NAME', 'RET PURCH (PCS)', 'RET RENT (PCS)', 'TOTAL RETURNED (PCS)', 'WT/PC (KG)', 'RET WT (KG)', 'EST VALUE (₹)']
+      : [
+          'S.NO', 'VENDOR NAME', 'ITEM NAME', 'PURCHASED', 'RENTAL IN',
+          'RET (PURCH)', 'RET (RENT)', 'NET RENTAL BAL', 'WT/PC (KG)', 'TOTAL BAL WT', 'EST VALUE (₹)',
+        ];
     const hr = ws.getRow(4);
     hr.height = 24;
     headers.forEach((h, i) => {
@@ -280,22 +354,43 @@ export default function VendorBalanceSheetView({
     itemRows.forEach((r, idx) => {
       const rn = startRow + idx;
       const row = ws.getRow(rn);
-      row.values = [
-        idx + 1,
-        r.vendorName,
-        r.itemName,
-        r.purchasedQty,
-        r.rentalInQty,
-        r.returnedPurchaseQty,
-        r.returnedRentalQty,
-        { formula: `MAX(0,E${rn}-G${rn})`, result: r.netRentalDue },
-        r.unitWeightKg,
-        { formula: `((D${rn}-F${rn})+(E${rn}-G${rn}))*I${rn}`, result: r.netTotalWt },
-        r.totalValue,
-      ];
-      for (let c = 1; c <= 11; c++) {
+      if (materialTab === 'PURCHASE') {
+        row.values = [
+          idx + 1, r.vendorName, r.itemName, r.purchasedQty, r.returnedPurchaseQty,
+          { formula: `MAX(0,D${rn}-E${rn})`, result: r.netPurchased },
+          r.unitWeightKg,
+          { formula: `F${rn}*G${rn}`, result: r.netPurchasedWt },
+          r.totalValue,
+        ];
+      } else if (materialTab === 'RENTAL_IN') {
+        row.values = [
+          idx + 1, r.vendorName, r.itemName, r.rentalInQty, r.returnedRentalQty,
+          { formula: `MAX(0,D${rn}-E${rn})`, result: r.netRentalDue },
+          r.unitWeightKg,
+          { formula: `F${rn}*G${rn}`, result: r.netRentalWt },
+          r.totalValue,
+        ];
+      } else if (materialTab === 'RETURN_VENDOR') {
+        row.values = [
+          idx + 1, r.vendorName, r.itemName, r.returnedPurchaseQty, r.returnedRentalQty,
+          { formula: `D${rn}+E${rn}`, result: r.totalReturned },
+          r.unitWeightKg,
+          { formula: `F${rn}*G${rn}`, result: r.returnedWt },
+          r.totalValue,
+        ];
+      } else {
+        row.values = [
+          idx + 1, r.vendorName, r.itemName, r.purchasedQty, r.rentalInQty,
+          r.returnedPurchaseQty, r.returnedRentalQty,
+          { formula: `MAX(0,E${rn}-G${rn})`, result: r.netRentalDue },
+          r.unitWeightKg,
+          { formula: `((D${rn}-F${rn})+(E${rn}-G${rn}))*I${rn}`, result: r.netTotalWt },
+          r.totalValue,
+        ];
+      }
+      for (let c = 1; c <= maxCols; c++) {
         const cell = row.getCell(c);
-        cell.font = { name: 'Arial', size: 9.5, bold: c === 8 || c === 10 };
+        cell.font = { name: 'Arial', size: 9.5, bold: isAll ? (c === 8 || c === 10) : (c === 6 || c === 8) };
         cell.alignment = { horizontal: c <= 3 ? 'left' : 'right', vertical: 'middle' };
         cell.border = { top: { style: 'thin' }, bottom: { style: 'thin' }, left: { style: 'thin' }, right: { style: 'thin' } };
       }
@@ -305,10 +400,11 @@ export default function VendorBalanceSheetView({
     if (itemRows.length > 0) {
       const tr = ws.getRow(totRow);
       tr.getCell(2).value = 'TOTAL';
-      for (const col of ['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K']) {
+      const sumCols = isAll ? ['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'] : ['D', 'E', 'F', 'G', 'H', 'I'];
+      for (const col of sumCols) {
         tr.getCell(col).value = { formula: `SUM(${col}${startRow}:${col}${totRow - 1})` };
       }
-      for (let c = 1; c <= 11; c++) {
+      for (let c = 1; c <= maxCols; c++) {
         const cell = tr.getCell(c);
         cell.font = { name: 'Arial', size: 10, bold: true };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0ECFF' } };
@@ -377,7 +473,7 @@ export default function VendorBalanceSheetView({
     const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `SKYWINN-Vendor-Balance-${safeName}.xlsx`;
+    a.download = `SKYWINN-Vendor-${tabSlug}-${safeName}.xlsx`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -388,13 +484,61 @@ export default function VendorBalanceSheetView({
     const totRentIn = itemRows.reduce((s, r) => s + n(r.rentalInQty), 0);
     const totRetPurch = itemRows.reduce((s, r) => s + n(r.returnedPurchaseQty), 0);
     const totRetRent = itemRows.reduce((s, r) => s + n(r.returnedRentalQty), 0);
+    const totRetAll = itemRows.reduce((s, r) => s + n(r.totalReturned), 0);
+    const totNetPurch = itemRows.reduce((s, r) => s + n(r.netPurchased), 0);
     const totNetRent = itemRows.reduce((s, r) => s + n(r.netRentalDue), 0);
     const totWtPerPc = itemRows.reduce((s, r) => s + n(r.unitWeightKg), 0);
     const totBalWt = itemRows.reduce((s, r) => s + n(r.netTotalWt), 0);
     const totVal = itemRows.reduce((s, r) => s + n(r.totalValue), 0);
+
+    if (materialTab === 'PURCHASE') {
+      exportBrandedPdf(
+        `Vendor Purchased Material — ${label} (Purchased: ${totPurch} PCS | Returned: ${totRetPurch} PCS | Net Bal: ${totNetPurch} PCS | Bal Wt: ${totBalWt.toFixed(2)} KG)`,
+        ['S.No', 'Vendor', 'Item Name', 'Purchased (PCS)', 'Returned (PCS)', 'Net Bal (PCS)', 'Wt/Pc (KG)', 'Bal Wt (KG)', 'Value (₹)'],
+        [
+          ...itemRows.map((r, i) => [
+            i + 1, r.vendorName, r.itemName, r.purchasedQty, r.returnedPurchaseQty,
+            r.netPurchased, r.unitWeightKg.toFixed(2), r.netPurchasedWt.toFixed(2), r.totalValue.toLocaleString('en-IN'),
+          ]),
+          ['', 'TOTAL (PCS / KG)', '', totPurch, totRetPurch, totNetPurch, totWtPerPc.toFixed(2), totBalWt.toFixed(2), totVal.toLocaleString('en-IN')],
+        ],
+        { landscape: true, logoUrl: settings?.logoDataUrl }
+      );
+      return;
+    }
+    if (materialTab === 'RENTAL_IN') {
+      exportBrandedPdf(
+        `Vendor Rental Material — ${label} (Rental In: ${totRentIn} PCS | Returned: ${totRetRent} PCS | Net Due: ${totNetRent} PCS | Bal Wt: ${totBalWt.toFixed(2)} KG)`,
+        ['S.No', 'Vendor', 'Item Name', 'Rental In (PCS)', 'Returned (PCS)', 'Net Due (PCS)', 'Wt/Pc (KG)', 'Bal Wt (KG)', 'Value (₹)'],
+        [
+          ...itemRows.map((r, i) => [
+            i + 1, r.vendorName, r.itemName, r.rentalInQty, r.returnedRentalQty,
+            r.netRentalDue, r.unitWeightKg.toFixed(2), r.netRentalWt.toFixed(2), r.totalValue.toLocaleString('en-IN'),
+          ]),
+          ['', 'TOTAL (PCS / KG)', '', totRentIn, totRetRent, totNetRent, totWtPerPc.toFixed(2), totBalWt.toFixed(2), totVal.toLocaleString('en-IN')],
+        ],
+        { landscape: true, logoUrl: settings?.logoDataUrl }
+      );
+      return;
+    }
+    if (materialTab === 'RETURN_VENDOR') {
+      exportBrandedPdf(
+        `Issue to Vendor — ${label} (Ret Purch: ${totRetPurch} PCS | Ret Rent: ${totRetRent} PCS | Total: ${totRetAll} PCS | Wt: ${totBalWt.toFixed(2)} KG)`,
+        ['S.No', 'Vendor', 'Item Name', 'Ret Purch (PCS)', 'Ret Rent (PCS)', 'Total Returned (PCS)', 'Wt/Pc (KG)', 'Ret Wt (KG)', 'Value (₹)'],
+        [
+          ...itemRows.map((r, i) => [
+            i + 1, r.vendorName, r.itemName, r.returnedPurchaseQty, r.returnedRentalQty,
+            r.totalReturned, r.unitWeightKg.toFixed(2), r.returnedWt.toFixed(2), r.totalValue.toLocaleString('en-IN'),
+          ]),
+          ['', 'TOTAL (PCS / KG)', '', totRetPurch, totRetRent, totRetAll, totWtPerPc.toFixed(2), totBalWt.toFixed(2), totVal.toLocaleString('en-IN')],
+        ],
+        { landscape: true, logoUrl: settings?.logoDataUrl }
+      );
+      return;
+    }
     const totInPcs = totPurch + totRentIn;
     exportBrandedPdf(
-      `Vendor Balance Sheet — ${label} (Total In: ${totInPcs.toLocaleString('en-IN')} PCS | Net Rent Bal: ${totNetRent.toLocaleString('en-IN')} PCS | Bal Wt: ${totBalWt.toFixed(2)} KG)`,
+      `Vendor Balance Sheet (All Combined) — ${label} (Total In: ${totInPcs.toLocaleString('en-IN')} PCS | Net Rent Bal: ${totNetRent.toLocaleString('en-IN')} PCS | Bal Wt: ${totBalWt.toFixed(2)} KG)`,
       ['S.No', 'Vendor', 'Item Name', 'Purchased (PCS)', 'Rental In (PCS)', 'Ret Purch (PCS)', 'Ret Rent (PCS)', 'Net Rental Bal (PCS)', 'Wt/Pc (KG)', 'Bal Wt (KG)', 'Value (₹)'],
       [
         ...itemRows.map((r, i) => [
@@ -426,7 +570,7 @@ export default function VendorBalanceSheetView({
           <div>
             <h1 className="text-[22px] font-bold text-[#01276B] leading-tight">Vendor Balance Sheet</h1>
             <p className="text-xs text-slate-500">
-              Live purchase, rental material &amp; return-to-vendor balances &bull; Download Excel per specific vendor
+              Separate tabs for Purchased Material, Rental Material &amp; Issue to Vendor &bull; Never mixed
             </p>
           </div>
         </div>
@@ -445,12 +589,40 @@ export default function VendorBalanceSheetView({
             <RefreshCw size={13} /> Refresh
           </button>
           <button type="button" onClick={handleExportExcel} className="h-[34px] px-3.5 bg-[#15803d] hover:bg-[#166534] text-white text-xs font-bold rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer">
-            <FileSpreadsheet size={14} /> {selectedVendor === 'ALL' ? 'Excel (All)' : 'Excel (This Vendor)'}
+            <FileSpreadsheet size={14} /> Excel ({activeTabMeta.label})
           </button>
           <button type="button" onClick={handleExportPdf} className="h-[34px] px-3.5 bg-[#01276B] hover:bg-[#021e54] text-white text-xs font-bold rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer">
             <FileText size={14} /> PDF
           </button>
         </div>
+      </div>
+
+      {/* Material Type Tabs (Purchase, Rental, Issue to Vendor kept strictly separate) */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+        {MATERIAL_TABS.map((tab) => {
+          const active = materialTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setMaterialTab(tab.id);
+                setExpandedVendors(new Set());
+                setExpandedChallans(new Set());
+              }}
+              className={`px-4 py-2 rounded-lg text-xs font-bold border transition-colors inline-flex items-center gap-2 cursor-pointer ${
+                active
+                  ? tab.activeClass
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${active ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                {tabCounts[tab.id] || 0}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {toast && (
@@ -459,32 +631,88 @@ export default function VendorBalanceSheetView({
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-2.5">
-        <div className="bg-blue-50 border border-blue-200 rounded-[6px] p-3">
-          <div className="text-[10px] font-bold uppercase text-blue-800">Total Purchased</div>
-          <div className="text-lg font-extrabold text-blue-900">{kpis.purchQty.toLocaleString('en-IN')} pcs</div>
-        </div>
-        <div className="bg-amber-50 border border-amber-200 rounded-[6px] p-3">
-          <div className="text-[10px] font-bold uppercase text-amber-800">Total Rental In</div>
-          <div className="text-lg font-extrabold text-amber-900">{kpis.rentQty.toLocaleString('en-IN')} pcs</div>
-        </div>
-        <div className="bg-rose-50 border border-rose-200 rounded-[6px] p-3">
-          <div className="text-[10px] font-bold uppercase text-rose-800">Returned to Vendor</div>
-          <div className="text-lg font-extrabold text-rose-900">{kpis.retQty.toLocaleString('en-IN')} pcs</div>
-        </div>
-        <div className="bg-[#0b2c59] text-white rounded-[6px] p-3">
-          <div className="text-[10px] font-bold uppercase text-sky-200">Net Rental Due Back</div>
-          <div className="text-lg font-extrabold">{kpis.netRentBal.toLocaleString('en-IN')} pcs</div>
-        </div>
-        <div className="bg-slate-100 border border-slate-300 rounded-[6px] p-3">
-          <div className="text-[10px] font-bold uppercase text-slate-600">Total Balance Wt</div>
-          <div className="text-lg font-extrabold text-slate-900">{kpis.netWt.toLocaleString('en-IN')} kg</div>
-        </div>
-        <div className="bg-emerald-50 border border-emerald-200 rounded-[6px] p-3">
-          <div className="text-[10px] font-bold uppercase text-emerald-800">Est. Total Value</div>
-          <div className="text-lg font-extrabold text-emerald-900">₹{kpis.totalVal.toLocaleString('en-IN')}</div>
-        </div>
+      {/* Tab-Specific KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        {materialTab === 'PURCHASE' && (
+          <>
+            <div className="bg-blue-50 border border-blue-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-blue-800">Total Purchased</div>
+              <div className="text-lg font-extrabold text-blue-900">{kpis.purchQty.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-rose-50 border border-rose-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-rose-800">Returned (Purch)</div>
+              <div className="text-lg font-extrabold text-rose-900">{kpis.retQty.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-[#0b2c59] text-white rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-sky-200">Net Purchased Balance</div>
+              <div className="text-lg font-extrabold">{kpis.netPurchBal.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-emerald-800">Balance Wt / Value</div>
+              <div className="text-base font-extrabold text-emerald-900">{kpis.netWt.toLocaleString('en-IN')} kg &bull; ₹{kpis.totalVal.toLocaleString('en-IN')}</div>
+            </div>
+          </>
+        )}
+        {materialTab === 'RENTAL_IN' && (
+          <>
+            <div className="bg-amber-50 border border-amber-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-amber-800">Total Rental In</div>
+              <div className="text-lg font-extrabold text-amber-900">{kpis.rentQty.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-rose-50 border border-rose-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-rose-800">Returned (Rent)</div>
+              <div className="text-lg font-extrabold text-rose-900">{kpis.retQty.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-amber-800 text-white rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-amber-200">Net Rental Due Back</div>
+              <div className="text-lg font-extrabold">{kpis.netRentBal.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-emerald-800">Balance Wt / Value</div>
+              <div className="text-base font-extrabold text-emerald-900">{kpis.netWt.toLocaleString('en-IN')} kg &bull; ₹{kpis.totalVal.toLocaleString('en-IN')}</div>
+            </div>
+          </>
+        )}
+        {materialTab === 'RETURN_VENDOR' && (
+          <>
+            <div className="bg-rose-50 border border-rose-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-rose-800">Total Issued Back</div>
+              <div className="text-lg font-extrabold text-rose-900">{kpis.retQty.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-blue-50 border border-blue-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-blue-800">Purchase Returns</div>
+              <div className="text-lg font-extrabold text-blue-900">{itemRows.reduce((s, r) => s + r.returnedPurchaseQty, 0).toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-amber-50 border border-amber-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-amber-800">Rental Returns</div>
+              <div className="text-lg font-extrabold text-amber-900">{itemRows.reduce((s, r) => s + r.returnedRentalQty, 0).toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-slate-100 border border-slate-300 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-slate-600">Total Returned Wt</div>
+              <div className="text-lg font-extrabold text-slate-900">{kpis.netWt.toLocaleString('en-IN')} kg</div>
+            </div>
+          </>
+        )}
+        {materialTab === 'ALL' && (
+          <>
+            <div className="bg-blue-50 border border-blue-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-blue-800">Purchased / Rental In</div>
+              <div className="text-base font-extrabold text-blue-900">{kpis.purchQty.toLocaleString('en-IN')} / {kpis.rentQty.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-rose-50 border border-rose-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-rose-800">Returned to Vendor</div>
+              <div className="text-lg font-extrabold text-rose-900">{kpis.retQty.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-[#0b2c59] text-white rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-sky-200">Net Rental Due Back</div>
+              <div className="text-lg font-extrabold">{kpis.netRentBal.toLocaleString('en-IN')} pcs</div>
+            </div>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-[6px] p-3">
+              <div className="text-[10px] font-bold uppercase text-emerald-800">Balance Wt / Value</div>
+              <div className="text-base font-extrabold text-emerald-900">{kpis.netWt.toLocaleString('en-IN')} kg &bull; ₹{kpis.totalVal.toLocaleString('en-IN')}</div>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Search */}
@@ -502,7 +730,7 @@ export default function VendorBalanceSheetView({
       {/* Item-wise Vendor Balance Sheet (collapsible per vendor with ChevronDown) */}
       <div className="bg-white rounded-[6px] border border-slate-300 overflow-hidden">
         <div className="px-4 py-2 bg-[#0b2c59] text-white text-xs font-bold uppercase flex items-center justify-between gap-2">
-          <span>Vendor Material Balance Summary ({groupedVendorItems.length} vendors &bull; {itemRows.length} items)</span>
+          <span>{activeTabMeta.label} — Balance Summary ({groupedVendorItems.length} vendors &bull; {itemRows.length} items)</span>
           {selectedVendor === 'ALL' && groupedVendorItems.length > 0 && (
             <button
               type="button"
@@ -522,23 +750,37 @@ export default function VendorBalanceSheetView({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#2c4762] text-white uppercase text-[10px] font-bold">
-                <th className="px-3 py-2 w-10">S.No</th>
-                <th className="px-3 py-2">Vendor / Item Name</th>
-                <th className="px-2 py-2 text-right">Purchased</th>
-                <th className="px-2 py-2 text-right">Rental In</th>
-                <th className="px-2 py-2 text-right">Ret (Purch)</th>
-                <th className="px-2 py-2 text-right">Ret (Rent)</th>
-                <th className="px-2 py-2 text-right bg-amber-800">Net Rental Due</th>
-                <th className="px-2 py-2 text-right">Wt/Pc</th>
-                <th className="px-3 py-2 text-right">Bal Wt (kg)</th>
-              </tr>
+              {materialTab === 'ALL' ? (
+                <tr className="bg-[#2c4762] text-white uppercase text-[10px] font-bold">
+                  <th className="px-3 py-2 w-10">S.No</th>
+                  <th className="px-3 py-2">Vendor / Item Name</th>
+                  <th className="px-2 py-2 text-right">Purchased</th>
+                  <th className="px-2 py-2 text-right">Rental In</th>
+                  <th className="px-2 py-2 text-right">Ret (Purch)</th>
+                  <th className="px-2 py-2 text-right">Ret (Rent)</th>
+                  <th className="px-2 py-2 text-right bg-amber-800">Net Rental Due</th>
+                  <th className="px-2 py-2 text-right">Wt/Pc</th>
+                  <th className="px-3 py-2 text-right">Bal Wt (kg)</th>
+                </tr>
+              ) : (
+                <tr className="bg-[#2c4762] text-white uppercase text-[10px] font-bold">
+                  <th className="px-3 py-2 w-10">S.No</th>
+                  <th className="px-3 py-2">Vendor / Item Name</th>
+                  <th className="px-2 py-2 text-right">{materialTab === 'PURCHASE' ? 'Purchased' : materialTab === 'RENTAL_IN' ? 'Rental In' : 'Ret (Purch)'}</th>
+                  <th className="px-2 py-2 text-right">{materialTab === 'RETURN_VENDOR' ? 'Ret (Rent)' : 'Returned'}</th>
+                  <th className={`px-2 py-2 text-right ${materialTab === 'RENTAL_IN' ? 'bg-amber-800' : materialTab === 'PURCHASE' ? 'bg-blue-900' : 'bg-rose-900'}`}>
+                    {materialTab === 'PURCHASE' ? 'Net Balance' : materialTab === 'RENTAL_IN' ? 'Net Rental Due' : 'Total Issued Back'}
+                  </th>
+                  <th className="px-2 py-2 text-right">Wt/Pc</th>
+                  <th className="px-3 py-2 text-right">{materialTab === 'RETURN_VENDOR' ? 'Ret Wt (kg)' : 'Bal Wt (kg)'}</th>
+                </tr>
+              )}
             </thead>
             <tbody className="divide-y divide-slate-200">
               {loading ? (
-                <tr><td colSpan={9} className="py-8 text-center text-slate-500">Loading vendor balance sheet...</td></tr>
+                <tr><td colSpan={materialTab === 'ALL' ? 9 : 7} className="py-8 text-center text-slate-500">Loading vendor balance sheet...</td></tr>
               ) : groupedVendorItems.length === 0 ? (
-                <tr><td colSpan={9} className="py-8 text-center text-slate-500">No vendor purchase/rental challans yet. Add them inside Vendors &rarr; Purchased Material / Rental Material.</td></tr>
+                <tr><td colSpan={materialTab === 'ALL' ? 9 : 7} className="py-8 text-center text-slate-500">No {activeTabMeta.label.toLowerCase()} records found.</td></tr>
               ) : (
                 groupedVendorItems.map(([vendorName, vRows]) => {
                   const isOpen = selectedVendor !== 'ALL' || expandedVendors.has(vendorName);
@@ -546,6 +788,8 @@ export default function VendorBalanceSheetView({
                   const vRent = vRows.reduce((s, r) => s + r.rentalInQty, 0);
                   const vRetP = vRows.reduce((s, r) => s + r.returnedPurchaseQty, 0);
                   const vRetR = vRows.reduce((s, r) => s + r.returnedRentalQty, 0);
+                  const vRetAll = vRows.reduce((s, r) => s + r.totalReturned, 0);
+                  const vNetP = vRows.reduce((s, r) => s + r.netPurchased, 0);
                   const vNetRent = vRows.reduce((s, r) => s + r.netRentalDue, 0);
                   const vWtPc = vRows.reduce((s, r) => s + r.unitWeightKg, 0);
                   const vBalWt = Math.round(vRows.reduce((s, r) => s + r.netTotalWt, 0) * 100) / 100;
@@ -561,11 +805,27 @@ export default function VendorBalanceSheetView({
                         <td className="px-3 py-2 font-bold text-[#01276B] text-xs">
                           {vendorName} <span className="font-normal text-slate-500">({vRows.length} {vRows.length === 1 ? 'item' : 'items'})</span>
                         </td>
-                        <td className="px-2 py-2 text-right text-blue-800 font-bold tabular-nums">{vPurch}</td>
-                        <td className="px-2 py-2 text-right text-amber-800 font-bold tabular-nums">{vRent}</td>
-                        <td className="px-2 py-2 text-right text-rose-700 font-bold tabular-nums">{vRetP}</td>
-                        <td className="px-2 py-2 text-right text-rose-700 font-bold tabular-nums">{vRetR}</td>
-                        <td className="px-2 py-2 text-right font-extrabold text-amber-900 bg-amber-100/60 tabular-nums">{vNetRent}</td>
+                        {materialTab === 'ALL' ? (
+                          <>
+                            <td className="px-2 py-2 text-right text-blue-800 font-bold tabular-nums">{vPurch}</td>
+                            <td className="px-2 py-2 text-right text-amber-800 font-bold tabular-nums">{vRent}</td>
+                            <td className="px-2 py-2 text-right text-rose-700 font-bold tabular-nums">{vRetP}</td>
+                            <td className="px-2 py-2 text-right text-rose-700 font-bold tabular-nums">{vRetR}</td>
+                            <td className="px-2 py-2 text-right font-extrabold text-amber-900 bg-amber-100/60 tabular-nums">{vNetRent}</td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="px-2 py-2 text-right font-bold tabular-nums text-blue-800">
+                              {materialTab === 'PURCHASE' ? vPurch : materialTab === 'RENTAL_IN' ? vRent : vRetP}
+                            </td>
+                            <td className="px-2 py-2 text-right font-bold tabular-nums text-rose-700">
+                              {materialTab === 'PURCHASE' ? vRetP : materialTab === 'RENTAL_IN' ? vRetR : vRetR}
+                            </td>
+                            <td className="px-2 py-2 text-right font-extrabold tabular-nums bg-amber-100/50 text-[#01276B]">
+                              {materialTab === 'PURCHASE' ? vNetP : materialTab === 'RENTAL_IN' ? vNetRent : vRetAll}
+                            </td>
+                          </>
+                        )}
                         <td className="px-2 py-2 text-right text-slate-600 font-semibold tabular-nums">{vWtPc.toFixed(2)}</td>
                         <td className="px-3 py-2 text-right font-extrabold text-[#01276B] tabular-nums">{vBalWt.toLocaleString('en-IN')}</td>
                       </tr>
@@ -573,11 +833,27 @@ export default function VendorBalanceSheetView({
                         <tr key={`${vendorName}-${r.itemName}`} className="bg-white hover:bg-slate-50">
                           <td className="px-3 py-1.5 text-slate-400 text-right">{i + 1}</td>
                           <td className="px-3 py-1.5 pl-6 font-semibold text-slate-800">{r.itemName}</td>
-                          <td className="px-2 py-1.5 text-right text-blue-700 font-semibold">{r.purchasedQty}</td>
-                          <td className="px-2 py-1.5 text-right text-amber-700 font-semibold">{r.rentalInQty}</td>
-                          <td className="px-2 py-1.5 text-right text-rose-600">{r.returnedPurchaseQty}</td>
-                          <td className="px-2 py-1.5 text-right text-rose-600">{r.returnedRentalQty}</td>
-                          <td className="px-2 py-1.5 text-right font-extrabold text-amber-900 bg-amber-50/60">{r.netRentalDue}</td>
+                          {materialTab === 'ALL' ? (
+                            <>
+                              <td className="px-2 py-1.5 text-right text-blue-700 font-semibold">{r.purchasedQty}</td>
+                              <td className="px-2 py-1.5 text-right text-amber-700 font-semibold">{r.rentalInQty}</td>
+                              <td className="px-2 py-1.5 text-right text-rose-600">{r.returnedPurchaseQty}</td>
+                              <td className="px-2 py-1.5 text-right text-rose-600">{r.returnedRentalQty}</td>
+                              <td className="px-2 py-1.5 text-right font-extrabold text-amber-900 bg-amber-50/60">{r.netRentalDue}</td>
+                            </>
+                          ) : (
+                            <>
+                              <td className="px-2 py-1.5 text-right text-blue-700 font-semibold">
+                                {materialTab === 'PURCHASE' ? r.purchasedQty : materialTab === 'RENTAL_IN' ? r.rentalInQty : r.returnedPurchaseQty}
+                              </td>
+                              <td className="px-2 py-1.5 text-right text-rose-600">
+                                {materialTab === 'PURCHASE' ? r.returnedPurchaseQty : materialTab === 'RENTAL_IN' ? r.returnedRentalQty : r.returnedRentalQty}
+                              </td>
+                              <td className="px-2 py-1.5 text-right font-extrabold text-[#01276B] bg-amber-50/50">
+                                {materialTab === 'PURCHASE' ? r.netPurchased : materialTab === 'RENTAL_IN' ? r.netRentalDue : r.totalReturned}
+                              </td>
+                            </>
+                          )}
                           <td className="px-2 py-1.5 text-right text-slate-600">{r.unitWeightKg.toFixed(2)}</td>
                           <td className="px-3 py-1.5 text-right font-bold">{r.netTotalWt.toLocaleString('en-IN')}</td>
                         </tr>

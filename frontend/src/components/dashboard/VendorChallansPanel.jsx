@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronRight,
   Edit2,
   Plus,
   Printer,
@@ -8,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
-import { buildVendorChallanExport, compareChallanNumberAsc, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
+import { buildVendorChallanExport, compareChallanNumberDesc, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 import { formatLookupAddress } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
@@ -779,8 +781,18 @@ export default function VendorChallansPanel({
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
   const [editingLines, setEditingLines] = useState(null);
+  const [expandedChallans, setExpandedChallans] = useState(() => new Set());
   const canManage = hasTaskPermission(user, 'VENDOR_CHALLANS_MANAGE');
   const meta = TYPE_META[type];
+
+  const toggleChallan = (key) => {
+    setExpandedChallans((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -815,7 +827,7 @@ export default function VendorChallansPanel({
         )
       : groups;
     return filteredGroups.sort((a, b) =>
-      compareChallanNumberAsc(a[0]?.challanNumber, b[0]?.challanNumber)
+      compareChallanNumberDesc(a[0]?.challanNumber, b[0]?.challanNumber)
     );
   }, [list, search]);
 
@@ -860,6 +872,19 @@ export default function VendorChallansPanel({
               className="pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white w-60"
             />
           </div>
+          {grouped.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const allKeys = grouped.map((lines) => lines[0].challanNumber || String(lines[0].id));
+                if (expandedChallans.size === allKeys.length) setExpandedChallans(new Set());
+                else setExpandedChallans(new Set(allKeys));
+              }}
+              className="px-2.5 py-1.5 rounded-lg bg-[#0b2c59]/10 hover:bg-[#0b2c59]/20 text-[#0b2c59] text-xs font-bold cursor-pointer"
+            >
+              {expandedChallans.size === grouped.length ? 'Collapse All' : 'Expand All'}
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {canManage && (
@@ -882,9 +907,10 @@ export default function VendorChallansPanel({
           <table className="w-full text-left border-collapse text-sm">
             <thead>
               <tr className="bg-[#0b2c59] text-white text-xs font-bold uppercase">
+                <th className="px-2 py-2.5 w-8"></th>
                 <th className="px-4 py-2.5">Challan No</th>
                 <th className="px-4 py-2.5">Date</th>
-                <th className="px-4 py-2.5">Vendor / Party &amp; Items</th>
+                <th className="px-4 py-2.5">Vendor / Party</th>
                 <th className="px-4 py-2.5 text-right">Total Qty / Wt</th>
                 <th className="px-4 py-2.5 text-right">Est. Value</th>
                 <th className="px-4 py-2.5 text-right">Kata Wt</th>
@@ -893,10 +919,12 @@ export default function VendorChallansPanel({
             </thead>
             <tbody className="divide-y divide-slate-200">
               {grouped.length === 0 ? (
-                <tr><td colSpan={7} className="py-10 text-center text-xs text-slate-400">No {meta.label} challans found.</td></tr>
+                <tr><td colSpan={8} className="py-10 text-center text-xs text-slate-400">No {meta.label} challans found.</td></tr>
               ) : (
                 grouped.map((lines) => {
                   const f = lines[0];
+                  const rowKey = f.challanNumber || String(f.id);
+                  const isOpen = expandedChallans.has(rowKey);
                   const totQty = lines.reduce((s, x) => s + Number(x.quantity || 0), 0);
                   const totWt = Math.round(
                     lines.reduce((s, x) => s + Number(x.quantity || 0) * Number(invMap.get(x.inventoryItemId)?.unitWeightKg || 0), 0) * 100
@@ -905,8 +933,20 @@ export default function VendorChallansPanel({
                   const estWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight;
                   const { stdLines, ctx: exportCtx } = buildVendorChallanExport(lines, type, vendors, settings, user, invMap);
                   return (
-                    <React.Fragment key={f.challanNumber}>
-                      <tr className="bg-slate-50/70 hover:bg-slate-50">
+                    <React.Fragment key={rowKey}>
+                      <tr
+                        onClick={() => toggleChallan(rowKey)}
+                        className="bg-slate-50/70 hover:bg-blue-50/60 cursor-pointer transition-colors"
+                      >
+                        <td className="px-2 py-2.5 text-[#0d2c54] align-middle">
+                          <button
+                            type="button"
+                            aria-label={isOpen ? 'Collapse items' : 'Expand items'}
+                            className="p-0.5 rounded hover:bg-slate-200/70 cursor-pointer"
+                          >
+                            {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                          </button>
+                        </td>
                         <td className="px-4 py-2.5 font-mono font-bold text-[#0d2c54] align-top">
                           {f.challanNumber}
                           <div className="text-[10px] font-sans font-semibold text-slate-500 mt-0.5">
@@ -923,7 +963,7 @@ export default function VendorChallansPanel({
                         </td>
                         <td className="px-4 py-2.5 text-right text-xs align-top whitespace-nowrap">{estVal ? `₹${Number(estVal).toLocaleString('en-IN')}` : '—'}</td>
                         <td className="px-4 py-2.5 text-right text-xs align-top whitespace-nowrap">{estWt ? `${estWt} KG` : '—'}</td>
-                        <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap align-top">
+                        <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap align-top" onClick={(e) => e.stopPropagation()}>
                           {canManage && (
                             <button type="button" onClick={() => setEditingLines(lines)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[#0d2c54] border border-slate-300 text-xs font-bold cursor-pointer"><Edit2 size={12} /> Edit</button>
                           )}
@@ -934,40 +974,42 @@ export default function VendorChallansPanel({
                           )}
                         </td>
                       </tr>
-                      <tr className="bg-white">
-                        <td colSpan={7} className="px-4 pb-2.5 pt-0">
-                          <div className="ml-4 pl-3 border-l-2 border-[#0b2c59]/30 overflow-x-auto">
-                            <table className="w-full text-xs border-collapse">
-                              <thead>
-                                <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-100">
-                                  <th className="py-1 pr-2 text-left w-8">#</th>
-                                  <th className="py-1 pr-2 text-left">Item Name</th>
-                                  <th className="py-1 px-2 text-right">Qty (PCS)</th>
-                                  <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
-                                  <th className="py-1 px-2 text-right">Total Wt (KG)</th>
-                                  <th className="py-1 pl-2 text-right">Rate (₹)</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-50">
-                                {lines.map((ln, idx) => {
-                                  const wtPerPc = Number(invMap.get(ln.inventoryItemId)?.unitWeightKg || 0);
-                                  const lineWt = Math.round(Number(ln.quantity || 0) * wtPerPc * 100) / 100;
-                                  return (
-                                    <tr key={ln.id}>
-                                      <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
-                                      <td className="py-1 pr-2 font-semibold text-slate-800">{ln.itemName}</td>
-                                      <td className="py-1 px-2 text-right font-bold text-[#0d2c54]">{ln.quantity}</td>
-                                      <td className="py-1 px-2 text-right text-slate-600">{wtPerPc > 0 ? wtPerPc.toFixed(2) : '—'}</td>
-                                      <td className="py-1 px-2 text-right text-slate-700">{lineWt > 0 ? lineWt.toLocaleString('en-IN') : '—'}</td>
-                                      <td className="py-1 pl-2 text-right text-slate-600">{Number(ln.ratePerUnit || 0) > 0 ? `₹${Number(ln.ratePerUnit).toFixed(2)}` : '—'}</td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        </td>
-                      </tr>
+                      {isOpen && (
+                        <tr className="bg-white">
+                          <td colSpan={8} className="px-4 pb-2.5 pt-1">
+                            <div className="ml-6 pl-3 border-l-2 border-[#0b2c59]/30 overflow-x-auto">
+                              <table className="w-full text-xs border-collapse">
+                                <thead>
+                                  <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-100">
+                                    <th className="py-1 pr-2 text-left w-8">#</th>
+                                    <th className="py-1 pr-2 text-left">Item Name</th>
+                                    <th className="py-1 px-2 text-right">Qty (PCS)</th>
+                                    <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
+                                    <th className="py-1 px-2 text-right">Total Wt (KG)</th>
+                                    <th className="py-1 pl-2 text-right">Rate (₹)</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-50">
+                                  {lines.map((ln, idx) => {
+                                    const wtPerPc = Number(invMap.get(ln.inventoryItemId)?.unitWeightKg || 0);
+                                    const lineWt = Math.round(Number(ln.quantity || 0) * wtPerPc * 100) / 100;
+                                    return (
+                                      <tr key={ln.id}>
+                                        <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
+                                        <td className="py-1 pr-2 font-semibold text-slate-800">{ln.itemName}</td>
+                                        <td className="py-1 px-2 text-right font-bold text-[#0d2c54]">{ln.quantity}</td>
+                                        <td className="py-1 px-2 text-right text-slate-600">{wtPerPc > 0 ? wtPerPc.toFixed(2) : '—'}</td>
+                                        <td className="py-1 px-2 text-right text-slate-700">{lineWt > 0 ? lineWt.toLocaleString('en-IN') : '—'}</td>
+                                        <td className="py-1 pl-2 text-right text-slate-600">{Number(ln.ratePerUnit || 0) > 0 ? `₹${Number(ln.ratePerUnit).toFixed(2)}` : '—'}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
                     </React.Fragment>
                   );
                 })

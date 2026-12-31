@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowDownUp,
   ArrowLeft,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CreditCard,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { formatLookupAddress } from '../../utils/gstinHelper';
-import { compareChallanNumberAsc } from '../../utils/challanExport';
+import { compareChallanNumberDesc } from '../../utils/challanExport';
 import GstinLookupInput from './GstinLookupInput';
 
 const DATE_PRESETS = [
@@ -120,6 +121,16 @@ export function DailyRegisterReportView({
 }) {
   const [tab, setTab] = useState('ALL'); // ALL | OUT | IN | BALANCE | PAYMENT
   const [search, setSearch] = useState('');
+  const [expandedRows, setExpandedRows] = useState(() => new Set());
+
+  const toggleRow = (id) => {
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const invMap = useMemo(() => {
     const m = new Map();
@@ -163,7 +174,10 @@ export function DailyRegisterReportView({
       g.amount += Number(c.damagedCharge || 0);
       g.items.push({ id: c.id, itemName: c.itemName, qty, wtPerPc, lineWt });
     }
-    for (const g of chlGroups.values()) {
+    const sortedChl = Array.from(chlGroups.values()).sort((a, b) =>
+      compareChallanNumberDesc(a.refNo, b.refNo)
+    );
+    for (const g of sortedChl) {
       g.item = g.items.map((it) => `${it.itemName} (${it.qty} pcs)`).join(', ');
       out.push(g);
     }
@@ -320,49 +334,93 @@ export function DailyRegisterReportView({
             <table className="w-full text-left border-collapse text-sm">
               <thead className="bg-[#f9f9f9] text-[#1565c0] text-xs font-bold border-b border-slate-200">
                 <tr>
+                  <th className="px-2 py-3 w-8"></th>
                   <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Ref No</th>
                   <th className="px-4 py-3">Party</th>
                   <th className="px-4 py-3">Site</th>
-                  <th className="px-4 py-3">Details / Item</th>
+                  <th className="px-4 py-3">Summary</th>
                   <th className="px-4 py-3 text-right">Qty</th>
                   <th className="px-4 py-3 text-right">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[#223354]">
-                {rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50 align-top">
-                    <td className="px-4 py-2.5 font-bold text-xs text-[#1976d2] whitespace-nowrap">{r.kind}</td>
-                    <td className="px-4 py-2.5 font-mono font-bold text-xs whitespace-nowrap">{r.refNo}</td>
-                    <td className="px-4 py-2.5 font-semibold">{r.party}</td>
-                    <td className="px-4 py-2.5">{r.site}</td>
-                    <td className="px-4 py-2.5 text-slate-600">
-                      {Array.isArray(r.items) && r.items.length > 0 ? (
-                        <ul className="space-y-0.5 text-xs">
-                          {r.items.map((it) => (
-                            <li key={it.id} className="flex items-center justify-between gap-3">
-                              <span className="font-semibold text-[#0d2c54]">{it.itemName}</span>
-                              <span className="text-slate-500 whitespace-nowrap tabular-nums">
-                                {it.qty} pcs{it.lineWt > 0 ? ` • ${it.lineWt} kg` : ''}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        r.item
+                {rows.map((r) => {
+                  const hasItems = Array.isArray(r.items) && r.items.length > 0;
+                  const isOpen = hasItems && expandedRows.has(r.id);
+                  return (
+                    <React.Fragment key={r.id}>
+                      <tr
+                        onClick={() => hasItems && toggleRow(r.id)}
+                        className={`align-middle transition-colors ${hasItems ? 'hover:bg-blue-50/50 cursor-pointer' : 'hover:bg-slate-50'}`}
+                      >
+                        <td className="px-2 py-2.5 text-[#0d2c54]">
+                          {hasItems && (
+                            <button
+                              type="button"
+                              aria-label={isOpen ? 'Collapse items' : 'Expand items'}
+                              className="p-0.5 rounded hover:bg-slate-200/70 cursor-pointer"
+                            >
+                              {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                            </button>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 font-bold text-xs text-[#1976d2] whitespace-nowrap">{r.kind}</td>
+                        <td className="px-4 py-2.5 font-mono font-bold text-xs whitespace-nowrap">{r.refNo}</td>
+                        <td className="px-4 py-2.5 font-semibold">{r.party}</td>
+                        <td className="px-4 py-2.5">{r.site}</td>
+                        <td className="px-4 py-2.5 text-xs text-slate-600">
+                          {hasItems ? (
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0d2c54]">
+                              {r.items.length} {r.items.length === 1 ? 'item' : 'items'} — click chevron
+                            </span>
+                          ) : (
+                            r.item
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                          <div className="font-bold">{r.qty}</div>
+                          {Number(r.totalWt || 0) > 0 && (
+                            <div className="text-[11px] text-slate-500">{Number(r.totalWt).toLocaleString('en-IN')} kg</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-bold whitespace-nowrap">
+                          {Number(r.amount) > 0 ? `₹${Number(r.amount).toLocaleString('en-IN')}` : '—'}
+                        </td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="bg-slate-50/70">
+                          <td colSpan={8} className="px-4 py-2">
+                            <div className="ml-6 pl-3 border-l-2 border-[#1976d2]/40 overflow-x-auto">
+                              <table className="w-full text-xs border-collapse">
+                                <thead>
+                                  <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-200">
+                                    <th className="py-1 pr-2 text-left w-7">#</th>
+                                    <th className="py-1 pr-2 text-left">Item Name</th>
+                                    <th className="py-1 px-2 text-right">Qty (PCS)</th>
+                                    <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
+                                    <th className="py-1 pl-2 text-right">Total Wt (KG)</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {r.items.map((it, idx) => (
+                                    <tr key={it.id}>
+                                      <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
+                                      <td className="py-1 pr-2 font-semibold text-[#0d2c54]">{it.itemName}</td>
+                                      <td className="py-1 px-2 text-right font-bold tabular-nums">{it.qty}</td>
+                                      <td className="py-1 px-2 text-right text-slate-600 tabular-nums">{it.wtPerPc > 0 ? it.wtPerPc.toFixed(2) : '—'}</td>
+                                      <td className="py-1 pl-2 text-right text-slate-700 tabular-nums">{it.lineWt > 0 ? it.lineWt.toLocaleString('en-IN') : '—'}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                      <div className="font-bold">{r.qty}</div>
-                      {Number(r.totalWt || 0) > 0 && (
-                        <div className="text-[11px] text-slate-500">{Number(r.totalWt).toLocaleString('en-IN')} kg</div>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-bold whitespace-nowrap">
-                      {Number(r.amount) > 0 ? `₹${Number(r.amount).toLocaleString('en-IN')}` : '—'}
-                    </td>
-                  </tr>
-                ))}
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -754,6 +812,16 @@ export function ChallanRegisterView({
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
   const [editingLines, setEditingLines] = useState(null);
+  const [expandedChallans, setExpandedChallans] = useState(() => new Set());
+
+  const toggleChallan = (key) => {
+    setExpandedChallans((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const siteMap = useMemo(() => {
     const m = new Map();
@@ -791,7 +859,7 @@ export function ChallanRegisterView({
     });
   }, [challans, siteMap, mode, gstFilter, fy]);
 
-  // Group multi-item challan rows by challanNumber so one challan prints/exports as a single sheet, sorted ascending!
+  // Group multi-item challan rows by challanNumber so one challan prints/exports as a single sheet, sorted descending!
   const grouped = useMemo(() => {
     const q = search.trim().toLowerCase();
     const map = new Map();
@@ -811,7 +879,7 @@ export function ChallanRegisterView({
         )
       : groups;
     return matched.sort((a, b) =>
-      compareChallanNumberAsc(a[0]?.challanNumber, b[0]?.challanNumber)
+      compareChallanNumberDesc(a[0]?.challanNumber, b[0]?.challanNumber)
     );
   }, [filtered, search]);
 
@@ -838,6 +906,25 @@ export function ChallanRegisterView({
               className="pl-8 pr-3 py-2 border border-slate-300 rounded-[4px] text-xs bg-white w-56"
             />
           </div>
+
+          {paginated.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const pageKeys = paginated.map((lines) => `${lines[0].challanNumber}-${lines[0].siteId}`);
+                const allOpen = pageKeys.every((k) => expandedChallans.has(k));
+                setExpandedChallans((prev) => {
+                  const next = new Set(prev);
+                  if (allOpen) pageKeys.forEach((k) => next.delete(k));
+                  else pageKeys.forEach((k) => next.add(k));
+                  return next;
+                });
+              }}
+              className="px-3 py-2 rounded-[4px] bg-[#01276B]/10 hover:bg-[#01276B]/20 text-[#01276B] text-xs font-bold cursor-pointer"
+            >
+              {paginated.every((lines) => expandedChallans.has(`${lines[0].challanNumber}-${lines[0].siteId}`)) ? 'Collapse All' : 'Expand All'}
+            </button>
+          )}
 
           <select
             aria-label="Challan GST Filter"
@@ -913,6 +1000,7 @@ export function ChallanRegisterView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="h-[46px] bg-[#01276B] text-white text-[12px] font-bold uppercase">
+                <th className="px-2 py-2 w-8"></th>
                 <th className="px-4 py-2">Challan No</th>
                 <th className="px-4 py-2">GST Type</th>
                 <th className="px-4 py-2">Challan Date</th>
@@ -926,13 +1014,15 @@ export function ChallanRegisterView({
             <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
               {paginated.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="h-[160px] text-center text-slate-500 text-sm">
+                  <td colSpan={9} className="h-[160px] text-center text-slate-500 text-sm">
                     No rows
                   </td>
                 </tr>
               ) : (
                 paginated.map((lines) => {
                   const c = lines[0];
+                  const rowKey = `${c.challanNumber}-${c.siteId}`;
+                  const isOpen = expandedChallans.has(rowKey);
                   const s = siteMap.get(c.siteId);
                   const totalQty = lines.reduce((sum, x) => sum + Number(x.quantity || 0), 0);
                   const totalWt = Math.round(
@@ -941,8 +1031,20 @@ export function ChallanRegisterView({
                   const estVal = lines.find((x) => x.estimateValue != null && Number(x.estimateValue) > 0)?.estimateValue;
                   const estWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight;
                   return (
-                    <React.Fragment key={`${c.challanNumber}-${c.siteId}`}>
-                      <tr className="bg-slate-50/75 hover:bg-slate-50">
+                    <React.Fragment key={rowKey}>
+                      <tr
+                        onClick={() => toggleChallan(rowKey)}
+                        className="bg-slate-50/75 hover:bg-blue-50/60 cursor-pointer transition-colors"
+                      >
+                        <td className="px-2 py-2.5 text-[#01276B] align-middle">
+                          <button
+                            type="button"
+                            aria-label={isOpen ? 'Collapse items' : 'Expand items'}
+                            className="p-0.5 rounded hover:bg-slate-200/70 cursor-pointer"
+                          >
+                            {isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                          </button>
+                        </td>
                         <td className="px-4 py-2.5 font-mono font-bold text-[#01276B] align-top">
                           {c.challanNumber}
                           <div className="text-[10px] font-sans font-semibold text-slate-500 mt-0.5">
@@ -963,7 +1065,7 @@ export function ChallanRegisterView({
                           <div>{estVal ? `₹${Number(estVal).toLocaleString('en-IN')}` : '—'}</div>
                           <div className="text-slate-500">{estWt ? `${estWt} KG` : '—'}</div>
                         </td>
-                        <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1.5 align-top">
+                        <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1.5 align-top" onClick={(e) => e.stopPropagation()}>
                           {onUpdateChallanLine && (
                             <button
                               type="button"
@@ -998,40 +1100,42 @@ export function ChallanRegisterView({
                           </button>
                         </td>
                       </tr>
-                      <tr className="bg-white">
-                        <td colSpan={8} className="px-4 pb-2.5 pt-0">
-                          <div className="ml-4 pl-3 border-l-2 border-[#01276B]/30 overflow-x-auto">
-                            <table className="w-full text-xs border-collapse">
-                              <thead>
-                                <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-100">
-                                  <th className="py-1 pr-2 text-left w-8">#</th>
-                                  <th className="py-1 pr-2 text-left">Item Name</th>
-                                  <th className="py-1 px-2 text-right">Qty (PCS)</th>
-                                  <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
-                                  <th className="py-1 px-2 text-right">Total Wt (KG)</th>
-                                  <th className="py-1 pl-2 text-right">Rate/Day (₹)</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-50">
-                                {lines.map((ln, idx) => {
-                                  const wtPerPc = Number(inventoryMap.get(ln.inventoryItemId)?.unitWeightKg || 0);
-                                  const lineWt = Math.round(Number(ln.quantity || 0) * wtPerPc * 100) / 100;
-                                  return (
-                                    <tr key={ln.id}>
-                                      <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
-                                      <td className="py-1 pr-2 font-semibold text-slate-800">{ln.itemName}</td>
-                                      <td className="py-1 px-2 text-right font-bold text-[#01276B]">{ln.quantity}</td>
-                                      <td className="py-1 px-2 text-right text-slate-600">{wtPerPc > 0 ? wtPerPc.toFixed(2) : '—'}</td>
-                                      <td className="py-1 px-2 text-right text-slate-700">{lineWt > 0 ? lineWt.toLocaleString('en-IN') : '—'}</td>
-                                      <td className="py-1 pl-2 text-right text-slate-600">{Number(ln.ratePerDay || 0) > 0 ? `₹${Number(ln.ratePerDay).toFixed(2)}` : '—'}</td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        </td>
-                      </tr>
+                      {isOpen && (
+                        <tr className="bg-white">
+                          <td colSpan={9} className="px-4 pb-2.5 pt-1">
+                            <div className="ml-6 pl-3 border-l-2 border-[#01276B]/30 overflow-x-auto">
+                              <table className="w-full text-xs border-collapse">
+                                <thead>
+                                  <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-100">
+                                    <th className="py-1 pr-2 text-left w-8">#</th>
+                                    <th className="py-1 pr-2 text-left">Item Name</th>
+                                    <th className="py-1 px-2 text-right">Qty (PCS)</th>
+                                    <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
+                                    <th className="py-1 px-2 text-right">Total Wt (KG)</th>
+                                    <th className="py-1 pl-2 text-right">Rate/Day (₹)</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-50">
+                                  {lines.map((ln, idx) => {
+                                    const wtPerPc = Number(inventoryMap.get(ln.inventoryItemId)?.unitWeightKg || 0);
+                                    const lineWt = Math.round(Number(ln.quantity || 0) * wtPerPc * 100) / 100;
+                                    return (
+                                      <tr key={ln.id}>
+                                        <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
+                                        <td className="py-1 pr-2 font-semibold text-slate-800">{ln.itemName}</td>
+                                        <td className="py-1 px-2 text-right font-bold text-[#01276B]">{ln.quantity}</td>
+                                        <td className="py-1 px-2 text-right text-slate-600">{wtPerPc > 0 ? wtPerPc.toFixed(2) : '—'}</td>
+                                        <td className="py-1 px-2 text-right text-slate-700">{lineWt > 0 ? lineWt.toLocaleString('en-IN') : '—'}</td>
+                                        <td className="py-1 pl-2 text-right text-slate-600">{Number(ln.ratePerDay || 0) > 0 ? `₹${Number(ln.ratePerDay).toFixed(2)}` : '—'}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
                     </React.Fragment>
                   );
                 })

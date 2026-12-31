@@ -92,6 +92,10 @@ export function compareChallanNumberAsc(a, b) {
   return String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
 }
 
+export function compareChallanNumberDesc(a, b) {
+  return compareChallanNumberAsc(b, a);
+}
+
 function buildChallanData(lines, ctx = {}) {
   const list = Array.isArray(lines) ? lines : [lines];
   const first = list[0] || {};

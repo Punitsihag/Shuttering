@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -8,12 +8,15 @@ import {
   Building2,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Layers,
   Package,
   PlusCircle,
   Truck,
 } from 'lucide-react';
 import { hasTaskPermission } from '../../constants/taskPermissions';
+import { compareChallanNumberDesc } from '../../utils/challanExport';
 
 function formatShortDate(iso) {
   if (!iso) return '—';
@@ -95,6 +98,16 @@ export default function DashboardHomeView({
   const today = useMemo(() => new Date(), []);
   const dateHeader = today.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   const dayHeader = today.toLocaleDateString('en-IN', { weekday: 'long' });
+  const [expandedTx, setExpandedTx] = useState(() => new Set());
+
+  const toggleTx = (key) => {
+    setExpandedTx((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const stats = useMemo(() => {
     const inStock = inventory.reduce((s, i) => s + Number(i.availableQty || 0), 0);
@@ -166,9 +179,10 @@ export default function DashboardHomeView({
   // Latest 6 grouped challans (one entry per challan no., party name shown once with all items listed)
   const recentTx = useMemo(() => {
     const sorted = [...challans].sort((a, b) => {
-      const da = String(b.challanDate || '') + String(b.createdAt || '');
-      const db = String(a.challanDate || '') + String(a.createdAt || '');
-      return da.localeCompare(db);
+      const da = String(b.challanDate || '');
+      const db = String(a.challanDate || '');
+      if (da !== db) return da.localeCompare(db);
+      return compareChallanNumberDesc(a.challanNumber, b.challanNumber);
     });
     const map = new Map();
     for (const c of sorted) {
@@ -540,11 +554,11 @@ export default function DashboardHomeView({
             <table className="w-full text-left border-collapse text-[12.5px]">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500 font-bold text-[11px] uppercase">
+                  <th className="py-2 pr-2 w-7"></th>
                   <th className="py-2 pr-3">Date</th>
                   <th className="py-2 pr-3">Challan</th>
                   <th className="py-2 pr-3">Type</th>
                   <th className="py-2 pr-3">Party</th>
-                  <th className="py-2 pr-3">Items (Qty / Wt)</th>
                   <th className="py-2 pr-3 text-right">Total Qty / Wt</th>
                   <th className="py-2 text-right">Status</th>
                 </tr>
@@ -559,44 +573,80 @@ export default function DashboardHomeView({
                 ) : (
                   recentTx.map((tx) => {
                     const m = typeMeta(tx.type);
+                    const isOpen = expandedTx.has(tx.key);
                     return (
-                      <tr key={tx.key} className="hover:bg-slate-50/80 align-top">
-                        <td className="py-2.5 pr-3 whitespace-nowrap text-slate-600">
-                          {formatShortDate(tx.challanDate)}
-                        </td>
-                        <td className="py-2.5 pr-3 font-mono font-bold text-[#0d2c54] whitespace-nowrap">
-                          {tx.challanNumber}
-                        </td>
-                        <td className={`py-2.5 pr-3 font-bold whitespace-nowrap ${m.textClass}`}>
-                          {m.label}
-                        </td>
-                        <td className="py-2.5 pr-3 font-semibold text-[#0d2c54] max-w-[160px] truncate">
-                          {tx.partyName}
-                        </td>
-                        <td className="py-2.5 pr-3 text-slate-700 min-w-[200px]">
-                          <ul className="space-y-0.5 text-[11px]">
-                            {tx.items.map((it) => (
-                              <li key={it.id} className="flex items-center justify-between gap-3">
-                                <span className="font-semibold text-[#0d2c54] truncate max-w-[170px]">{it.itemName}</span>
-                                <span className="text-slate-500 whitespace-nowrap tabular-nums">
-                                  {it.qty} pcs{it.lineWt > 0 ? ` • ${it.lineWt} kg` : ''}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </td>
-                        <td className="py-2.5 pr-3 text-right whitespace-nowrap">
-                          <div className="font-bold tabular-nums text-[#0d2c54]">{tx.totalQty} pcs</div>
-                          {tx.totalWt > 0 && (
-                            <div className="text-[11px] text-slate-500 tabular-nums">{tx.totalWt.toLocaleString('en-IN')} kg</div>
-                          )}
-                        </td>
-                        <td className="py-2.5 text-right whitespace-nowrap">
-                          <span className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold ${m.badgeClass}`}>
-                            {m.badge}
-                          </span>
-                        </td>
-                      </tr>
+                      <React.Fragment key={tx.key}>
+                        <tr
+                          onClick={() => toggleTx(tx.key)}
+                          className="hover:bg-blue-50/50 cursor-pointer transition-colors align-middle"
+                        >
+                          <td className="py-2.5 pr-2 text-[#0d2c54]">
+                            <button
+                              type="button"
+                              aria-label={isOpen ? 'Collapse items' : 'Expand items'}
+                              className="p-0.5 rounded hover:bg-slate-200/70 cursor-pointer"
+                            >
+                              {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                            </button>
+                          </td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-slate-600">
+                            {formatShortDate(tx.challanDate)}
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono font-bold text-[#0d2c54] whitespace-nowrap">
+                            {tx.challanNumber}
+                            <div className="text-[10px] font-sans font-semibold text-slate-500">
+                              {tx.items.length} {tx.items.length === 1 ? 'item' : 'items'}
+                            </div>
+                          </td>
+                          <td className={`py-2.5 pr-3 font-bold whitespace-nowrap ${m.textClass}`}>
+                            {m.label}
+                          </td>
+                          <td className="py-2.5 pr-3 font-semibold text-[#0d2c54] max-w-[180px] truncate">
+                            {tx.partyName}
+                          </td>
+                          <td className="py-2.5 pr-3 text-right whitespace-nowrap">
+                            <div className="font-bold tabular-nums text-[#0d2c54]">{tx.totalQty} pcs</div>
+                            {tx.totalWt > 0 && (
+                              <div className="text-[11px] text-slate-500 tabular-nums">{tx.totalWt.toLocaleString('en-IN')} kg</div>
+                            )}
+                          </td>
+                          <td className="py-2.5 text-right whitespace-nowrap">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-bold ${m.badgeClass}`}>
+                              {m.badge}
+                            </span>
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr className="bg-slate-50/70">
+                            <td colSpan={7} className="px-4 py-2">
+                              <div className="ml-5 pl-3 border-l-2 border-[#1261d4]/40 overflow-x-auto">
+                                <table className="w-full text-[11px] border-collapse">
+                                  <thead>
+                                    <tr className="text-[10px] uppercase text-slate-500 border-b border-slate-200">
+                                      <th className="py-1 pr-2 text-left w-7">#</th>
+                                      <th className="py-1 pr-2 text-left">Item Name</th>
+                                      <th className="py-1 px-2 text-right">Qty (PCS)</th>
+                                      <th className="py-1 px-2 text-right">Wt/Pc (KG)</th>
+                                      <th className="py-1 pl-2 text-right">Total Wt (KG)</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100">
+                                    {tx.items.map((it, idx) => (
+                                      <tr key={it.id}>
+                                        <td className="py-1 pr-2 text-slate-400">{idx + 1}</td>
+                                        <td className="py-1 pr-2 font-semibold text-[#0d2c54]">{it.itemName}</td>
+                                        <td className="py-1 px-2 text-right font-bold tabular-nums">{it.qty}</td>
+                                        <td className="py-1 px-2 text-right text-slate-600 tabular-nums">{it.wtPerPc > 0 ? it.wtPerPc.toFixed(2) : '—'}</td>
+                                        <td className="py-1 pl-2 text-right text-slate-700 tabular-nums">{it.lineWt > 0 ? it.lineWt.toLocaleString('en-IN') : '—'}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
                     );
                   })
                 )}
