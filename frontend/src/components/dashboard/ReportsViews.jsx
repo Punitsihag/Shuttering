@@ -1545,9 +1545,16 @@ export function InvoiceRegisterView({
       return true;
     });
     if (sortMode === 'CREATE_DESC') {
-      list = [...list].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      list = [...list].sort((a, b) => {
+        const cmp = String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+        if (cmp !== 0) return cmp;
+        return Number(b.id) - Number(a.id);
+      });
     } else {
-      list = [...list].sort((a, b) => Number(b.id) - Number(a.id));
+      list = [...list].sort((a, b) => {
+        const invCmp = String(b.invoiceNumber || '').localeCompare(String(a.invoiceNumber || ''), undefined, { numeric: true, sensitivity: 'base' });
+        return invCmp !== 0 ? invCmp : Number(b.id) - Number(a.id);
+      });
     }
     return list;
   }, [invoices, siteMap, range, gstFilter, sortMode, search]);

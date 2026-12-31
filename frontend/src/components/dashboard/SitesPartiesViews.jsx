@@ -119,10 +119,10 @@ export function SitesView({
 
     list = [...list].sort((a, b) => {
       if (appliedFilter.sortBy === 'SITE_NUMBER') {
-        return (a.siteNumber || a.id) - (b.siteNumber || b.id);
+        return Number(a.siteNumber || a.id || 0) - Number(b.siteNumber || b.id || 0);
       }
       if (appliedFilter.sortBy === 'CUSTOMER_NAME') {
-        return (a.partyName || '').localeCompare(b.partyName || '');
+        return String(a.partyName || '').localeCompare(String(b.partyName || ''), undefined, { numeric: true, sensitivity: 'base' });
       }
       return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
     });
@@ -189,27 +189,25 @@ export function SitesView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 relative">
+          <button
+            type="button"
+            title="Filter & Sort Sites"
+            aria-label="Filter Sites"
+            onClick={() => setFilterOpen((p) => !p)}
+            className="w-[34px] h-[34px] rounded-full bg-black text-white flex items-center justify-center p-2 cursor-pointer hover:bg-neutral-800"
+          >
+            <Filter size={16} />
+          </button>
           {siteTab === 'CURRENT' && (
-            <>
-              <button
-                type="button"
-                title="Filter & Sort Sites"
-                aria-label="Filter Sites"
-                onClick={() => setFilterOpen((p) => !p)}
-                className="w-[34px] h-[34px] rounded-full bg-black text-white flex items-center justify-center p-2 cursor-pointer hover:bg-neutral-800"
-              >
-                <Filter size={16} />
-              </button>
-              <button
-                type="button"
-                title="Export Accounts PDF"
-                aria-label="Export PDF"
-                onClick={handleExportPdf}
-                className="w-[34px] h-[34px] rounded-full bg-[#1976d2] text-white flex items-center justify-center p-2 cursor-pointer hover:bg-[#1565c0]"
-              >
-                <FileText size={16} />
-              </button>
-            </>
+            <button
+              type="button"
+              title="Export Accounts PDF"
+              aria-label="Export PDF"
+              onClick={handleExportPdf}
+              className="w-[34px] h-[34px] rounded-full bg-[#1976d2] text-white flex items-center justify-center p-2 cursor-pointer hover:bg-[#1565c0]"
+            >
+              <FileText size={16} />
+            </button>
           )}
 
           <input
@@ -650,6 +648,7 @@ export function PartiesView({
           {onOpenAddParty && (
             <button
               type="button"
+              aria-label="Add Party (Ctrl+N)"
               onClick={onOpenAddParty}
               className="w-[180px] h-[41.5px] bg-[#37a239] hover:bg-[#2e8b30] text-white font-bold text-[14px] px-[20px] py-[8px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
             >

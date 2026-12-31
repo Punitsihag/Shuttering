@@ -79,6 +79,8 @@ export default function VehicleNoAutocomplete({
         applySelected(target);
       }
     } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       setOpen(false);
     }
   };

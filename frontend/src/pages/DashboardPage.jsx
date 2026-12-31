@@ -338,48 +338,144 @@ export default function DashboardPage() {
     }
   }, [loadReports, user?.role, activeView, REPORT_VIEWS, sites.length, challans.length, invoices.length, payments.length, saleInvoices.length]);
 
-  // Keyboard shortcuts matching screenshot labels (respecting Admin task permissions)
+  // Keyboard shortcuts matching all sidebar, header, and toolbar labels (respecting Admin task permissions)
   useEffect(() => {
     const can = (taskKey) => hasTaskPermission(user, taskKey);
+    const focusActiveSearch = () => {
+      if (activeView === 'sites' && siteSearchRef.current) {
+        siteSearchRef.current.focus();
+        siteSearchRef.current.select?.();
+        return true;
+      }
+      const root = document.querySelector('main') || document;
+      const candidates = root.querySelectorAll(
+        'input[placeholder*="Ctrl+F" i]:not([disabled]), input[placeholder*="Search" i]:not([disabled])'
+      );
+      for (const el of candidates) {
+        if (el !== menuSearchRef.current && el.offsetParent !== null) {
+          el.focus();
+          el.select?.();
+          return true;
+        }
+      }
+      return false;
+    };
+    const triggerActiveNewAction = () => {
+      const root = document.querySelector('main') || document;
+      const btn = Array.from(root.querySelectorAll('button[aria-label*="Ctrl+N"]:not([disabled])'))
+        .find((el) => el.offsetParent !== null);
+      if (btn) {
+        btn.click();
+        return true;
+      }
+      if (activeView === 'parties' && can('PARTIES_MANAGE')) {
+        setEditingParty(null);
+        setSpModal('add-party');
+        return true;
+      }
+      return false;
+    };
+
     function onKeyDown(e) {
-      if (e.ctrlKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        menuSearchRef.current?.focus();
-      } else if (e.ctrlKey && e.key.toLowerCase() === 'f' && activeView === 'sites') {
-        e.preventDefault();
-        siteSearchRef.current?.focus();
-      } else if (e.altKey && e.key === 'F2' && can('SITES_VIEW')) {
+      if (e.defaultPrevented) return;
+      const keyLower = String(e.key || '').toLowerCase();
+      const code = e.code || '';
+      const isMod = (e.ctrlKey || e.metaKey) && !e.altKey;
+      const isAlt = e.altKey && !e.ctrlKey && !e.metaKey;
+      const isPlain = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+
+      if (e.key === 'Escape') {
+        if (companyDropdown) { e.preventDefault(); setCompanyDropdown(false); return; }
+        if (mobileMenu) { e.preventDefault(); setMobileMenu(false); return; }
+        if (itemHistoryData) { e.preventDefault(); setItemHistoryData(null); return; }
+        if (spModal) { e.preventDefault(); setSpModal(null); setEditingSite(null); setEditingParty(null); return; }
+        if (invModal) {
+          e.preventDefault();
+          setInvModal(null);
+          setEditingVendor(null);
+          setEditingCategory(null);
+          setSizingCategory(null);
+          setEditingItem(null);
+          return;
+        }
+        if (modalType) { e.preventDefault(); setModalType(null); setPreselectedSiteId(''); return; }
+        return;
+      }
+
+      const hasOpenModal = Boolean(spModal || invModal || modalType || itemHistoryData);
+
+      if (isMod && (keyLower === 'k' || code === 'KeyK')) {
+        if (!hasOpenModal) {
+          e.preventDefault();
+          menuSearchRef.current?.focus();
+          menuSearchRef.current?.select?.();
+        }
+      } else if (isMod && (keyLower === 'f' || code === 'KeyF')) {
+        if (!hasOpenModal && focusActiveSearch()) {
+          e.preventDefault();
+        }
+      } else if (isMod && !e.shiftKey && (keyLower === 'n' || code === 'KeyN')) {
+        if (!hasOpenModal && triggerActiveNewAction()) {
+          e.preventDefault();
+        }
+      } else if (isAlt && (e.key === 'F2' || code === 'F2') && can('SITES_VIEW')) {
         e.preventDefault();
         setActiveView('sites');
-      } else if (e.altKey && e.key === 'F3' && can('PARTIES_VIEW')) {
+      } else if (isAlt && (e.key === 'F3' || code === 'F3') && can('PARTIES_VIEW')) {
         e.preventDefault();
         setActiveView('parties');
-      } else if (e.altKey && e.key.toLowerCase() === 'k' && can('INVENTORY_VIEW')) {
+      } else if (isAlt && (keyLower === 'k' || code === 'KeyK') && can('INVENTORY_VIEW')) {
         e.preventDefault();
         setActiveView('godown-stock');
-      } else if (e.altKey && e.key.toLowerCase() === 'd' && can('REPORTS_VIEW')) {
+      } else if (isAlt && (keyLower === 'd' || code === 'KeyD') && can('REPORTS_VIEW')) {
         e.preventDefault();
         setActiveView('daily-register');
-      } else if (e.altKey && e.key.toLowerCase() === 'p' && can('SETTINGS_MANAGE')) {
+      } else if (isAlt && (keyLower === 'p' || code === 'KeyP') && can('SETTINGS_MANAGE')) {
         e.preventDefault();
         setActiveView('business-profile');
-      } else if (e.altKey && e.key.toLowerCase() === 's' && can('SETTINGS_MANAGE')) {
+      } else if (isAlt && (keyLower === 's' || code === 'KeyS') && can('SETTINGS_MANAGE')) {
         e.preventDefault();
         setActiveView('software-settings');
-      } else if (!e.altKey && !e.ctrlKey) {
-        if (e.key === 'F2' && can('SITES_MANAGE')) { e.preventDefault(); setSpModal('open-site'); }
-        else if (e.key === 'F3' && can('PARTIES_MANAGE')) { e.preventDefault(); setEditingParty(null); setSpModal('add-party'); }
-        else if (e.key === 'F4' && can('CHALLANS_ISSUE')) { e.preventDefault(); setModalType('challan-issue'); }
-        else if (e.key === 'F5' && can('CHALLANS_RECEIVE')) { e.preventDefault(); setModalType('challan-receive'); }
-        else if (e.key === 'F6' && can('CHALLANS_LOST')) { e.preventDefault(); setModalType('challan-lost'); }
-        else if (e.key === 'F8' && can('PAYMENTS_RECEIVE')) { e.preventDefault(); setModalType('payment'); }
-        else if (e.key === 'F9' && can('OTHER_CHARGES')) { e.preventDefault(); setModalType('other-charge'); }
-        else if (e.key === 'F10' && can('INVOICES_CREATE')) { e.preventDefault(); setModalType('invoice'); }
+      } else if (isPlain) {
+        if ((e.key === 'F2' || code === 'F2') && can('SITES_MANAGE')) {
+          e.preventDefault();
+          setEditingSite(null);
+          setPreselectedSiteId('');
+          setSpModal('open-site');
+        } else if ((e.key === 'F3' || code === 'F3') && can('PARTIES_MANAGE')) {
+          e.preventDefault();
+          setEditingParty(null);
+          setSpModal('add-party');
+        } else if ((e.key === 'F4' || code === 'F4') && can('CHALLANS_ISSUE')) {
+          e.preventDefault();
+          setPreselectedSiteId('');
+          setModalType('challan-issue');
+        } else if ((e.key === 'F5' || code === 'F5') && can('CHALLANS_RECEIVE')) {
+          e.preventDefault();
+          setPreselectedSiteId('');
+          setModalType('challan-receive');
+        } else if ((e.key === 'F6' || code === 'F6') && can('CHALLANS_LOST')) {
+          e.preventDefault();
+          setPreselectedSiteId('');
+          setModalType('challan-lost');
+        } else if ((e.key === 'F8' || code === 'F8') && can('PAYMENTS_RECEIVE')) {
+          e.preventDefault();
+          setPreselectedSiteId('');
+          setModalType('payment');
+        } else if ((e.key === 'F9' || code === 'F9') && can('OTHER_CHARGES')) {
+          e.preventDefault();
+          setPreselectedSiteId('');
+          setModalType('other-charge');
+        } else if ((e.key === 'F10' || code === 'F10') && can('INVOICES_CREATE')) {
+          e.preventDefault();
+          setPreselectedSiteId('');
+          setModalType('invoice');
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeView, user]);
+  }, [activeView, user, companyDropdown, mobileMenu, itemHistoryData, spModal, invModal, modalType]);
 
   const filteredSidebarGroups = useMemo(() => {
     const q = menuSearch.trim().toLowerCase();
@@ -606,6 +702,7 @@ export default function DashboardPage() {
     if (item.modal) {
       setPreselectedSiteId('');
       if (item.modal === 'site') {
+        setEditingSite(null);
         setSpModal('open-site');
       } else if (item.modal === 'party') {
         setEditingParty(null);
@@ -1129,6 +1226,7 @@ export default function DashboardPage() {
                       setPreselectedItemId('');
                       setInvModal('stock-qty');
                     } else if (target === 'open-site') {
+                      setEditingSite(null);
                       setSpModal('open-site');
                     } else {
                       setModalType(target);

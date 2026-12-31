@@ -576,9 +576,17 @@ export function SaleInvoiceRegisterView({
       return true;
     });
     if (sortMode === 'DATE_DESC') {
-      list = [...list].sort((a, b) => (b.saleDate || '').localeCompare(a.saleDate || ''));
+      list = [...list].sort((a, b) => {
+        const cmp = String(b.saleDate || '').localeCompare(String(a.saleDate || ''));
+        if (cmp !== 0) return cmp;
+        const invCmp = String(b.invoiceNumber || '').localeCompare(String(a.invoiceNumber || ''), undefined, { numeric: true, sensitivity: 'base' });
+        return invCmp !== 0 ? invCmp : Number(b.id) - Number(a.id);
+      });
     } else {
-      list = [...list].sort((a, b) => Number(b.id) - Number(a.id));
+      list = [...list].sort((a, b) => {
+        const invCmp = String(b.invoiceNumber || '').localeCompare(String(a.invoiceNumber || ''), undefined, { numeric: true, sensitivity: 'base' });
+        return invCmp !== 0 ? invCmp : Number(b.id) - Number(a.id);
+      });
     }
     return list;
   }, [saleInvoices, range, gstFilter, sortMode, search]);

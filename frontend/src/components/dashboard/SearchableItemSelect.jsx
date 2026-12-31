@@ -78,6 +78,8 @@ export default function SearchableItemSelect({
       const target = filtered[activeIdx];
       if (target) handleSelect(target.id);
     } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       setOpen(false);
       setQuery('');
     }
