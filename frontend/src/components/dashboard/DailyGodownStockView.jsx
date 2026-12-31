@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   EXPORT_COMPANY_NAME,
+  computeTotalRunningMaterial,
   exportBrandedExcel,
   exportBrandedPdf,
   exportDailyStockExcel,
@@ -49,6 +50,7 @@ function addDays(isoDate, delta) {
 export function DailyGodownStockView({
   user,
   inventory = [],
+  challans = [],
   logoUrl,
   onBack,
   onInventoryChanged,
@@ -70,9 +72,13 @@ export function DailyGodownStockView({
   const [allowOpeningEdit, setAllowOpeningEdit] = useState(false);
   const [collapsed, setCollapsed] = useState({});
   const [edits, setEdits] = useState({}); // { [itemId]: { openingQty, receivedQty, productionQty, issuedQty } }
-  const [runningInEdit, setRunningInEdit] = useState(null);
   const [toast, setToast] = useState(null);
   const fileRef = useRef(null);
+
+  const runningStats = useMemo(
+    () => computeTotalRunningMaterial(challans, inventory, stockDate),
+    [challans, inventory, stockDate]
+  );
 
   const showMsg = (type, text) => {
     setToast({ type, text });
@@ -86,7 +92,6 @@ export function DailyGodownStockView({
       const data = await apiRequest(`/api/company/godown-daily?date=${encodeURIComponent(date)}`);
       setSheet(data);
       setEdits({});
-      setRunningInEdit(null);
     } catch (err) {
       showMsg('error', err.message || 'Failed to load daily godown stock sheet.');
     } finally {
@@ -191,7 +196,6 @@ export function DailyGodownStockView({
 
     return {
       ...sheet,
-      runningMaterialIn: runningInEdit !== null ? runningInEdit : sheet.runningMaterialIn,
       totalOpeningQty: totalOpen,
       totalReceivedQty: totalRec,
       totalProductionQty: totalProd,
@@ -204,9 +208,9 @@ export function DailyGodownStockView({
       sections: q ? sections.filter((s) => s.items.length > 0) : sections,
       exportSections: sections.map((s) => ({ ...s, items: s.allItems })),
     };
-  }, [sheet, edits, runningInEdit, search]);
+  }, [sheet, edits, search]);
 
-  const dirtyCount = Object.keys(edits).length + (runningInEdit !== null ? 1 : 0);
+  const dirtyCount = Object.keys(edits).length;
 
   const handleSaveAll = async () => {
     if (!canManageStock || dirtyCount === 0) return;
@@ -223,13 +227,11 @@ export function DailyGodownStockView({
         method: 'PUT',
         body: JSON.stringify({
           stockDate,
-          runningMaterialIn: runningInEdit !== null ? Number(runningInEdit) : undefined,
           rows,
         }),
       });
       setSheet(updated);
       setEdits({});
-      setRunningInEdit(null);
       showMsg('success', `Saved daily godown stock for ${formatReportDate(stockDate)}. Closing stock will auto-open on ${formatReportDate(addDays(stockDate, 1))}.`);
       if (onInventoryChanged) Promise.resolve(onInventoryChanged()).catch(() => {});
     } catch (err) {
@@ -348,7 +350,6 @@ export function DailyGodownStockView({
       });
       setSheet(updated);
       setEdits({});
-      setRunningInEdit(null);
       showMsg('success', `Cleared daily stock entries for ${formatReportDate(stockDate)}.`);
     } catch (err) {
       showMsg('error', err.message || 'Failed to clear today\'s entries.');
@@ -470,7 +471,7 @@ export function DailyGodownStockView({
 
           <button
             type="button"
-            onClick={() => exportPayload && exportDailyStockExcel(exportPayload, stockDate, inventory)}
+            onClick={() => exportPayload && exportDailyStockExcel(exportPayload, stockDate, inventory, challans)}
             disabled={!exportPayload}
             className="h-[36px] px-3.5 bg-[#15803d] hover:bg-[#166534] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
@@ -479,7 +480,7 @@ export function DailyGodownStockView({
 
           <button
             type="button"
-            onClick={() => exportPayload && exportDailyStockPdf(exportPayload, stockDate, logoUrl, inventory)}
+            onClick={() => exportPayload && exportDailyStockPdf(exportPayload, stockDate, logoUrl, inventory, challans)}
             disabled={!exportPayload}
             className="h-[36px] px-3.5 bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
@@ -854,19 +855,21 @@ export function DailyGodownStockView({
                     <td className="px-3 py-2.5 text-right">{Number(computed.totalStockMt).toFixed(3)} MT</td>
                     <td />
                   </tr>
-                  <tr className="bg-slate-100 text-slate-900 font-bold">
-                    <td colSpan={7} className="px-3 py-2">TOTAL RUNNING MATERIAL IN</td>
-                    <td className="px-3 py-1.5 text-right">
-                      {canManageStock ? (
-                        <input
-                          type="number"
-                          min="0"
-                          value={computed.runningMaterialIn}
-                          onChange={(e) => setRunningInEdit(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-                          className="w-28 text-right px-2 py-1 border border-slate-300 rounded text-xs bg-white font-bold"
-                        />
-                      ) : (
-                        <span>{Number(computed.runningMaterialIn).toLocaleString('en-IN')}</span>
+                  <tr className="bg-amber-50 text-amber-950 font-bold border-t border-amber-300">
+                    <td colSpan={7} className="px-3 py-2">
+                      <div>TOTAL RUNNING MATERIAL = Issued to Party &minus; Received from Party</div>
+                      <div className="text-[11px] font-semibold text-amber-800/90 mt-0.5">
+                        Issued to Party: {runningStats.issuedToPartyQty.toLocaleString('en-IN')} PCS &minus; Received from Party: {runningStats.receivedFromPartyQty.toLocaleString('en-IN')} PCS (Excludes Vendor Purchase &amp; Issue to Vendor IV)
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                      <div className="text-sm font-extrabold text-amber-950">
+                        {runningStats.totalRunningQty.toLocaleString('en-IN')} PCS
+                      </div>
+                      {runningStats.totalRunningWtKg !== 0 && (
+                        <div className="text-[11px] font-semibold text-amber-800">
+                          {runningStats.totalRunningWtKg.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KG
+                        </div>
                       )}
                     </td>
                     <td />
