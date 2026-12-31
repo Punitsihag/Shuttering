@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
+import SearchableItemSelect from './SearchableItemSelect';
 
 export function Modal({ title, onClose, children }) {
   return (
@@ -348,10 +349,13 @@ export function CoreActionModal({
           }}
           className="space-y-3"
         >
-          <select required value={stockTxForm.inventoryItemId} onChange={(e) => setStockTxForm({ ...stockTxForm, inventoryItemId: e.target.value })} className="w-full px-3 py-2 border rounded text-sm">
-            <option value="">Select Stock Item...</option>
-            {inventory.map((i) => <option key={i.id} value={i.id}>{i.itemName} (Avail: {i.availableQty})</option>)}
-          </select>
+          <SearchableItemSelect
+            items={inventory}
+            value={stockTxForm.inventoryItemId}
+            onChange={(val) => setStockTxForm({ ...stockTxForm, inventoryItemId: val })}
+            placeholder="Select Stock Item... (type e.g. 24)"
+            required
+          />
           <div className="grid grid-cols-2 gap-2">
             <select value={stockTxForm.type} onChange={(e) => setStockTxForm({ ...stockTxForm, type: e.target.value })} className="w-full px-3 py-2 border rounded text-sm">
               <option value="PURCHASE">PURCHASE (+Stock)</option>
@@ -396,10 +400,14 @@ export function CoreActionModal({
             <option value="">Select Site...</option>
             {sites.map((s) => <option key={s.id} value={s.id}>{s.siteName} ({s.partyName})</option>)}
           </select>
-          <select required value={challanForm.inventoryItemId} onChange={(e) => setChallanForm({ ...challanForm, inventoryItemId: e.target.value })} className="w-full px-3 py-2 border rounded text-sm">
-            <option value="">Select Item...</option>
-            {inventory.map((i) => <option key={i.id} value={i.id}>{i.itemName} (Avail: {i.availableQty} | Issued: {i.issuedQty})</option>)}
-          </select>
+          <SearchableItemSelect
+            items={inventory}
+            value={challanForm.inventoryItemId}
+            onChange={(val) => setChallanForm({ ...challanForm, inventoryItemId: val })}
+            placeholder="Select Item... (type e.g. 24)"
+            getExtraMeta={(i) => ` | Issued: ${i.issuedQty ?? 0}`}
+            required
+          />
           <div className="grid grid-cols-2 gap-2">
             <input type="number" required min={1} placeholder="Quantity *" value={challanForm.quantity} onChange={(e) => setChallanForm({ ...challanForm, quantity: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
             <input type="text" placeholder="Vehicle No" value={challanForm.vehicleNo} onChange={(e) => setChallanForm({ ...challanForm, vehicleNo: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
@@ -435,10 +443,13 @@ export function CoreActionModal({
             <option value="">To Destination Site...</option>
             {sites.map((s) => <option key={s.id} value={s.id}>{s.siteName} ({s.partyName})</option>)}
           </select>
-          <select required value={transferForm.inventoryItemId} onChange={(e) => setTransferForm({ ...transferForm, inventoryItemId: e.target.value })} className="w-full px-3 py-2 border rounded text-sm">
-            <option value="">Select Item...</option>
-            {inventory.map((i) => <option key={i.id} value={i.id}>{i.itemName}</option>)}
-          </select>
+          <SearchableItemSelect
+            items={inventory}
+            value={transferForm.inventoryItemId}
+            onChange={(val) => setTransferForm({ ...transferForm, inventoryItemId: val })}
+            placeholder="Select Item... (type e.g. 24)"
+            required
+          />
           <div className="grid grid-cols-2 gap-2">
             <input type="number" required min={1} placeholder="Transfer Qty" value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
             <input type="text" placeholder="Vehicle No" value={transferForm.vehicleNo} onChange={(e) => setTransferForm({ ...transferForm, vehicleNo: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />

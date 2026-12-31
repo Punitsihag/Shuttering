@@ -15,6 +15,7 @@ import { hasTaskPermission } from '../../constants/taskPermissions';
 import { formatLookupAddress } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
 import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
+import SearchableItemSelect from './SearchableItemSelect';
 
 const TYPE_META = {
   PURCHASE: { label: 'Purchased Material', docTitle: 'PURCHASED MATERIAL', prefix: 'PC-', badge: 'bg-blue-100 text-blue-800' },
@@ -480,10 +481,13 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
             <div className="sm:col-span-5">
               <label className="block text-xs font-bold mb-1">Select Item *</label>
-              <select value={draftItemId} onChange={(e) => setDraftItemId(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
-                <option value="">Choose item...</option>
-                {inventory.map((i) => <option key={i.id} value={i.id}>{i.itemName} (Avail: {i.availableQty})</option>)}
-              </select>
+              <SearchableItemSelect
+                items={inventory}
+                value={draftItemId}
+                onChange={setDraftItemId}
+                placeholder="Choose item... (type e.g. 24)"
+                inputClassName="rounded-lg"
+              />
             </div>
             <div className="sm:col-span-3">
               <label className="block text-xs font-bold mb-1">Qty *</label>

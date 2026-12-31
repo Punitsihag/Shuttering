@@ -4,6 +4,7 @@ import { apiRequest } from '../../api/client';
 import { formatLookupAddress } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
 import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
+import SearchableItemSelect from './SearchableItemSelect';
 
 function nowDateTimeLocal() {
   const d = new Date();
@@ -609,23 +610,18 @@ function MultiChallanModal({
         <div className={`grid grid-cols-1 ${isExcess ? 'md:grid-cols-12' : 'md:grid-cols-12'} gap-3 items-end`}>
           <div className={isExcess ? 'md:col-span-6' : 'md:col-span-4'}>
             <label className="block text-xs font-semibold mb-1">Select Item *</label>
-            <select
+            <SearchableItemSelect
+              items={inventory}
               value={draftItemId}
-              onChange={(e) => handleSelectItemChange(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white focus:outline-none focus:border-[#314d67]"
-            >
-              <option value="">Select Item *</option>
-              <option value="__ADD_ITEM__">Add New Item</option>
-              {inventory.map((i) => {
+              onChange={(val) => handleSelectItemChange(val)}
+              placeholder="Choose item... (type e.g. 24)"
+              showAddNew
+              onAddNew={() => handleSelectItemChange('__ADD_ITEM__')}
+              getExtraMeta={(i) => {
                 const pending = pendingByItem[String(i.id)]?.pendingQty;
-                return (
-                  <option key={i.id} value={i.id}>
-                    {i.itemName} (Avail: {i.availableQty}
-                    {pending !== undefined ? ` | Site Pending: ${pending}` : ''})
-                  </option>
-                );
-              })}
-            </select>
+                return pending !== undefined ? ` | Site Pending: ${pending}` : '';
+              }}
+            />
           </div>
 
           <div className={isExcess ? 'md:col-span-4' : 'md:col-span-3'}>

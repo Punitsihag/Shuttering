@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { matchStateDropdown } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
+import SearchableItemSelect from './SearchableItemSelect';
 
 const INDIAN_STATE_CODES = [
   'ANDAMAN AND NICOBAR ISLANDS (35)',
@@ -680,18 +681,12 @@ export function AddStockQuantityModal({
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end pt-1">
           <div className="sm:col-span-6">
             <label className="block text-xs font-semibold mb-1">Select Item *</label>
-            <select
+            <SearchableItemSelect
+              items={inventory || []}
               value={draftItemId}
-              onChange={(e) => setDraftItemId(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
-            >
-              <option value="">Select Item *</option>
-              {(inventory || []).map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.itemName} (Avail: {i.availableQty})
-                </option>
-              ))}
-            </select>
+              onChange={setDraftItemId}
+              placeholder="Choose item... (type e.g. 24)"
+            />
           </div>
           <div className="sm:col-span-4">
             <label className="block text-xs font-semibold mb-1">Quantity *</label>
