@@ -23,6 +23,15 @@ import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './Duplicat
 import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
+import FinancialYearDateBar from './FinancialYearDateBar';
+import {
+  countByFinancialYear,
+  getFinancialYearForDate,
+  getFinancialYearOptions,
+  getFinancialYearRange,
+  getFyLabelForDate,
+  matchesFyAndDateRange,
+} from '../../utils/financialYear';
 
 const DATE_PRESETS = [
   'This Month', 'Previous Month', 'Last 1 Month', 'Last 3 Months',
@@ -65,12 +74,6 @@ function computeDateRange(preset, customFrom, customTo) {
   if (preset === 'FY 2026-27') return { from: '2026-04-01', to: '2027-03-31' };
   if (preset === 'FY 2025-26') return { from: '2025-04-01', to: '2026-03-31' };
   return { from: customFrom || end, to: customTo || end };
-}
-
-function fyBounds(fy) {
-  const [startYear] = fy.split('-');
-  const y = Number(startYear);
-  return { from: `${y}-04-01`, to: `${y + 1}-03-31` };
 }
 
 import { exportBrandedExcel, exportBrandedPdf } from '../../utils/exportUtils';
@@ -659,7 +662,17 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Date</label>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">
+                Date
+                {getFinancialYearForDate(header.challanDate) && (
+                  <span
+                    title={getFinancialYearRange(getFinancialYearForDate(header.challanDate)).displayRange}
+                    className="ml-1.5 px-1.5 py-0.2 rounded bg-blue-100 text-[#0b2c59] text-[9.5px] font-extrabold"
+                  >
+                    FY {getFinancialYearForDate(header.challanDate)}
+                  </span>
+                )}
+              </label>
               <input
                 type="date"
                 value={header.challanDate}
@@ -1012,7 +1025,9 @@ export function ChallanRegisterView({
   onDeleteAllChallans,
 }) {
   const [gstFilter, setGstFilter] = useState('All'); // GST | Non GST | All
-  const [fy, setFy] = useState('2026-27');
+  const [fy, setFy] = useState('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
@@ -1048,23 +1063,45 @@ export function ChallanRegisterView({
     return m;
   }, [inventory]);
 
-  const filtered = useMemo(() => {
-    const bounds = fyBounds(fy);
+  const modeFiltered = useMemo(() => {
     return (challans || []).filter((c) => {
       const isOut = c.type === 'ISSUE' || c.type === 'TRANSFER_OUT' || c.type === 'LOST';
       const isIn = c.type === 'RECEIVE' || c.type === 'RECEIVE_EXCESS' || c.type === 'TRANSFER_IN';
       if (mode === 'OUT' && !isOut) return false;
       if (mode === 'IN' && !isIn) return false;
-      if (c.challanDate && (c.challanDate < bounds.from || c.challanDate > bounds.to)) return false;
       const site = siteMap.get(c.siteId);
       const gst = isSiteGst(site);
       if (gstFilter === 'GST' && !gst) return false;
       if (gstFilter === 'Non GST' && gst) return false;
       return true;
     });
-  }, [challans, siteMap, mode, gstFilter, fy]);
+  }, [challans, siteMap, mode, gstFilter]);
 
-  // Group multi-item challan rows by challanNumber so one challan prints/exports as a single sheet, sorted descending!
+  const allModeGroups = useMemo(() => {
+    const map = new Map();
+    for (const c of modeFiltered) {
+      const key = `${c.challanNumber || c.id}::${c.siteId}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(c);
+    }
+    return Array.from(map.values());
+  }, [modeFiltered]);
+
+  const fyOptions = useMemo(
+    () => getFinancialYearOptions(allModeGroups, (lines) => lines[0]?.challanDate),
+    [allModeGroups]
+  );
+
+  const fyCounts = useMemo(
+    () => countByFinancialYear(allModeGroups, (lines) => lines[0]?.challanDate),
+    [allModeGroups]
+  );
+
+  const filtered = useMemo(() => {
+    return modeFiltered.filter((c) => matchesFyAndDateRange(c.challanDate, { fy, fromDate, toDate }));
+  }, [modeFiltered, fy, fromDate, toDate]);
+
+  // Group multi-item challan rows by challanNumber so one challan prints/exports as a single sheet, sorted by FY then descending!
   const grouped = useMemo(() => {
     const q = search.trim().toLowerCase();
     const map = new Map();
@@ -1083,9 +1120,12 @@ export function ChallanRegisterView({
           )
         )
       : groups;
-    return matched.sort((a, b) =>
-      compareChallanNumberDesc(a[0]?.challanNumber, b[0]?.challanNumber)
-    );
+    return matched.sort((a, b) => {
+      const fyA = getFinancialYearForDate(a[0]?.challanDate) || '0000-00';
+      const fyB = getFinancialYearForDate(b[0]?.challanDate) || '0000-00';
+      if (fyA !== fyB) return fyB.localeCompare(fyA);
+      return compareChallanNumberDesc(a[0]?.challanNumber, b[0]?.challanNumber);
+    });
   }, [filtered, search]);
 
   const paginated = grouped.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
@@ -1142,17 +1182,6 @@ export function ChallanRegisterView({
             <option value="Non GST">Non GST</option>
           </select>
 
-          <select
-            aria-label="Financial Year"
-            value={fy}
-            onChange={(e) => { setFy(e.target.value); setPage(0); }}
-            className="px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
-          >
-            <option value="2026-27">2026-27</option>
-            <option value="2025-26">2025-26</option>
-            <option value="2024-25">2024-25</option>
-          </select>
-
           <button
             type="button"
             title="Export All Challans (Excel .xlsx)"
@@ -1200,6 +1229,34 @@ export function ChallanRegisterView({
         </div>
       </div>
 
+      <FinancialYearDateBar
+        fy={fy}
+        fromDate={fromDate}
+        toDate={toDate}
+        fyOptions={fyOptions}
+        counts={fyCounts}
+        onSelectFy={(nextFy, from, to) => {
+          setFy(nextFy);
+          setFromDate(from);
+          setToDate(to);
+          setPage(0);
+        }}
+        onFromDateChange={(val) => {
+          setFromDate(val);
+          setPage(0);
+        }}
+        onToDateChange={(val) => {
+          setToDate(val);
+          setPage(0);
+        }}
+        onReset={() => {
+          setFy('ALL');
+          setFromDate('');
+          setToDate('');
+          setPage(0);
+        }}
+      />
+
       <div className="bg-white rounded-[4px] border border-[#e0e0e0] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -1220,14 +1277,19 @@ export function ChallanRegisterView({
               {paginated.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="h-[160px] text-center text-slate-500 text-sm">
-                    No rows
+                    No challans found for the selected year/date range.
                   </td>
                 </tr>
               ) : (
-                paginated.map((lines) => {
+                paginated.map((lines, idx) => {
                   const c = lines[0];
                   const rowKey = `${c.challanNumber}-${c.siteId}`;
                   const isOpen = expandedChallans.has(rowKey);
+                  const rowFy = getFinancialYearForDate(c.challanDate) || 'UNDATED';
+                  const prevFy = idx > 0 ? (getFinancialYearForDate(paginated[idx - 1][0]?.challanDate) || 'UNDATED') : null;
+                  const showFyHeader = rowFy !== prevFy;
+                  const fyInfo = rowFy === 'UNDATED' ? { label: 'Undated', displayRange: 'No Date Recorded' } : getFinancialYearRange(rowFy);
+                  const fyGroupCount = grouped.filter((g) => (getFinancialYearForDate(g[0]?.challanDate) || 'UNDATED') === rowFy).length;
                   const s = siteMap.get(c.siteId);
                   const totalQty = lines.reduce((sum, x) => sum + Number(x.quantity || 0), 0);
                   const totalWt = Math.round(
@@ -1237,6 +1299,17 @@ export function ChallanRegisterView({
                   const estWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight;
                   return (
                     <React.Fragment key={rowKey}>
+                      {showFyHeader && (
+                        <tr className="bg-blue-50 border-y border-blue-200">
+                          <td colSpan={9} className="px-4 py-1.5 text-[11px] font-extrabold text-[#0b2c59] uppercase tracking-wide">
+                            <span className="inline-flex items-center gap-2">
+                              <span className="px-2 py-0.5 rounded bg-[#0b2c59] text-white text-[10px]">{fyInfo.label}</span>
+                              <span>{fyInfo.displayRange}</span>
+                              <span className="font-semibold normal-case text-blue-700">({fyGroupCount} {fyGroupCount === 1 ? 'challan' : 'challans'})</span>
+                            </span>
+                          </td>
+                        </tr>
+                      )}
                       <tr
                         onClick={() => toggleChallan(rowKey)}
                         className="bg-slate-50/75 hover:bg-blue-50/60 cursor-pointer transition-colors"
@@ -1257,7 +1330,14 @@ export function ChallanRegisterView({
                           </div>
                         </td>
                         <td className="px-4 py-2.5 text-xs font-semibold align-top">{siteGstLabel(s)}</td>
-                        <td className="px-4 py-2.5 text-xs whitespace-nowrap align-top">{formatDMY(c.challanDate)}</td>
+                        <td className="px-4 py-2.5 text-xs whitespace-nowrap align-top">
+                          <div>{formatDMY(c.challanDate)}</div>
+                          {getFyLabelForDate(c.challanDate) && (
+                            <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-blue-50 text-[#0b2c59] text-[9.5px] font-bold">
+                              {getFyLabelForDate(c.challanDate)}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-2.5 font-bold text-[#01276B] align-top">{c.partyName}</td>
                         <td className="px-4 py-2.5 text-slate-700 align-top">{c.siteName}</td>
                         <td className="px-4 py-2.5 text-right align-top whitespace-nowrap">

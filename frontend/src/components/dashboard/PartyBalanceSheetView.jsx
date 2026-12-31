@@ -11,6 +11,13 @@ import {
 } from 'lucide-react';
 import { exportBrandedPdf } from '../../utils/exportUtils';
 import { compareChallanNumberDesc } from '../../utils/challanExport';
+import FinancialYearDateBar from './FinancialYearDateBar';
+import {
+  countByFinancialYear,
+  formatActivePeriodSubtitle,
+  getFinancialYearOptions,
+  matchesFyAndDateRange,
+} from '../../utils/financialYear';
 
 const PARTY_TABS = [
   { id: 'SCHEDULE', label: 'Balance Schedule', activeClass: 'bg-[#0b2c59] text-white border-[#0b2c59]' },
@@ -32,12 +39,15 @@ function n(v) {
 }
 
 export default function PartyBalanceSheetView({
-  challans = [],
+  challans: rawChallans = [],
   sites = [],
   parties = [],
   inventory = [],
   onBack,
 }) {
+  const [fy, setFy] = useState('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
   const [partyTab, setPartyTab] = useState('SCHEDULE');
   const [overviewFilter, setOverviewFilter] = useState('ALL');
@@ -45,6 +55,23 @@ export default function PartyBalanceSheetView({
   const [expandedParties, setExpandedParties] = useState(() => new Set());
   const [expandedChallans, setExpandedChallans] = useState(() => new Set());
   const [expandedVehicles, setExpandedVehicles] = useState(() => new Set());
+
+  const fyOptions = useMemo(
+    () => getFinancialYearOptions(rawChallans, (c) => c?.challanDate),
+    [rawChallans]
+  );
+
+  const fyCounts = useMemo(
+    () => countByFinancialYear(rawChallans, (c) => c?.challanDate),
+    [rawChallans]
+  );
+
+  const challans = useMemo(
+    () => rawChallans.filter((c) => matchesFyAndDateRange(c?.challanDate, { fy, fromDate, toDate })),
+    [rawChallans, fy, fromDate, toDate]
+  );
+
+  const activePeriodLabel = formatActivePeriodSubtitle({ fy, fromDate, toDate });
 
   const toggleKey = (setter, key) => {
     setter((prev) => {
@@ -58,11 +85,11 @@ export default function PartyBalanceSheetView({
   // Collect all unique party names from challans, sites, and parties directory
   const partyNames = useMemo(() => {
     const set = new Set();
-    for (const c of challans) if (c.partyName) set.add(c.partyName.trim());
+    for (const c of rawChallans) if (c.partyName) set.add(c.partyName.trim());
     for (const s of sites) if (s.partyName) set.add(s.partyName.trim());
     for (const p of parties) if (p.name) set.add(p.name.trim());
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [challans, sites, parties]);
+  }, [rawChallans, sites, parties]);
 
   const [selectedParty, setSelectedParty] = useState(() => partyNames[0] || '');
 
@@ -616,6 +643,32 @@ export default function PartyBalanceSheetView({
             <Printer size={13} /> PDF
           </button>
         </div>
+      </div>
+
+      <FinancialYearDateBar
+        fy={fy}
+        fromDate={fromDate}
+        toDate={toDate}
+        fyOptions={fyOptions}
+        counts={fyCounts}
+        onSelectFy={(nextFy, from, to) => {
+          setFy(nextFy);
+          setFromDate(from);
+          setToDate(to);
+        }}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onReset={() => {
+          setFy('ALL');
+          setFromDate('');
+          setToDate('');
+        }}
+      />
+
+      <div className="text-[11px] font-semibold text-slate-600 -mt-2 flex flex-wrap items-center gap-2">
+        <span>Showing: <b className="text-[#0b2c59]">{activePeriodLabel}</b></span>
+        <span className="text-slate-400">•</span>
+        <span>{challans.length} challan line(s) matched</span>
       </div>
 
       {/* All Parties Item Holding Overview (collapsible with ChevronDown) */}

@@ -15,6 +15,16 @@ import { apiRequest } from '../../api/client';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 import { exportBrandedPdf, EXPORT_COMPANY_NAME, formatReportDate } from '../../utils/exportUtils';
 import { buildVendorChallanExport, compareChallanNumberDesc, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
+import FinancialYearDateBar from './FinancialYearDateBar';
+import {
+  countByFinancialYear,
+  formatActivePeriodSubtitle,
+  getFinancialYearForDate,
+  getFinancialYearOptions,
+  getFinancialYearRange,
+  getFyLabelForDate,
+  matchesFyAndDateRange,
+} from '../../utils/financialYear';
 
 function n(v) {
   const num = Number(v);
@@ -59,6 +69,9 @@ export default function VendorBalanceSheetView({
   const canManage = hasTaskPermission(user, 'VENDOR_CHALLANS_MANAGE');
   const [challans, setChallans] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [fy, setFy] = useState('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [selectedVendor, setSelectedVendor] = useState('ALL');
   const [materialTab, setMaterialTab] = useState('PURCHASE');
   const [search, setSearch] = useState('');
@@ -139,9 +152,24 @@ export default function VendorBalanceSheetView({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [vendors, challans]);
 
+  const fyOptions = useMemo(
+    () => getFinancialYearOptions(challans, (c) => c?.challanDate),
+    [challans]
+  );
+
+  const fyCounts = useMemo(
+    () => countByFinancialYear(challans, (c) => c?.challanDate),
+    [challans]
+  );
+
+  const activePeriodLabel = formatActivePeriodSubtitle({ fy, fromDate, toDate });
+
   const baseFiltered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return challans.filter((c) => {
+      if (!matchesFyAndDateRange(c?.challanDate, { fy, fromDate, toDate })) {
+        return false;
+      }
       if (selectedVendor !== 'ALL' && (c.vendorName || '').trim().toLowerCase() !== selectedVendor.toLowerCase()) {
         return false;
       }
@@ -153,7 +181,7 @@ export default function VendorBalanceSheetView({
         (c.vehicleNo || '').toLowerCase().includes(q)
       );
     });
-  }, [challans, selectedVendor, search]);
+  }, [challans, fy, fromDate, toDate, selectedVendor, search]);
 
   const tabCounts = useMemo(() => {
     const countGroups = (list) => new Set(list.map((c) => `${c.challanNumber || c.id}::${c.challanType || ''}`)).size;
@@ -168,7 +196,12 @@ export default function VendorBalanceSheetView({
   const filteredChallans = useMemo(() => {
     return baseFiltered
       .filter((c) => matchesMaterialTab(c, materialTab))
-      .sort((a, b) => compareChallanNumberDesc(a.challanNumber, b.challanNumber));
+      .sort((a, b) => {
+        const fyA = getFinancialYearForDate(a.challanDate) || '0000-00';
+        const fyB = getFinancialYearForDate(b.challanDate) || '0000-00';
+        if (fyA !== fyB) return fyB.localeCompare(fyA);
+        return compareChallanNumberDesc(a.challanNumber, b.challanNumber);
+      });
   }, [baseFiltered, materialTab]);
 
   // Aggregate item-wise balance rows strictly for the active materialTab
@@ -601,6 +634,33 @@ export default function VendorBalanceSheetView({
         </div>
       </div>
 
+      <FinancialYearDateBar
+        compact
+        fy={fy}
+        fromDate={fromDate}
+        toDate={toDate}
+        fyOptions={fyOptions}
+        counts={fyCounts}
+        onSelectFy={(nextFy, from, to) => {
+          setFy(nextFy);
+          setFromDate(from);
+          setToDate(to);
+        }}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onReset={() => {
+          setFy('ALL');
+          setFromDate('');
+          setToDate('');
+        }}
+      />
+
+      <div className="text-[11px] font-semibold text-slate-600 -mt-1.5 flex flex-wrap items-center gap-2">
+        <span>Showing: <b className="text-[#01276B]">{activePeriodLabel}</b></span>
+        <span className="text-slate-400">•</span>
+        <span>{filteredChallans.length} challan line(s) in active tab</span>
+      </div>
+
       {/* Material Type Tabs (Purchase, Rental, Issue to Vendor kept strictly separate) */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
         {MATERIAL_TABS.map((tab) => {
@@ -905,12 +965,17 @@ export default function VendorBalanceSheetView({
             </thead>
             <tbody className="divide-y divide-slate-200">
               {groupedChallans.length === 0 ? (
-                <tr><td colSpan={8} className="py-8 text-center text-slate-400">No vendor challans found.</td></tr>
+                <tr><td colSpan={8} className="py-8 text-center text-slate-400">No vendor challans found for the selected year/date range.</td></tr>
               ) : (
-                groupedChallans.map((lines) => {
+                groupedChallans.map((lines, idx) => {
                   const f = lines[0];
                   const rowKey = `${f.challanNumber}-${f.challanType}-${f.vendorName}`;
                   const isOpen = expandedChallans.has(rowKey);
+                  const rowFy = getFinancialYearForDate(f.challanDate) || 'UNDATED';
+                  const prevFy = idx > 0 ? (getFinancialYearForDate(groupedChallans[idx - 1][0]?.challanDate) || 'UNDATED') : null;
+                  const showFyHeader = rowFy !== prevFy;
+                  const fyInfo = rowFy === 'UNDATED' ? { label: 'Undated', displayRange: 'No Date Recorded' } : getFinancialYearRange(rowFy);
+                  const fyGroupCount = groupedChallans.filter((g) => (getFinancialYearForDate(g[0]?.challanDate) || 'UNDATED') === rowFy).length;
                   const tMeta = TYPE_LABEL[f.challanType] || { label: f.challanType, badge: 'bg-slate-100 text-slate-700' };
                   const totQty = lines.reduce((s, x) => s + n(x.quantity), 0);
                   const totWt = Math.round(
@@ -921,6 +986,17 @@ export default function VendorBalanceSheetView({
                   const { stdLines: stdShape, ctx } = buildVendorChallanExport(lines, f.challanType, vendors, settings, user, invMap);
                   return (
                     <React.Fragment key={rowKey}>
+                      {showFyHeader && (
+                        <tr className="bg-blue-50 border-y border-blue-200">
+                          <td colSpan={8} className="px-3 py-1.5 text-[11px] font-extrabold text-[#0b2c59] uppercase tracking-wide">
+                            <span className="inline-flex items-center gap-2">
+                              <span className="px-2 py-0.5 rounded bg-[#0b2c59] text-white text-[10px]">{fyInfo.label}</span>
+                              <span>{fyInfo.displayRange}</span>
+                              <span className="font-semibold normal-case text-blue-700">({fyGroupCount} {fyGroupCount === 1 ? 'challan' : 'challans'})</span>
+                            </span>
+                          </td>
+                        </tr>
+                      )}
                       <tr
                         onClick={() => toggleKey(setExpandedChallans, rowKey)}
                         className="bg-slate-50/80 hover:bg-blue-50/60 cursor-pointer transition-colors"
@@ -938,7 +1014,14 @@ export default function VendorBalanceSheetView({
                           {f.challanNumber}
                           <div className="text-[10px] font-sans font-semibold text-slate-500">{lines.length} {lines.length === 1 ? 'item' : 'items'}</div>
                         </td>
-                        <td className="px-3 py-2 whitespace-nowrap align-top">{formatReportDate(f.challanDate)}</td>
+                        <td className="px-3 py-2 whitespace-nowrap align-top">
+                          <div>{formatReportDate(f.challanDate)}</div>
+                          {getFyLabelForDate(f.challanDate) && (
+                            <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-blue-50 text-[#0b2c59] text-[9.5px] font-bold">
+                              {getFyLabelForDate(f.challanDate)}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-3 py-2 align-top"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${tMeta.badge}`}>{tMeta.label}</span></td>
                         <td className="px-3 py-2 font-bold text-[#01276B] align-top">{f.vendorName}</td>
                         <td className="px-2 py-2 text-right align-top whitespace-nowrap">

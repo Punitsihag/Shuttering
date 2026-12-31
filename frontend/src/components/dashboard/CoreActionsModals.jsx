@@ -7,6 +7,7 @@ import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './Duplicat
 import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
+import { getFinancialYearForDate, getFinancialYearRange } from '../../utils/financialYear';
 
 function nowDateTimeLocal() {
   const d = new Date();
@@ -488,7 +489,17 @@ function MultiChallanModal({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#0d2c54] mb-1">Challan Date</label>
+              <label className="block text-xs font-bold text-[#0d2c54] mb-1">
+                Challan Date
+                {getFinancialYearForDate(challanDate) && (
+                  <span
+                    title={getFinancialYearRange(getFinancialYearForDate(challanDate)).displayRange}
+                    className="ml-1.5 px-1.5 py-0.2 rounded bg-blue-100 text-[#0b2c59] text-[9.5px] font-extrabold"
+                  >
+                    FY {getFinancialYearForDate(challanDate)}
+                  </span>
+                )}
+              </label>
               <input
                 type="date"
                 value={challanDate}

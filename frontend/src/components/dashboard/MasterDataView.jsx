@@ -16,6 +16,7 @@ import { apiRequest } from '../../api/client';
 import { exportBrandedPdf } from '../../utils/exportUtils';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
+import { getCurrentFinancialYear, getFinancialYearForMonth, getFinancialYearRange } from '../../utils/financialYear';
 
 const SECTIONS = [
   { id: 'ISSUE_MASTER', label: 'Issue Master', fullTitle: 'ISSUE MASTER TRACKING' },
@@ -809,11 +810,31 @@ async function exportMasterSheetExcel(month, entries) {
 export default function MasterDataView({ user, onBack }) {
   const [month, setMonth] = useState('2026-11');
   const [months, setMonths] = useState(['2026-11']);
+  const [selectedFy, setSelectedFy] = useState('ALL');
   const [entries, setEntries] = useState([]);
   const [activeSection, setActiveSection] = useState('ISSUE_MASTER');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [modalRow, setModalRow] = useState(null); // null | {} (new) | row (edit)
+
+  const fyOptions = useMemo(() => {
+    const set = new Set();
+    const curFy = getCurrentFinancialYear();
+    const curStart = Number(curFy.slice(0, 4));
+    set.add(`${curStart + 1}-${String((curStart + 2) % 100).padStart(2, '0')}`);
+    set.add(curFy);
+    set.add(`${curStart - 1}-${String(curStart % 100).padStart(2, '0')}`);
+    for (const m of months || []) {
+      const f = getFinancialYearForMonth(m);
+      if (f) set.add(f);
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [months]);
+
+  const visibleMonths = useMemo(() => {
+    if (selectedFy === 'ALL') return months;
+    return (months || []).filter((m) => getFinancialYearForMonth(m) === selectedFy);
+  }, [months, selectedFy]);
 
   const loadData = useCallback(async (targetMonth) => {
     setLoading(true);
@@ -983,6 +1004,34 @@ export default function MasterDataView({ user, onBack }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg p-1">
+            <button
+              type="button"
+              onClick={() => setSelectedFy('ALL')}
+              className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                selectedFy === 'ALL' ? 'bg-[#0b2c59] text-white' : 'text-slate-700 hover:bg-white'
+              }`}
+            >
+              All FY
+            </button>
+            {fyOptions.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                title={getFinancialYearRange(opt).displayRange}
+                onClick={() => {
+                  setSelectedFy(opt);
+                  const firstMatch = (months || []).find((m) => getFinancialYearForMonth(m) === opt);
+                  if (firstMatch) setMonth(firstMatch);
+                }}
+                className={`px-2 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                  selectedFy === opt ? 'bg-[#1261d4] text-white' : 'text-slate-700 hover:bg-white'
+                }`}
+              >
+                FY {opt}
+              </button>
+            ))}
+          </div>
           <div className="inline-flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5">
             <Calendar size={14} className="text-[#1261d4]" />
             <select
@@ -990,8 +1039,10 @@ export default function MasterDataView({ user, onBack }) {
               onChange={(e) => setMonth(e.target.value)}
               className="text-xs font-bold text-[#0d2c54] bg-transparent focus:outline-none"
             >
-              {months.map((m) => (
-                <option key={m} value={m}>{formatMonthLabel(m)}</option>
+              {(visibleMonths.length > 0 ? visibleMonths : months).map((m) => (
+                <option key={m} value={m}>
+                  {formatMonthLabel(m)} (FY {getFinancialYearForMonth(m)})
+                </option>
               ))}
             </select>
           </div>

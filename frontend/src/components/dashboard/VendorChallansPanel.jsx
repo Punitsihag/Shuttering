@@ -18,6 +18,15 @@ import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './Duplicat
 import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
+import FinancialYearDateBar from './FinancialYearDateBar';
+import {
+  countByFinancialYear,
+  getFinancialYearForDate,
+  getFinancialYearOptions,
+  getFinancialYearRange,
+  getFyLabelForDate,
+  matchesFyAndDateRange,
+} from '../../utils/financialYear';
 
 const TYPE_META = {
   PURCHASE: { label: 'Purchased Material', docTitle: 'PURCHASED MATERIAL', prefix: 'PC-', badge: 'bg-blue-100 text-blue-800' },
@@ -435,7 +444,17 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
               <input type="text" required value={vendorName} onChange={(e) => setVendorName(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
             </div>
             <div>
-              <label className="block text-xs font-bold mb-1">Date</label>
+              <label className="block text-xs font-bold mb-1">
+                Date
+                {getFinancialYearForDate(challanDate) && (
+                  <span
+                    title={getFinancialYearRange(getFinancialYearForDate(challanDate)).displayRange}
+                    className="ml-1.5 px-1.5 py-0.2 rounded bg-blue-100 text-[#0b2c59] text-[9.5px] font-extrabold"
+                  >
+                    FY {getFinancialYearForDate(challanDate)}
+                  </span>
+                )}
+              </label>
               <input type="date" value={challanDate} onChange={(e) => setChallanDate(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
             </div>
           </div>
@@ -818,7 +837,17 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], inven
               <input type="text" required value={header.challanNumber} onChange={(e) => setHeader({ ...header, challanNumber: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold bg-white" />
             </div>
             <div>
-              <label className="block font-bold mb-1">Date</label>
+              <label className="block font-bold mb-1">
+                Date
+                {getFinancialYearForDate(header.challanDate) && (
+                  <span
+                    title={getFinancialYearRange(getFinancialYearForDate(header.challanDate)).displayRange}
+                    className="ml-1.5 px-1.5 py-0.2 rounded bg-blue-100 text-[#0b2c59] text-[9.5px] font-extrabold"
+                  >
+                    FY {getFinancialYearForDate(header.challanDate)}
+                  </span>
+                )}
+              </label>
               <input type="date" value={header.challanDate} onChange={(e) => setHeader({ ...header, challanDate: e.target.value })} className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white" />
             </div>
             <div>
@@ -1042,6 +1071,9 @@ export default function VendorChallansPanel({
   onInventoryChanged,
 }) {
   const [list, setList] = useState([]);
+  const [fy, setFy] = useState('ALL');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
@@ -1073,28 +1105,47 @@ export default function VendorChallansPanel({
 
   useEffect(() => { loadList(); }, [loadList]);
 
-  const grouped = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const allGroups = useMemo(() => {
     const map = new Map();
     for (const c of list) {
       const k = c.challanNumber || String(c.id);
       if (!map.has(k)) map.set(k, []);
       map.get(k).push(c);
     }
-    const groups = Array.from(map.values());
+    return Array.from(map.values());
+  }, [list]);
+
+  const fyOptions = useMemo(
+    () => getFinancialYearOptions(allGroups, (lines) => lines[0]?.challanDate),
+    [allGroups]
+  );
+
+  const fyCounts = useMemo(
+    () => countByFinancialYear(allGroups, (lines) => lines[0]?.challanDate),
+    [allGroups]
+  );
+
+  const grouped = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const fyGroups = allGroups.filter((lines) =>
+      matchesFyAndDateRange(lines[0]?.challanDate, { fy, fromDate, toDate })
+    );
     const filteredGroups = q
-      ? groups.filter((lines) =>
+      ? fyGroups.filter((lines) =>
           lines.some((c) =>
             `${c.challanNumber || ''} ${c.vendorName || ''} ${c.itemName || ''} ${c.vehicleNo || ''} ${c.challanDate || ''} ${c.hsnCode || ''}`
               .toLowerCase()
               .includes(q)
           )
         )
-      : groups;
-    return filteredGroups.sort((a, b) =>
-      compareChallanNumberDesc(a[0]?.challanNumber, b[0]?.challanNumber)
-    );
-  }, [list, search]);
+      : fyGroups;
+    return filteredGroups.sort((a, b) => {
+      const fyA = getFinancialYearForDate(a[0]?.challanDate) || '0000-00';
+      const fyB = getFinancialYearForDate(b[0]?.challanDate) || '0000-00';
+      if (fyA !== fyB) return fyB.localeCompare(fyA);
+      return compareChallanNumberDesc(a[0]?.challanNumber, b[0]?.challanNumber);
+    });
+  }, [allGroups, fy, fromDate, toDate, search]);
 
   const invMap = useMemo(() => new Map(inventory.map((i) => [i.id, i])), [inventory]);
 
@@ -1165,6 +1216,27 @@ export default function VendorChallansPanel({
         </div>
       </div>
 
+      <FinancialYearDateBar
+        compact
+        fy={fy}
+        fromDate={fromDate}
+        toDate={toDate}
+        fyOptions={fyOptions}
+        counts={fyCounts}
+        onSelectFy={(nextFy, from, to) => {
+          setFy(nextFy);
+          setFromDate(from);
+          setToDate(to);
+        }}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onReset={() => {
+          setFy('ALL');
+          setFromDate('');
+          setToDate('');
+        }}
+      />
+
       <div className="bg-white rounded-lg border border-slate-200 overflow-x-auto">
         {loading ? (
           <div className="p-8 text-center text-sm text-slate-500">Loading...</div>
@@ -1184,12 +1256,17 @@ export default function VendorChallansPanel({
             </thead>
             <tbody className="divide-y divide-slate-200">
               {grouped.length === 0 ? (
-                <tr><td colSpan={8} className="py-10 text-center text-xs text-slate-400">No {meta.label} challans found.</td></tr>
+                <tr><td colSpan={8} className="py-10 text-center text-xs text-slate-400">No {meta.label} challans found for the selected year/date range.</td></tr>
               ) : (
-                grouped.map((lines) => {
+                grouped.map((lines, idx) => {
                   const f = lines[0];
                   const rowKey = f.challanNumber || String(f.id);
                   const isOpen = expandedChallans.has(rowKey);
+                  const rowFy = getFinancialYearForDate(f.challanDate) || 'UNDATED';
+                  const prevFy = idx > 0 ? (getFinancialYearForDate(grouped[idx - 1][0]?.challanDate) || 'UNDATED') : null;
+                  const showFyHeader = rowFy !== prevFy;
+                  const fyInfo = rowFy === 'UNDATED' ? { label: 'Undated', displayRange: 'No Date Recorded' } : getFinancialYearRange(rowFy);
+                  const fyGroupCount = grouped.filter((g) => (getFinancialYearForDate(g[0]?.challanDate) || 'UNDATED') === rowFy).length;
                   const totQty = lines.reduce((s, x) => s + Number(x.quantity || 0), 0);
                   const totWt = Math.round(
                     lines.reduce((s, x) => s + Number(x.quantity || 0) * Number(invMap.get(x.inventoryItemId)?.unitWeightKg || 0), 0) * 100
@@ -1199,6 +1276,17 @@ export default function VendorChallansPanel({
                   const { stdLines, ctx: exportCtx } = buildVendorChallanExport(lines, type, vendors, settings, user, invMap);
                   return (
                     <React.Fragment key={rowKey}>
+                      {showFyHeader && (
+                        <tr className="bg-blue-50 border-y border-blue-200">
+                          <td colSpan={8} className="px-4 py-1.5 text-[11px] font-extrabold text-[#0b2c59] uppercase tracking-wide">
+                            <span className="inline-flex items-center gap-2">
+                              <span className="px-2 py-0.5 rounded bg-[#0b2c59] text-white text-[10px]">{fyInfo.label}</span>
+                              <span>{fyInfo.displayRange}</span>
+                              <span className="font-semibold normal-case text-blue-700">({fyGroupCount} {fyGroupCount === 1 ? 'challan' : 'challans'})</span>
+                            </span>
+                          </td>
+                        </tr>
+                      )}
                       <tr
                         onClick={() => toggleChallan(rowKey)}
                         className="bg-slate-50/70 hover:bg-blue-50/60 cursor-pointer transition-colors"
@@ -1218,7 +1306,14 @@ export default function VendorChallansPanel({
                             {lines.length} {lines.length === 1 ? 'item' : 'items'}
                           </div>
                         </td>
-                        <td className="px-4 py-2.5 text-xs whitespace-nowrap align-top">{f.challanDate}</td>
+                        <td className="px-4 py-2.5 text-xs whitespace-nowrap align-top">
+                          <div>{f.challanDate}</div>
+                          {getFyLabelForDate(f.challanDate) && (
+                            <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-blue-50 text-[#0b2c59] text-[9.5px] font-bold">
+                              {getFyLabelForDate(f.challanDate)}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-2.5 align-top">
                           <div className="font-bold text-[#0d2c54]">{f.vendorName}</div>
                         </td>

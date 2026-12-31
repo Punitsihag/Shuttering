@@ -17,6 +17,11 @@ import {
 } from 'lucide-react';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 import { compareChallanNumberDesc } from '../../utils/challanExport';
+import {
+  getFinancialYearOptions,
+  getFyLabelForDate,
+  matchesFyAndDateRange,
+} from '../../utils/financialYear';
 
 function formatShortDate(iso) {
   if (!iso) return '—';
@@ -99,6 +104,11 @@ export default function DashboardHomeView({
   const dateHeader = today.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   const dayHeader = today.toLocaleDateString('en-IN', { weekday: 'long' });
   const [expandedTx, setExpandedTx] = useState(() => new Set());
+  const [recentFy, setRecentFy] = useState('ALL');
+  const fyOptions = useMemo(
+    () => getFinancialYearOptions(challans, (c) => c?.challanDate),
+    [challans]
+  );
 
   const toggleTx = (key) => {
     setExpandedTx((prev) => {
@@ -178,12 +188,14 @@ export default function DashboardHomeView({
 
   // Latest 6 grouped challans (one entry per challan no., party name shown once with all items listed)
   const recentTx = useMemo(() => {
-    const sorted = [...challans].sort((a, b) => {
-      const da = String(b.challanDate || '');
-      const db = String(a.challanDate || '');
-      if (da !== db) return da.localeCompare(db);
-      return compareChallanNumberDesc(a.challanNumber, b.challanNumber);
-    });
+    const sorted = [...challans]
+      .filter((c) => matchesFyAndDateRange(c?.challanDate, { fy: recentFy }))
+      .sort((a, b) => {
+        const da = String(b.challanDate || '');
+        const db = String(a.challanDate || '');
+        if (da !== db) return da.localeCompare(db);
+        return compareChallanNumberDesc(a.challanNumber, b.challanNumber);
+      });
     const map = new Map();
     for (const c of sorted) {
       const key = `${c.challanNumber || c.id}::${c.siteId || ''}::${c.type || ''}`;
@@ -209,7 +221,7 @@ export default function DashboardHomeView({
       g.items.push({ id: c.id, itemName: c.itemName, qty, wtPerPc, lineWt });
     }
     return Array.from(map.values()).slice(0, 6);
-  }, [challans, invMap]);
+  }, [challans, invMap, recentFy]);
 
   // Donut chart stroke math
   const donutTotal = Math.max(1, stats.inStock + stats.onRent + stats.lost + stats.outOfStockSkus);
@@ -537,8 +549,33 @@ export default function DashboardHomeView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Recent Transactions */}
         <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-[15px] font-bold text-[#0d2c54]">Recent Transactions</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-[15px] font-bold text-[#0d2c54]">Recent Transactions</h2>
+              <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100 rounded-full p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setRecentFy('ALL')}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+                    recentFy === 'ALL' ? 'bg-[#0d2c54] text-white' : 'text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  All
+                </button>
+                {fyOptions.slice(0, 3).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setRecentFy(opt)}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+                      recentFy === opt ? 'bg-[#1261d4] text-white' : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    FY {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
             {can('CHALLANS_VIEW') && (
               <button
                 type="button"
@@ -567,7 +604,7 @@ export default function DashboardHomeView({
                 {recentTx.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-10 text-center text-xs text-slate-400">
-                      No challans recorded yet. Click <strong>Issue Material</strong> or <strong>Receive Material</strong> to start.
+                      No challans recorded for the selected year. Click <strong>Issue Material</strong> or <strong>Receive Material</strong> to start.
                     </td>
                   </tr>
                 ) : (
@@ -590,7 +627,12 @@ export default function DashboardHomeView({
                             </button>
                           </td>
                           <td className="py-2.5 pr-3 whitespace-nowrap text-slate-600">
-                            {formatShortDate(tx.challanDate)}
+                            <div>{formatShortDate(tx.challanDate)}</div>
+                            {getFyLabelForDate(tx.challanDate) && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded bg-blue-50 text-[#0d2c54] text-[9px] font-bold">
+                                {getFyLabelForDate(tx.challanDate)}
+                              </span>
+                            )}
                           </td>
                           <td className="py-2.5 pr-3 font-mono font-bold text-[#0d2c54] whitespace-nowrap">
                             {tx.challanNumber}
