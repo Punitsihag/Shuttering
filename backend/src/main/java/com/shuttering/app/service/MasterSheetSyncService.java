@@ -114,6 +114,17 @@ public class MasterSheetSyncService {
         );
     }
 
+    @Transactional
+    public void deleteChallanEntry(Long companyId, ChallanType type, String challanNumber, LocalDate challanDate) {
+        String section = mapPartyChallanSection(type);
+        if (companyId == null || section == null || safeTrim(challanNumber).isEmpty()) return;
+        String targetMonth = toMonth(challanDate);
+        String cleanNo = safeTrim(challanNumber);
+        masterRepo.findFirstByCompanyIdAndSheetMonthAndSectionAndChallanNumberIgnoreCase(
+                companyId, targetMonth, section, cleanNo
+        ).ifPresent(masterRepo::delete);
+    }
+
     /**
      * Upserts a single Master Sheet row for a Vendor Challan (PURCHASE, RENTAL_MATERIAL, ONE_SIDED).
      */

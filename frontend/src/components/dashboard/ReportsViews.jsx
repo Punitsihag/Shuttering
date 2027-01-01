@@ -3,6 +3,7 @@ import {
   Archive,
   ArrowDownUp,
   ArrowLeft,
+  ArrowLeftRight,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -441,9 +442,139 @@ export function DailyRegisterReportView({
 /* ============================================================================
  * 2 & 3. DELIVERY / RECEIVING CHALLAN REGISTERS (/more/all-challans/OUT|IN)
  * ==========================================================================*/
-function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, onSaveLine, onAddLines, onDeleteLine }) {
+function suggestNextPartyChallanNo(targetType, allChallans = [], settings = null) {
+  const isRec = String(targetType || '').toUpperCase() === 'RECEIVE';
+  const raw = String(isRec ? (settings?.receivingPrefix || '') : (settings?.challanPrefix || '')).trim();
+  const prefix = isRec
+    ? (!raw || raw.toUpperCase() === 'RC' ? 'RH-' : raw)
+    : (!raw || raw.toUpperCase() === 'DC' ? 'IH-' : raw);
+  const existing = new Set((allChallans || []).map((c) => String(c?.challanNumber || '').trim()).filter(Boolean));
+  let seq = 1;
+  while (seq < 100000) {
+    const cand = `${prefix}${String(seq).padStart(3, '0')}`;
+    if (!existing.has(cand)) return cand;
+    seq += 1;
+  }
+  return `${prefix}001`;
+}
+
+function TransferChallanModal({ lines, allChallans = [], settings = null, onClose, onConfirmTransfer }) {
+  const first = lines[0] || {};
+  const srcType = String(first.type || '').toUpperCase();
+  const tgtType = srcType === 'ISSUE' ? 'RECEIVE' : 'ISSUE';
+  const srcLabel = srcType === 'ISSUE' ? 'Issue Challan (IH)' : 'Receive Challan (RH)';
+  const tgtLabel = tgtType === 'RECEIVE' ? 'Receive Challan (RH)' : 'Issue Challan (IH)';
+  const totalQty = lines.reduce((s, ln) => s + Number(ln.quantity || 0), 0);
+
+  const [newChallanNumber, setNewChallanNumber] = useState(() =>
+    suggestNextPartyChallanNo(tgtType, allChallans, settings)
+  );
+  const [transferring, setTransferring] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (transferring) return;
+    const cleanNo = newChallanNumber.trim();
+    if (!cleanNo) {
+      showTopToast('warning', 'Please enter the new Challan Number.');
+      return;
+    }
+    setTransferring(true);
+    try {
+      const ok = await onConfirmTransfer({
+        sourceChallanNumber: first.challanNumber,
+        siteId: first.siteId,
+        sourceType: srcType,
+        targetType: tgtType,
+        newChallanNumber: cleanNo,
+      });
+      if (ok !== false) onClose();
+    } finally {
+      setTransferring(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+        <div className="bg-[#0b2c59] text-white px-5 py-3.5 flex items-center justify-between">
+          <div className="flex items-center gap-2 font-bold text-sm">
+            <ArrowLeftRight size={17} />
+            Transfer Full Challan ({srcType} &rarr; {tgtType})
+          </div>
+          <button type="button" onClick={onClose} className="p-1 hover:bg-white/10 rounded cursor-pointer">
+            <X size={18} />
+          </button>
+        </div>
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-600">Current Challan:</span>
+              <span className="font-mono font-extrabold text-[#0b2c59]">{first.challanNumber}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-600">Party:</span>
+              <span className="font-bold text-slate-900">{first.partyName || first.siteName || '—'}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-600">Items / Qty:</span>
+              <span className="font-bold text-slate-900">{lines.length} item(s) &bull; {totalQty} PCS</span>
+            </div>
+            <div className="flex items-center justify-between pt-1.5 border-t border-slate-200">
+              <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-800 font-bold text-[10px]">{srcLabel}</span>
+              <ArrowLeftRight size={14} className="text-[#1261d4]" />
+              <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${tgtType === 'RECEIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                {tgtLabel}
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-bold text-[#0b2c59] mb-1">
+              New {tgtLabel} No. *
+            </label>
+            <input
+              type="text"
+              required
+              value={newChallanNumber}
+              onChange={(e) => setNewChallanNumber(e.target.value)}
+              placeholder={tgtType === 'RECEIVE' ? 'RH-001' : 'IH-001'}
+              className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono font-bold text-sm text-[#0b2c59] focus:outline-none focus:border-[#1261d4]"
+            />
+          </div>
+
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-[11px] text-amber-900 leading-relaxed">
+            This full challan (all <strong>{lines.length} item line(s)</strong>) will be <strong>removed from {srcLabel}</strong> and <strong>added to {tgtLabel}</strong>. Godown Stock, Running Material &amp; Master Sheet will update automatically.
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              disabled={transferring}
+              onClick={onClose}
+              className="px-4 py-2 rounded border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={transferring}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded bg-[#1261d4] hover:bg-[#0e4ead] text-white text-xs font-bold uppercase cursor-pointer disabled:opacity-60"
+            >
+              <ArrowLeftRight size={14} />
+              {transferring ? 'TRANSFERRING...' : `TRANSFER TO ${tgtType}`}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, onSaveLine, onAddLines, onDeleteLine, onRequestTransfer }) {
   const first = lines[0] || {};
   const isIssue = String(first.type || '').toUpperCase() === 'ISSUE';
+  const canTransferType = onRequestTransfer && (String(first.type || '').toUpperCase() === 'ISSUE' || String(first.type || '').toUpperCase() === 'RECEIVE');
   const lineIds = useMemo(() => new Set(lines.map((l) => l.id)), [lines]);
   const firstEstVal = lines.find((x) => x.estimateValue != null && Number(x.estimateValue) > 0)?.estimateValue ?? '';
   const firstEstWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight ?? '';
@@ -977,21 +1108,39 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
             </table>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-5 py-2 rounded bg-[#1261d4] hover:bg-[#0e4ead] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-            >
-              {saving ? 'Saving...' : 'Save Changes'}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div>
+              {canTransferType && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    onClose();
+                    onRequestTransfer(lines);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  <ArrowLeftRight size={13} />
+                  {isIssue ? 'Transfer to Receive (RH)' : 'Transfer to Issue (IH)'}
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded bg-[#1261d4] hover:bg-[#0e4ead] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {saving ? 'SAVING...' : 'SAVE CHANGES'}
+              </button>
+            </div>
           </div>
         </form>
       </div>
@@ -1025,6 +1174,7 @@ export function ChallanRegisterView({
   onDeleteChallanLine,
   onDeleteChallanGroup,
   onDeleteAllChallans,
+  onTransferChallanType,
 }) {
   const [gstFilter, setGstFilter] = useState('All'); // GST | Non GST | All
   const [fy, setFy] = useState('ALL');
@@ -1034,6 +1184,7 @@ export function ChallanRegisterView({
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
   const [editingLines, setEditingLines] = useState(null);
+  const [transferLines, setTransferLines] = useState(null);
   const [expandedChallans, setExpandedChallans] = useState(() => new Set());
   const [collapsedYears, setCollapsedYears] = useState(() => new Set());
 
@@ -1381,6 +1532,16 @@ export function ChallanRegisterView({
                           <div className="text-slate-500">{estWt ? `${estWt} KG` : '—'}</div>
                         </td>
                         <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1.5 align-top" onClick={(e) => e.stopPropagation()}>
+                          {onTransferChallanType && (c.type === 'ISSUE' || c.type === 'RECEIVE') && (
+                            <button
+                              type="button"
+                              title={c.type === 'ISSUE' ? 'Transfer full challan to Receive (RH)' : 'Transfer full challan to Issue (IH)'}
+                              onClick={() => setTransferLines(lines)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded text-xs font-bold cursor-pointer"
+                            >
+                              <ArrowLeftRight size={12} /> {c.type === 'ISSUE' ? 'To Receive' : 'To Issue'}
+                            </button>
+                          )}
                           {onUpdateChallanLine && (
                             <button
                               type="button"
@@ -1499,6 +1660,17 @@ export function ChallanRegisterView({
           onSaveLine={onUpdateChallanLine}
           onAddLines={onAddChallanLines}
           onDeleteLine={onDeleteChallanLine}
+          onRequestTransfer={onTransferChallanType ? (ln) => setTransferLines(ln) : undefined}
+        />
+      )}
+
+      {transferLines && onTransferChallanType && (
+        <TransferChallanModal
+          lines={transferLines}
+          allChallans={challans}
+          settings={settings}
+          onClose={() => setTransferLines(null)}
+          onConfirmTransfer={onTransferChallanType}
         />
       )}
     </div>

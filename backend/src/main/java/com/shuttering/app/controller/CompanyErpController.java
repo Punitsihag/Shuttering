@@ -1674,6 +1674,157 @@ public class CompanyErpController {
         return ResponseEntity.ok(Map.of("message", "Challan deleted (" + matching.size() + " item line(s)) and stock restored."));
     }
 
+    @PostMapping("/challans/transfer-type")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> transferChallanType(
+            @AuthenticationPrincipal AppUser user,
+            @RequestBody ChallanTransferTypeRequest req) {
+        ShutteringCompany company = requireCompany(user);
+        Long companyId = company.getId();
+        if (req == null || isBlank(req.sourceChallanNumber()) || req.siteId() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Challan number and site are required.");
+        }
+        ChallanType srcType;
+        ChallanType tgtType;
+        try {
+            srcType = ChallanType.valueOf(nvl(req.sourceType()).trim().toUpperCase());
+            tgtType = ChallanType.valueOf(nvl(req.targetType()).trim().toUpperCase());
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid source or target challan type. Use ISSUE or RECEIVE.");
+        }
+        if (!((srcType == ChallanType.ISSUE && tgtType == ChallanType.RECEIVE)
+                || (srcType == ChallanType.RECEIVE && tgtType == ChallanType.ISSUE))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Transfer is supported between ISSUE and RECEIVE challans only.");
+        }
+        requireChallanTask(user, srcType);
+        requireChallanTask(user, tgtType);
+
+        String srcNo = req.sourceChallanNumber().trim();
+        List<Challan> matching = challanRepository.findByCompanyIdAndSiteIdOrderByCreatedAtDesc(companyId, req.siteId()).stream()
+                .filter(c -> srcNo.equals(c.getChallanNumber()) && c.getType() == srcType)
+                .toList();
+        if (matching.isEmpty()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Source challan " + srcNo + " not found.");
+        }
+
+        SiteAccount site = matching.get(0).getSite();
+        String targetNo = !isBlank(req.newChallanNumber()) ? req.newChallanNumber().trim() : null;
+        if (targetNo == null) {
+            String prefix = tgtType == ChallanType.RECEIVE ? "RH-" : "IH-";
+            Set<String> existingNos = new HashSet<>();
+            for (Challan c : challanRepository.findByCompanyIdOrderByCreatedAtDesc(companyId)) {
+                if (c.getChallanNumber() != null && !c.getChallanNumber().isBlank()) {
+                    existingNos.add(c.getChallanNumber().trim());
+                }
+            }
+            int seq = 1;
+            while (existingNos.contains(String.format("%s%03d", prefix, seq))) {
+                seq++;
+            }
+            targetNo = String.format("%s%03d", prefix, seq);
+        }
+
+        LocalDate challanDate = matching.get(0).getChallanDate() != null ? matching.get(0).getChallanDate() : LocalDate.now();
+        BigDecimal totalCartage = BigDecimal.ZERO;
+        Double estWeight = null;
+        String vehicleNo = null;
+        String driverName = null;
+        String driverMobile = null;
+        String notes = null;
+
+        // Snapshot metadata & reverse + remove old challan lines first
+        List<Challan> newEntities = new ArrayList<>(matching.size());
+        for (Challan oldLine : matching) {
+            if (oldLine.getTransportCharge() != null) {
+                totalCartage = totalCartage.add(oldLine.getTransportCharge());
+            }
+            if (estWeight == null && oldLine.getEstimateWeight() != null && oldLine.getEstimateWeight() > 0) {
+                estWeight = oldLine.getEstimateWeight();
+            }
+            if (isBlank(vehicleNo) && !isBlank(oldLine.getVehicleNo())) vehicleNo = oldLine.getVehicleNo();
+            if (isBlank(driverName) && !isBlank(oldLine.getTransporterName())) driverName = oldLine.getTransporterName();
+            if (isBlank(driverMobile) && !isBlank(oldLine.getDriverMobile())) driverMobile = oldLine.getDriverMobile();
+            if (isBlank(notes) && !isBlank(oldLine.getNotes())) notes = oldLine.getNotes();
+
+            Challan replacement = Challan.builder()
+                    .company(company)
+                    .site(site)
+                    .inventoryItem(oldLine.getInventoryItem())
+                    .challanNumber(targetNo)
+                    .type(tgtType)
+                    .quantity(oldLine.getQuantity())
+                    .excessQuantity(0)
+                    .ratePerDay(oldLine.getRatePerDay() != null ? oldLine.getRatePerDay() : BigDecimal.ZERO)
+                    .transportCharge(oldLine.getTransportCharge() != null ? oldLine.getTransportCharge() : BigDecimal.ZERO)
+                    .damagedCharge(BigDecimal.ZERO)
+                    .advanceOrDeposit(oldLine.getAdvanceOrDeposit() != null ? oldLine.getAdvanceOrDeposit() : BigDecimal.ZERO)
+                    .vehicleNo(oldLine.getVehicleNo())
+                    .transporterName(oldLine.getTransporterName())
+                    .driverMobile(oldLine.getDriverMobile())
+                    .ewayBillNo(oldLine.getEwayBillNo())
+                    .hsnCode(oldLine.getHsnCode())
+                    .estimateValue(oldLine.getEstimateValue())
+                    .estimateWeight(oldLine.getEstimateWeight())
+                    .timeSlot(oldLine.getTimeSlot())
+                    .notes(oldLine.getNotes())
+                    .challanDate(oldLine.getChallanDate() != null ? oldLine.getChallanDate() : LocalDate.now())
+                    .placeOfSupplyName(oldLine.getPlaceOfSupplyName())
+                    .placeOfSupplyAddress(oldLine.getPlaceOfSupplyAddress())
+                    .placeOfSupplyStateCode(oldLine.getPlaceOfSupplyStateCode())
+                    .placeOfSupplyGstin(oldLine.getPlaceOfSupplyGstin())
+                    .build();
+            newEntities.add(replacement);
+
+            reverseChallanStock(company, oldLine);
+            challanRepository.delete(oldLine);
+        }
+
+        // Apply new challan type stock & daily godown delta safely (never crash on clamped stock when fixing entry type)
+        List<ChallanDto> savedDtos = new ArrayList<>(newEntities.size());
+        for (Challan c : newEntities) {
+            InventoryItem item = c.getInventoryItem();
+            int qty = c.getQuantity();
+            LocalDate dt = c.getChallanDate() != null ? c.getChallanDate() : LocalDate.now();
+            if (item != null && qty > 0) {
+                int preAvail = item.getAvailableQty();
+                if (tgtType == ChallanType.ISSUE) {
+                    item.setAvailableQty(Math.max(0, item.getAvailableQty() - qty));
+                    item.setIssuedQty(item.getIssuedQty() + qty);
+                    dailyGodownStockService.applyMovementDelta(company, item, dt, 0, 0, qty, "transfer:" + srcNo + "->" + targetNo, preAvail);
+                } else {
+                    item.setIssuedQty(Math.max(0, item.getIssuedQty() - qty));
+                    item.setAvailableQty(item.getAvailableQty() + qty);
+                    dailyGodownStockService.applyMovementDelta(company, item, dt, qty, 0, 0, "transfer:" + srcNo + "->" + targetNo, preAvail);
+                }
+                inventoryRepository.save(item);
+            }
+            savedDtos.add(toChallanDto(challanRepository.save(c)));
+        }
+
+        if (site != null) {
+            site.setUpdatedAt(java.time.Instant.now());
+            site.setLastActivityAt(java.time.Instant.now());
+            siteRepository.save(site);
+        }
+
+        masterSheetSyncService.deleteChallanEntry(companyId, srcType, srcNo, challanDate);
+        masterSheetSyncService.syncChallanEntry(
+                company, tgtType, targetNo, challanDate,
+                site != null ? site.getPartyName() : "", estWeight, totalCartage,
+                vehicleNo, driverName, driverMobile, notes, null, null);
+
+        String targetLabel = tgtType == ChallanType.RECEIVE ? "Receive Challan" : "Issue Challan";
+        return ResponseEntity.ok(Map.of(
+                "message", "Transferred " + srcNo + " → " + targetNo + " (" + targetLabel + ", " + savedDtos.size() + " item line(s)).",
+                "sourceChallanNumber", srcNo,
+                "newChallanNumber", targetNo,
+                "sourceType", srcType.name(),
+                "targetType", tgtType.name(),
+                "count", savedDtos.size(),
+                "challans", savedDtos
+        ));
+    }
+
     @DeleteMapping("/challans/clear")
     @Transactional
     public ResponseEntity<Map<String, String>> deleteAllChallans(
