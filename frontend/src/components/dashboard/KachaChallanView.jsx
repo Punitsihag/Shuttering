@@ -165,7 +165,7 @@ function KachaChallanModal({
     return dedupParties.find((p) => p.key === norm)?.key || '';
   }, [isEdit, first.partyName, dedupParties]);
 
-  const defaultHsn = (settings?.hsnCode && String(settings.hsnCode).trim()) || DEFAULT_HSN;
+  const defaultHsn = DEFAULT_HSN;
   const [selectedPartyKey, setSelectedPartyKey] = useState(initialPartyMatch);
   const [siteId, setSiteId] = useState(first.siteId ? String(first.siteId) : '');
   const [partyName, setPartyName] = useState(first.partyName || '');
@@ -174,9 +174,7 @@ function KachaChallanModal({
     isEdit ? first.challanNumber || '' : suggestNextKachaChallanNo(allRows, type, settings)
   );
   const [challanDate, setChallanDate] = useState(isEdit ? first.challanDate || todayIso() : todayIso());
-  const [hsnCode, setHsnCode] = useState(
-    isEdit ? (first.hsnCode && String(first.hsnCode).trim()) || defaultHsn : defaultHsn
-  );
+  const [hsnCode, setHsnCode] = useState(DEFAULT_HSN);
   const [cartage, setCartage] = useState(
     isEdit
       ? initialLines.find((x) => Number(x.transportCharge || 0) > 0)?.transportCharge ?? (first.transportCharge || '')
@@ -857,7 +855,7 @@ function KachaChallanModal({
                         <th className="px-3 py-1.5 text-right w-28">Qty</th>
                         {isReceive && <th className="px-3 py-1.5 text-right w-28">Excess Qty</th>}
                         <th className="px-3 py-1.5 text-right w-28">Rate/Day</th>
-                        <th className="px-3 py-1.5 text-center w-16">Del</th>
+                        <th className="px-3 py-1.5 text-center w-24">Edit / Del</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -867,6 +865,7 @@ function KachaChallanModal({
                           <td className="px-3 py-1.5 font-bold text-slate-800">{row.itemName}</td>
                           <td className="px-3 py-1.5 text-right">
                             <input
+                              id={`kacha-qty-${idx}`}
                               type="number"
                               min="1"
                               value={row.quantity}
@@ -875,7 +874,7 @@ function KachaChallanModal({
                                   prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r))
                                 )
                               }
-                              className="w-20 px-2 py-1 border border-slate-300 rounded text-right"
+                              className="w-20 px-2 py-1 border border-slate-300 rounded text-right font-semibold"
                             />
                           </td>
                           {isReceive && (
@@ -907,17 +906,34 @@ function KachaChallanModal({
                               className="w-20 px-2 py-1 border border-slate-300 rounded text-right"
                             />
                           </td>
-                          <td className="px-3 py-1.5 text-center">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (row.id) setDeletedIds((prev) => [...prev, row.id]);
-                                setItemRows((prev) => prev.filter((_, i) => i !== idx));
-                              }}
-                              className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                          <td className="px-3 py-1.5 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                title="Edit Qty"
+                                onClick={() => {
+                                  const el = document.getElementById(`kacha-qty-${idx}`);
+                                  if (el) {
+                                    el.focus();
+                                    el.select();
+                                  }
+                                }}
+                                className="p-1 text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded inline-flex items-center gap-0.5 text-[10px] font-bold cursor-pointer"
+                              >
+                                <Edit3 size={12} />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (row.id) setDeletedIds((prev) => [...prev, row.id]);
+                                  setItemRows((prev) => prev.filter((_, i) => i !== idx));
+                                }}
+                                className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}

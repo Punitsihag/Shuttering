@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Trash2, X } from 'lucide-react';
+import { Check, Edit3, RefreshCw, Trash2, X } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { formatLookupAddress } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
@@ -294,7 +294,10 @@ function MultiChallanModal({
   const [transporterName, setTransporterName] = useState('');
   const [driverMobile, setDriverMobile] = useState('');
   const [ewayBillNo, setEwayBillNo] = useState('');
-  const [hsnCode, setHsnCode] = useState((settings?.hsnCode && String(settings.hsnCode).trim()) || '730890');
+  const [hsnCode, setHsnCode] = useState('730890');
+  const [editingRowUid, setEditingRowUid] = useState(null);
+  const [editRowQty, setEditRowQty] = useState('');
+  const [editRowExtra, setEditRowExtra] = useState('');
   const [cartage, setCartage] = useState('');
   const [estimateValue, setEstimateValue] = useState('');
   const [estimateWeight, setEstimateWeight] = useState('');
@@ -818,31 +821,142 @@ function MultiChallanModal({
                       {isReceive ? 'Excess Qty' : isLost ? 'Total Cost (₹)' : 'Rate / Day (₹)'}
                     </th>
                   )}
-                  <th className="px-3 py-2 text-right">Remove</th>
+                  <th className="px-3 py-2 text-right">Edit / Remove</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map((r, idx) => (
-                  <tr key={r.uid}>
-                    <td className="px-3 py-2 text-xs text-slate-500">{idx + 1}</td>
-                    <td className="px-3 py-2 font-semibold">{r.itemName}</td>
-                    <td className="px-3 py-2">{r.quantity}</td>
-                    {!isExcess && (
+                {rows.map((r, idx) => {
+                  const isEditingThis = editingRowUid === r.uid;
+                  const saveInlineEdit = () => {
+                    const nextQty = Number(editRowQty);
+                    if (!Number.isFinite(nextQty) || nextQty <= 0) {
+                      showTopToast('warning', 'Enter a valid positive quantity.');
+                      return;
+                    }
+                    const nextExtra = editRowExtra !== '' ? Math.max(0, Number(editRowExtra) || 0) : 0;
+                    setRows((prev) =>
+                      prev.map((item) =>
+                        item.uid === r.uid
+                          ? {
+                              ...item,
+                              quantity: nextQty,
+                              excessQuantity: isReceive ? nextExtra : item.excessQuantity,
+                              ratePerDay: isIssue || isTransfer ? nextExtra : item.ratePerDay,
+                              totalCost: isLost ? nextExtra : item.totalCost,
+                            }
+                          : item
+                      )
+                    );
+                    setEditingRowUid(null);
+                  };
+                  return (
+                    <tr key={r.uid} className={isEditingThis ? 'bg-blue-50/60' : ''}>
+                      <td className="px-3 py-2 text-xs text-slate-500">{idx + 1}</td>
+                      <td className="px-3 py-2 font-semibold">{r.itemName}</td>
                       <td className="px-3 py-2">
-                        {isReceive ? r.excessQuantity : isLost ? `₹${r.totalCost}` : `₹${r.ratePerDay}`}
+                        {isEditingThis ? (
+                          <input
+                            type="number"
+                            min={1}
+                            autoFocus
+                            value={editRowQty}
+                            onChange={(e) => setEditRowQty(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                saveInlineEdit();
+                              } else if (e.key === 'Escape') {
+                                setEditingRowUid(null);
+                              }
+                            }}
+                            className="w-24 px-2 py-1 border border-[#1261d4] rounded text-sm font-bold bg-white focus:outline-none"
+                          />
+                        ) : (
+                          <span className="font-semibold">{r.quantity}</span>
+                        )}
                       </td>
-                    )}
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setRows((prev) => prev.filter((item) => item.uid !== r.uid))}
-                        className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      {!isExcess && (
+                        <td className="px-3 py-2">
+                          {isEditingThis ? (
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={editRowExtra}
+                              onChange={(e) => setEditRowExtra(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  saveInlineEdit();
+                                } else if (e.key === 'Escape') {
+                                  setEditingRowUid(null);
+                                }
+                              }}
+                              className="w-24 px-2 py-1 border border-[#1261d4] rounded text-sm bg-white focus:outline-none"
+                            />
+                          ) : isReceive ? (
+                            r.excessQuantity
+                          ) : isLost ? (
+                            `₹${r.totalCost}`
+                          ) : (
+                            `₹${r.ratePerDay}`
+                          )}
+                        </td>
+                      )}
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                        {isEditingThis ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              title="Save Qty"
+                              onClick={saveInlineEdit}
+                              className="p-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                            >
+                              <Check size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              title="Cancel Edit"
+                              onClick={() => setEditingRowUid(null)}
+                              className="p-1.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 cursor-pointer"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              title="Edit Qty"
+                              onClick={() => {
+                                setEditingRowUid(r.uid);
+                                setEditRowQty(String(r.quantity));
+                                setEditRowExtra(
+                                  String(isReceive ? r.excessQuantity ?? 0 : isLost ? r.totalCost ?? 0 : r.ratePerDay ?? 0)
+                                );
+                              }}
+                              className="p-1.5 text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer"
+                            >
+                              <Edit3 size={13} />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              title="Remove Item"
+                              onClick={() => {
+                                if (editingRowUid === r.uid) setEditingRowUid(null);
+                                setRows((prev) => prev.filter((item) => item.uid !== r.uid));
+                              }}
+                              className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

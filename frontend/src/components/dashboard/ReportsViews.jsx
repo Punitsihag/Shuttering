@@ -583,7 +583,7 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
   const [header, setHeader] = useState({
     challanNumber: first.challanNumber || '',
     challanDate: first.challanDate || '',
-    hsnCode: (first.hsnCode && String(first.hsnCode).trim()) || '730890',
+    hsnCode: '730890',
     transportCharge: firstTransport,
     estimateValue: firstEstVal,
     estimateWeight: firstEstWt,

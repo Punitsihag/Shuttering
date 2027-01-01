@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   Edit2,
@@ -320,6 +321,9 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
   const [draftQty, setDraftQty] = useState('');
   const [draftRate, setDraftRate] = useState('');
   const [rows, setRows] = useState([]);
+  const [editingRowUid, setEditingRowUid] = useState(null);
+  const [editRowQty, setEditRowQty] = useState('');
+  const [editRowRate, setEditRowRate] = useState('');
   const [saving, setSaving] = useState(false);
   const [pendingDupRows, setPendingDupRows] = useState(null);
   const [dupMatch, setDupMatch] = useState(null);
@@ -553,16 +557,113 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
           {rows.length > 0 && (
             <div className="border border-slate-200 rounded-lg overflow-hidden">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-100 font-bold"><tr><th className="px-3 py-2">Item</th><th className="px-3 py-2">Qty</th><th className="px-3 py-2">Rate</th><th className="px-3 py-2 text-right">Remove</th></tr></thead>
+                <thead className="bg-slate-100 font-bold">
+                  <tr>
+                    <th className="px-3 py-2">Item</th>
+                    <th className="px-3 py-2">Qty</th>
+                    <th className="px-3 py-2">Rate</th>
+                    <th className="px-3 py-2 text-right">Edit / Remove</th>
+                  </tr>
+                </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {rows.map((r) => (
-                    <tr key={r.uid}>
-                      <td className="px-3 py-1.5 font-semibold">{r.itemName}</td>
-                      <td className="px-3 py-1.5">{r.quantity}</td>
-                      <td className="px-3 py-1.5">₹{r.ratePerUnit}</td>
-                      <td className="px-3 py-1.5 text-right"><button type="button" onClick={() => setRows((p) => p.filter((x) => x.uid !== r.uid))} className="text-red-600 cursor-pointer"><Trash2 size={14} /></button></td>
-                    </tr>
-                  ))}
+                  {rows.map((r) => {
+                    const isEditing = editingRowUid === r.uid;
+                    const saveEdit = () => {
+                      const nextQty = Number(editRowQty);
+                      if (!Number.isFinite(nextQty) || nextQty <= 0) {
+                        showTopToast('warning', 'Enter a valid positive quantity.');
+                        return;
+                      }
+                      const nextRate = editRowRate !== '' ? Math.max(0, Number(editRowRate) || 0) : 0;
+                      setRows((p) =>
+                        p.map((x) => (x.uid === r.uid ? { ...x, quantity: nextQty, ratePerUnit: nextRate } : x))
+                      );
+                      setEditingRowUid(null);
+                    };
+                    return (
+                      <tr key={r.uid} className={isEditing ? 'bg-blue-50/60' : ''}>
+                        <td className="px-3 py-1.5 font-semibold">{r.itemName}</td>
+                        <td className="px-3 py-1.5">
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              min="1"
+                              autoFocus
+                              value={editRowQty}
+                              onChange={(e) => setEditRowQty(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  saveEdit();
+                                } else if (e.key === 'Escape') {
+                                  setEditingRowUid(null);
+                                }
+                              }}
+                              className="w-20 px-2 py-1 border border-[#1261d4] rounded text-xs font-bold bg-white"
+                            />
+                          ) : (
+                            <span className="font-semibold">{r.quantity}</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-1.5">
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={editRowRate}
+                              onChange={(e) => setEditRowRate(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  saveEdit();
+                                } else if (e.key === 'Escape') {
+                                  setEditingRowUid(null);
+                                }
+                              }}
+                              className="w-20 px-2 py-1 border border-[#1261d4] rounded text-xs bg-white"
+                            />
+                          ) : (
+                            `₹${r.ratePerUnit}`
+                          )}
+                        </td>
+                        <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                          {isEditing ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button type="button" title="Save Qty" onClick={saveEdit} className="p-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"><Check size={13} /></button>
+                              <button type="button" title="Cancel" onClick={() => setEditingRowUid(null)} className="p-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 cursor-pointer"><X size={13} /></button>
+                            </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                title="Edit Qty"
+                                onClick={() => {
+                                  setEditingRowUid(r.uid);
+                                  setEditRowQty(String(r.quantity));
+                                  setEditRowRate(String(r.ratePerUnit ?? 0));
+                                }}
+                                className="px-2 py-1 text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded inline-flex items-center gap-1 text-[10px] font-bold cursor-pointer"
+                              >
+                                <Edit2 size={11} />
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (editingRowUid === r.uid) setEditingRowUid(null);
+                                  setRows((p) => p.filter((x) => x.uid !== r.uid));
+                                }}
+                                className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -637,7 +738,7 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], inven
   const [header, setHeader] = useState({
     challanNumber: first.challanNumber || '',
     challanDate: first.challanDate || '',
-    hsnCode: first.hsnCode || '730890',
+    hsnCode: '730890',
     transportCharge: lines.find((x) => Number(x.transportCharge || 0) > 0)?.transportCharge ?? (first.transportCharge ?? ''),
     estimateValue: firstEstVal,
     estimateWeight: firstEstWt,
