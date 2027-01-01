@@ -574,7 +574,8 @@ function TransferChallanModal({ lines, allChallans = [], settings = null, onClos
 function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, onSaveLine, onAddLines, onDeleteLine, onRequestTransfer }) {
   const first = lines[0] || {};
   const isIssue = String(first.type || '').toUpperCase() === 'ISSUE';
-  const canTransferType = onRequestTransfer && (String(first.type || '').toUpperCase() === 'ISSUE' || String(first.type || '').toUpperCase() === 'RECEIVE');
+  const isReceive = String(first.type || '').toUpperCase() === 'RECEIVE';
+  const canTransferType = onRequestTransfer && (isIssue || isReceive);
   const lineIds = useMemo(() => new Set(lines.map((l) => l.id)), [lines]);
   const firstEstVal = lines.find((x) => x.estimateValue != null && Number(x.estimateValue) > 0)?.estimateValue ?? '';
   const firstEstWt = lines.find((x) => x.estimateWeight != null && Number(x.estimateWeight) > 0)?.estimateWeight ?? '';
@@ -582,7 +583,7 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
   const [header, setHeader] = useState({
     challanNumber: first.challanNumber || '',
     challanDate: first.challanDate || '',
-    hsnCode: first.hsnCode || '730890',
+    hsnCode: (first.hsnCode && String(first.hsnCode).trim()) || '730890',
     transportCharge: firstTransport,
     estimateValue: firstEstVal,
     estimateWeight: firstEstWt,
@@ -836,13 +837,13 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">
                 Estimate Value (₹)
-                {isIssue && <span className="ml-1 text-[10px] font-semibold text-blue-700">(Auto: Wt × 82.6)</span>}
+                {(isIssue || isReceive) && <span className="ml-1 text-[10px] font-semibold text-blue-700">(Auto: Wt × 82.6)</span>}
               </label>
               <input
                 type="number"
                 min="0"
                 step="0.01"
-                placeholder={isIssue ? 'Auto from Kata Wt × 82.6' : 'Manual value'}
+                placeholder={(isIssue || isReceive) ? 'Auto from Kata Wt × 82.6' : 'Manual value'}
                 value={header.estimateValue}
                 onChange={(e) => setHeader({ ...header, estimateValue: e.target.value })}
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white"
@@ -858,7 +859,7 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
                 value={header.estimateWeight}
                 onChange={(e) => {
                   const val = e.target.value;
-                  if (isIssue) {
+                  if (isIssue || isReceive) {
                     let nextEst = header.estimateValue;
                     if (val === '') {
                       nextEst = '';
@@ -978,7 +979,7 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded"
               />
             </div>
-            {isIssue && (
+            {(isIssue || isReceive) && (
               <div>
                 <label className="block text-xs font-semibold mb-1">E-Way Bill No.</label>
                 <input

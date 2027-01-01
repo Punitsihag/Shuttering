@@ -31,6 +31,8 @@ public class TaskPermissionService {
     public static final String CHALLANS_ISSUE = "CHALLANS_ISSUE";
     public static final String CHALLANS_RECEIVE = "CHALLANS_RECEIVE";
     public static final String CHALLANS_LOST = "CHALLANS_LOST";
+    public static final String KACHA_CHALLAN_VIEW = "KACHA_CHALLAN_VIEW";
+    public static final String KACHA_CHALLAN_MANAGE = "KACHA_CHALLAN_MANAGE";
     public static final String SITE_TRANSFER = "SITE_TRANSFER";
     public static final String INVENTORY_VIEW = "INVENTORY_VIEW";
     public static final String INVENTORY_MANAGE = "INVENTORY_MANAGE";
@@ -70,6 +72,8 @@ public class TaskPermissionService {
             new TaskDefinitionDto(CHALLANS_ISSUE, "Issue Items (F4)", "Challans & Transfers", "Create, edit, or delete delivery challans"),
             new TaskDefinitionDto(CHALLANS_RECEIVE, "Receive / Excess Items (F5)", "Challans & Transfers", "Create, edit, or delete material returns"),
             new TaskDefinitionDto(CHALLANS_LOST, "Lost / Damaged Items (F6)", "Challans & Transfers", "Record lost or damaged items at sites"),
+            new TaskDefinitionDto(KACHA_CHALLAN_VIEW, "View Kacha Challan Tab", "Challans & Transfers", "View isolated Issue & Receive Kacha Challans (excluded from stock)"),
+            new TaskDefinitionDto(KACHA_CHALLAN_MANAGE, "Manage Kacha Challans", "Challans & Transfers", "Create, edit, or delete isolated Kacha Challans"),
             new TaskDefinitionDto(SITE_TRANSFER, "Site-to-Site Transfer", "Challans & Transfers", "Transfer rented stock between sites"),
 
             new TaskDefinitionDto(INVENTORY_VIEW, "View Godown Stock & History", "Inventory & Vendors", "View godown items, daily stock sheet, and stock transactions"),
@@ -102,7 +106,7 @@ public class TaskPermissionService {
 
     private static final Map<String, String> TASK_LABEL_MAP;
     private static final Set<String> VIEW_TASKS = Set.of(
-            SITES_VIEW, PARTIES_VIEW, PARTY_BALANCE_VIEW, QUOTATIONS_VIEW, CHALLANS_VIEW,
+            SITES_VIEW, PARTIES_VIEW, PARTY_BALANCE_VIEW, QUOTATIONS_VIEW, CHALLANS_VIEW, KACHA_CHALLAN_VIEW,
             INVENTORY_VIEW, VENDOR_CHALLANS_VIEW, MASTER_DATA_VIEW,
             INVOICES_VIEW, PAYMENTS_VIEW, REPORTS_VIEW, GST_REPORTS
     );

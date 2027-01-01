@@ -43,6 +43,7 @@ import {
 const MasterDataView = lazy(() => import('../components/dashboard/MasterDataView'));
 const PartyBalanceSheetView = lazy(() => import('../components/dashboard/PartyBalanceSheetView'));
 const VendorBalanceSheetView = lazy(() => import('../components/dashboard/VendorBalanceSheetView'));
+const KachaChallanView = lazy(() => import('../components/dashboard/KachaChallanView'));
 const DailyGodownStockView = lazy(() =>
   import('../components/dashboard/DailyGodownStockView').then((m) => ({ default: m.DailyGodownStockView }))
 );
@@ -524,6 +525,7 @@ export default function DashboardPage() {
       'production-log',
       'vendor-balance-sheet',
       'party-balance-sheet',
+      'kacha-challan',
       'master-data',
       'stock-transactions',
       'business-profile',
@@ -1795,7 +1797,7 @@ export default function DashboardPage() {
                             method: 'PUT',
                             body: JSON.stringify(payload),
                           });
-                          await loadAll();
+                          refreshEndpoints(['challans', 'inventory', 'sites']);
                         }
                       : undefined
                   }
@@ -1806,7 +1808,7 @@ export default function DashboardPage() {
                             method: 'POST',
                             body: JSON.stringify(payload),
                           });
-                          await loadAll();
+                          refreshEndpoints(['challans', 'inventory', 'sites']);
                         }
                       : undefined
                   }
@@ -1814,7 +1816,9 @@ export default function DashboardPage() {
                     hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
                       ? async (id) => {
                           await apiRequest(`/api/company/challans/${id}`, { method: 'DELETE' });
-                          await loadAll();
+                          setChallans((prev) => prev.filter((c) => c.id !== id));
+                          showTopToast('success', 'Challan item line deleted!');
+                          refreshEndpoints(['challans', 'inventory', 'sites']);
                         }
                       : undefined
                   }
@@ -1827,9 +1831,53 @@ export default function DashboardPage() {
                               `/api/company/challans/group?challanNumber=${encodeURIComponent(challanNumber)}&siteId=${siteId}`,
                               { method: 'DELETE' }
                             );
-                            await loadAll();
+                            setChallans((prev) => prev.filter((c) => !(c.challanNumber === challanNumber && c.siteId === siteId)));
+                            showTopToast('success', `Challan ${challanNumber} deleted!`);
+                            refreshEndpoints(['challans', 'inventory', 'sites']);
                           } catch (err) {
-                            alert(err.message);
+                            showTopToast('error', err.message || 'Delete failed.');
+                          }
+                        }
+                      : undefined
+                  }
+                  onTransferChallanType={
+                    hasTaskPermission(user, 'CHALLANS_ISSUE') && hasTaskPermission(user, 'CHALLANS_RECEIVE')
+                      ? async ({ sourceChallanNumber, siteId, sourceType, targetType, newChallanNumber }) => {
+                          try {
+                            const res = await apiRequest('/api/company/challans/transfer-type', {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                sourceChallanNumber,
+                                siteId,
+                                sourceType,
+                                targetType,
+                                newChallanNumber,
+                              }),
+                            });
+                            const movedRows = Array.isArray(res?.challans) ? res.challans.map(upperRowHelper) : [];
+                            setChallans((prev) => [
+                              ...movedRows,
+                              ...prev.filter(
+                                (c) => !(c.challanNumber === sourceChallanNumber && c.siteId === siteId && String(c.type || '').toUpperCase() === sourceType)
+                              ),
+                            ]);
+                            showTopToast(
+                              'success',
+                              res?.message || `Transferred ${sourceChallanNumber} → ${newChallanNumber}!`
+                            );
+                            refreshEndpoints(['challans', 'inventory', 'sites']);
+                            return true;
+                          } catch (err) {
+                            const msg = String(err?.message || '');
+                            if (err?.status === 404 || err?.status === 405 || /not supported|404|405/i.test(msg)) {
+                              showTopToast(
+                                'error',
+                                'Backend update required: please rebuild/redeploy the server jar to enable atomic Issue ↔ Receive challan transfer.'
+                              );
+                            } else {
+                              showTopToast('error', msg || 'Failed to transfer challan.');
+                            }
+                            return false;
                           }
                         }
                       : undefined
@@ -1842,14 +1890,26 @@ export default function DashboardPage() {
                           if (!window.confirm(`Delete ALL ${label} challans and restore their stock? This cannot be undone.`)) return;
                           try {
                             const res = await apiRequest(`/api/company/challans/clear?mode=${mode}`, { method: 'DELETE' });
-                            if (res?.message) alert(res.message);
-                            await loadAll();
+                            showTopToast('success', res?.message || `Cleared all ${label} challans.`);
+                            refreshEndpoints(['challans', 'inventory', 'sites']);
                           } catch (err) {
-                            alert(err.message);
+                            showTopToast('error', err.message || 'Delete all failed.');
                           }
                         }
                       : undefined
                   }
+                />
+              )}
+
+              {/* 9B. KACHA CHALLAN (Isolated Issue & Receive — NOT linked to Stock / Godown / Master / Balance) */}
+              {activeView === 'kacha-challan' && (
+                <KachaChallanView
+                  user={user}
+                  parties={parties}
+                  sites={sites}
+                  inventory={inventory}
+                  settings={settings}
+                  onBack={() => setActiveView('dashboard')}
                 />
               )}
 

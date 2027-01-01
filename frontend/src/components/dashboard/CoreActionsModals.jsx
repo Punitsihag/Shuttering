@@ -294,7 +294,7 @@ function MultiChallanModal({
   const [transporterName, setTransporterName] = useState('');
   const [driverMobile, setDriverMobile] = useState('');
   const [ewayBillNo, setEwayBillNo] = useState('');
-  const [hsnCode, setHsnCode] = useState(settings?.hsnCode || '730890');
+  const [hsnCode, setHsnCode] = useState((settings?.hsnCode && String(settings.hsnCode).trim()) || '730890');
   const [cartage, setCartage] = useState('');
   const [estimateValue, setEstimateValue] = useState('');
   const [estimateWeight, setEstimateWeight] = useState('');
@@ -620,13 +620,13 @@ function MultiChallanModal({
             <div>
               <label className="block text-xs font-bold text-[#0d2c54] mb-1">
                 Estimate Value (₹)
-                {isIssue && <span className="ml-1 text-[10px] font-semibold text-blue-700">(Auto: Wt × 82.6)</span>}
+                {(isIssue || isReceive) && <span className="ml-1 text-[10px] font-semibold text-blue-700">(Auto: Wt × 82.6)</span>}
               </label>
               <input
                 type="number"
                 min="0"
                 step="0.01"
-                placeholder={isIssue ? 'Auto from Kata Wt × 82.6' : 'Manual value'}
+                placeholder={(isIssue || isReceive) ? 'Auto from Kata Wt × 82.6' : 'Manual value'}
                 value={estimateValue}
                 onChange={(e) => setEstimateValue(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
@@ -643,7 +643,7 @@ function MultiChallanModal({
                 onChange={(e) => {
                   const val = e.target.value;
                   setEstimateWeight(val);
-                  if (isIssue) {
+                  if (isIssue || isReceive) {
                     if (val === '') {
                       setEstimateValue('');
                     } else {
@@ -901,7 +901,7 @@ function MultiChallanModal({
               className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
             />
           </div>
-          {isIssue && (
+          {(isIssue || isReceive) && (
             <div>
               <label className="block text-xs font-semibold mb-1">E-Way Bill No.</label>
               <input

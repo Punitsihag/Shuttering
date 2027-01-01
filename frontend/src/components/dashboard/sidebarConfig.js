@@ -53,6 +53,7 @@ export const SIDEBAR_GROUPS = [
       { id: 'sites', label: 'Rental / Sites (Alt+F2)', icon: Building2 },
       { id: 'delivery-challans', label: 'Issue Challans (F4)', icon: Truck },
       { id: 'receiving-challans', label: 'Receive Challans (F5)', icon: PackagePlus },
+      { id: 'kacha-challan', label: 'Kacha Challan', icon: FileSpreadsheet },
       { id: 'parties', label: 'Party Management (Alt+F3)', icon: Users },
       { id: 'party-balance-sheet', label: 'Party Balance Sheet', icon: FileSpreadsheet },
       { id: 'vendor-balance-sheet', label: 'Vendor Balance Sheet', icon: FileSpreadsheet },

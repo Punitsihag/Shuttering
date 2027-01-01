@@ -434,7 +434,7 @@ function renderChallanPageHtml(d) {
     <div class="est-grid">
       <div class="est-left">
         ${d.isReceive
-          ? '<div class="basis-inline">&bull; ON HIRE BASIS &nbsp;&nbsp; &bull; ON RETURNABLE BASIS &nbsp;&nbsp; &bull; NOT FOR SALE</div>'
+          ? `${d.ewayBillNo ? `<div class="eway-line"><span class="ew-lbl">E-Way Bill No.</span><span class="ew-val">${escapeHtml(d.ewayBillNo)}</span></div>` : ''}<div class="basis-inline">&bull; ON HIRE BASIS &nbsp;&nbsp; &bull; ON RETURNABLE BASIS &nbsp;&nbsp; &bull; NOT FOR SALE</div>`
           : `<div class="eway-line"><span class="ew-lbl">E-Way Bill No.</span><span class="ew-val">${escapeHtml(d.ewayBillNo)}</span></div>`
         }
       </div>
@@ -794,7 +794,9 @@ function populateChallanWorksheet(wb, ws, d, logoBase64) {
 
   ws.mergeCells(`A${estRow1}:C${estRow2}`);
   ws.getCell(`A${estRow1}`).value = d.isReceive
-    ? '• ON HIRE BASIS    • ON RETURNABLE BASIS    • NOT FOR SALE'
+    ? (d.ewayBillNo
+        ? `E-Way Bill No.  ${d.ewayBillNo}\n• ON HIRE BASIS  • ON RETURNABLE BASIS  • NOT FOR SALE`
+        : '• ON HIRE BASIS    • ON RETURNABLE BASIS    • NOT FOR SALE')
     : `E-Way Bill No.  ${d.ewayBillNo}`;
   ws.getCell(`A${estRow1}`).font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF01276B' } };
   ws.getCell(`A${estRow1}`).alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };

@@ -11,6 +11,8 @@ export const TASK_DEFINITIONS = [
   { key: 'CHALLANS_ISSUE', label: 'Issue Items (F4)', group: 'Challans & Transfers', description: 'Create, edit, or delete delivery challans' },
   { key: 'CHALLANS_RECEIVE', label: 'Receive / Excess Items (F5)', group: 'Challans & Transfers', description: 'Create, edit, or delete material returns' },
   { key: 'CHALLANS_LOST', label: 'Lost / Damaged Items (F6)', group: 'Challans & Transfers', description: 'Record lost or damaged items at sites' },
+  { key: 'KACHA_CHALLAN_VIEW', label: 'View Kacha Challan Tab', group: 'Challans & Transfers', description: 'View isolated Issue & Receive Kacha Challans (excluded from stock)' },
+  { key: 'KACHA_CHALLAN_MANAGE', label: 'Manage Kacha Challans', group: 'Challans & Transfers', description: 'Create, edit, or delete isolated Kacha Challans' },
   { key: 'SITE_TRANSFER', label: 'Site-to-Site Transfer', group: 'Challans & Transfers', description: 'Transfer rented stock between sites' },
 
   { key: 'INVENTORY_VIEW', label: 'View Godown Stock & History', group: 'Inventory & Vendors', description: 'View godown items, daily stock sheet, and stock transactions' },
@@ -73,6 +75,7 @@ export const SIDEBAR_TASK_MAP = {
   'daily-register': 'REPORTS_VIEW',
   'delivery-challans': 'CHALLANS_VIEW',
   'receiving-challans': 'CHALLANS_VIEW',
+  'kacha-challan': 'KACHA_CHALLAN_VIEW',
   'invoice-register': 'INVOICES_VIEW',
   'payment-register': 'PAYMENTS_VIEW',
   'party-ledger': 'PAYMENTS_VIEW',
