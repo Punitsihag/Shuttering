@@ -1908,7 +1908,11 @@ export default function DashboardPage() {
                   parties={parties}
                   sites={sites}
                   inventory={inventory}
+                  challans={challans}
                   settings={settings}
+                  onRefreshData={() => refreshEndpoints(['sites', 'parties', 'inventory', 'challans'])}
+                  onQuickAddSite={() => setSpModal('open-site')}
+                  onQuickAddItem={() => setModalType('stock')}
                   onBack={() => setActiveView('dashboard')}
                 />
               )}

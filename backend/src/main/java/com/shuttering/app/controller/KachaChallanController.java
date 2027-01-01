@@ -32,7 +32,7 @@ public class KachaChallanController {
     private final ShutteringCompanyRepository companyRepo;
     private final TaskPermissionService taskPermissionService;
 
-    public record KachaLineReq(Long inventoryItemId, String itemName, Integer quantity, BigDecimal ratePerDay) {}
+    public record KachaLineReq(Long inventoryItemId, String itemName, Integer quantity, Integer excessQuantity, BigDecimal ratePerDay) {}
 
     public record KachaBatchReq(
             Long siteId,
@@ -67,6 +67,7 @@ public class KachaChallanController {
             LocalDate challanDate,
             String itemName,
             Integer quantity,
+            Integer excessQuantity,
             BigDecimal ratePerDay,
             BigDecimal transportCharge,
             BigDecimal advanceOrDeposit,
@@ -95,6 +96,7 @@ public class KachaChallanController {
             String challanNumber,
             String type,
             int quantity,
+            Integer excessQuantity,
             BigDecimal ratePerDay,
             BigDecimal transportCharge,
             BigDecimal advanceOrDeposit,
@@ -134,6 +136,7 @@ public class KachaChallanController {
                 c.getChallanNumber(),
                 c.getType(),
                 c.getQuantity(),
+                c.getExcessQuantity(),
                 c.getRatePerDay(),
                 c.getTransportCharge(),
                 c.getAdvanceOrDeposit(),
@@ -223,6 +226,7 @@ public class KachaChallanController {
                     .challanNumber(challanNo)
                     .type(type)
                     .quantity(qty)
+                    .excessQuantity(line.excessQuantity() != null && line.excessQuantity() > 0 ? line.excessQuantity() : 0)
                     .ratePerDay(line.ratePerDay() != null ? line.ratePerDay() : BigDecimal.ZERO)
                     .transportCharge(i == 0 && req.transportCharge() != null ? req.transportCharge() : BigDecimal.ZERO)
                     .advanceOrDeposit(i == 0 ? req.advanceOrDeposit() : null)
@@ -266,6 +270,7 @@ public class KachaChallanController {
         if (req.challanDate() != null) c.setChallanDate(req.challanDate());
         if (req.itemName() != null && !req.itemName().isBlank()) c.setItemName(req.itemName().trim().toUpperCase());
         if (req.quantity() != null && req.quantity() > 0) c.setQuantity(req.quantity());
+        if (req.excessQuantity() != null) c.setExcessQuantity(Math.max(0, req.excessQuantity()));
         if (req.ratePerDay() != null) c.setRatePerDay(req.ratePerDay());
         if (req.transportCharge() != null) c.setTransportCharge(req.transportCharge());
         if (req.advanceOrDeposit() != null) c.setAdvanceOrDeposit(req.advanceOrDeposit());

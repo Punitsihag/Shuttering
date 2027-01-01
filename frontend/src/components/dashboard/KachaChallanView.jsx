@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   PackagePlus,
   Plus,
+  RefreshCw,
   Search,
   ShieldAlert,
   Trash2,
@@ -14,11 +15,13 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { hasTaskPermission } from '../../constants/taskPermissions';
+import { formatLookupAddress } from '../../utils/gstinHelper';
 import { compareChallanNumberDesc, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
 import {
   countByFinancialYear,
   getFinancialYearForDate,
   getFinancialYearOptions,
+  getFinancialYearRange,
   groupItemsByFinancialYear,
   matchesFyAndDateRange,
 } from '../../utils/financialYear';
@@ -39,18 +42,23 @@ function todayIso() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function suggestNextKachaChallanNo(rows, type) {
-  const prefix = type === 'RECEIVE' ? 'RH' : 'IH';
-  let max = 0;
-  for (const r of rows || []) {
-    if (String(r.type || '').toUpperCase() !== type) continue;
-    const m = String(r.challanNumber || '').match(/(\d+)/);
-    if (m) {
-      const n = Number(m[1]);
-      if (Number.isFinite(n) && n > max) max = n;
-    }
+function suggestNextKachaChallanNo(rows, type, settings) {
+  let prefix = 'IH-';
+  if (type === 'RECEIVE') {
+    const raw = (settings?.receivingPrefix || '').trim();
+    prefix = !raw || raw.toUpperCase() === 'RC' ? 'RH-' : raw;
+  } else {
+    const raw = (settings?.challanPrefix || '').trim();
+    prefix = !raw || raw.toUpperCase() === 'DC' ? 'IH-' : raw;
   }
-  return `${prefix}-${String(max + 1).padStart(3, '0')}`;
+  const existing = new Set((rows || []).map((r) => String(r.challanNumber || '').trim()).filter(Boolean));
+  let seq = 1;
+  while (seq < 100000) {
+    const cand = `${prefix}${String(seq).padStart(3, '0')}`;
+    if (!existing.has(cand)) return cand;
+    seq += 1;
+  }
+  return `${prefix}001`;
 }
 
 function calcAutoEstimate(wtStr) {
@@ -135,14 +143,18 @@ function KachaChallanModal({
   parties = [],
   sites = [],
   inventory = [],
+  settings = {},
   savedDrivers = [],
-  saveDriver,
+  onRefreshData,
+  onQuickAddSite,
+  onQuickAddItem,
   onClose,
   onSaveCreate,
   onSaveEdit,
 }) {
   const isEdit = mode === 'edit';
   const isIssue = type === 'ISSUE';
+  const isReceive = type === 'RECEIVE';
   const first = initialLines[0] || {};
   const lineIds = useMemo(() => new Set(initialLines.map((l) => l.id)), [initialLines]);
   const dedupParties = useMemo(() => buildDeduplicatedParties(parties, sites), [parties, sites]);
@@ -153,16 +165,17 @@ function KachaChallanModal({
     return dedupParties.find((p) => p.key === norm)?.key || '';
   }, [isEdit, first.partyName, dedupParties]);
 
+  const defaultHsn = (settings?.hsnCode && String(settings.hsnCode).trim()) || DEFAULT_HSN;
   const [selectedPartyKey, setSelectedPartyKey] = useState(initialPartyMatch);
   const [siteId, setSiteId] = useState(first.siteId ? String(first.siteId) : '');
   const [partyName, setPartyName] = useState(first.partyName || '');
   const [siteName, setSiteName] = useState(first.siteName || '');
   const [challanNumber, setChallanNumber] = useState(
-    isEdit ? first.challanNumber || '' : suggestNextKachaChallanNo(allRows, type)
+    isEdit ? first.challanNumber || '' : suggestNextKachaChallanNo(allRows, type, settings)
   );
   const [challanDate, setChallanDate] = useState(isEdit ? first.challanDate || todayIso() : todayIso());
   const [hsnCode, setHsnCode] = useState(
-    isEdit ? (first.hsnCode && String(first.hsnCode).trim()) || DEFAULT_HSN : DEFAULT_HSN
+    isEdit ? (first.hsnCode && String(first.hsnCode).trim()) || defaultHsn : defaultHsn
   );
   const [cartage, setCartage] = useState(
     isEdit
@@ -204,14 +217,17 @@ function KachaChallanModal({
           inventoryItemId: l.inventoryItemId || '',
           itemName: String(l.itemName || '').toUpperCase(),
           quantity: String(l.quantity || ''),
+          excessQuantity: String(l.excessQuantity ?? 0),
           ratePerDay: String(l.ratePerDay ?? 0),
         }))
       : []
   );
   const [deletedIds, setDeletedIds] = useState([]);
+  const [pendingByItem, setPendingByItem] = useState({});
 
   const [draftItemId, setDraftItemId] = useState('');
   const [draftQty, setDraftQty] = useState('');
+  const [draftExcessQty, setDraftExcessQty] = useState('');
   const [draftRate, setDraftRate] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [dupMatch, setDupMatch] = useState(null);
@@ -222,44 +238,124 @@ function KachaChallanModal({
     [dedupParties, selectedPartyKey]
   );
 
+  const selectedSiteObj = useMemo(
+    () => (sites || []).find((s) => String(s.id) === String(siteId)) || null,
+    [sites, siteId]
+  );
+
+  // Read-only pending items lookup for Kacha Receive Challan (mirrors original Receiving Challan)
+  useEffect(() => {
+    if (!isReceive || !siteId) {
+      return;
+    }
+    let cancelled = false;
+    apiRequest(`/api/company/sites/${siteId}/pending-items`)
+      .then((list) => {
+        if (cancelled) return;
+        const map = {};
+        for (const entry of list || []) {
+          map[String(entry.inventoryItemId)] = entry;
+        }
+        setPendingByItem(map);
+      })
+      .catch(() => {
+        if (!cancelled) setPendingByItem({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [siteId, isReceive]);
+
+  const applyPosFromSiteOrParty = (s, partyObj) => {
+    const rawGst = String(s?.gstin || partyObj?.party?.gstNumber || partyObj?.party?.gstin || '').trim();
+    const cleanGst = rawGst && rawGst !== 'Non-GST' ? rawGst : '';
+    const fullAddr = s
+      ? [s.siteName, s.addressLine2, s.address].filter(Boolean).join(', ')
+      : String(partyObj?.party?.address || '').trim();
+    setPlaceOfSupplyName(s?.partyName || partyObj?.name || '');
+    setPlaceOfSupplyAddress(fullAddr);
+    setPlaceOfSupplyGstin(cleanGst);
+    if (/^\d{2}/.test(cleanGst) && cleanGst.slice(0, 2) >= '01' && cleanGst.slice(0, 2) <= '38') {
+      setPlaceOfSupplyStateCode(cleanGst.slice(0, 2));
+    } else {
+      setPlaceOfSupplyStateCode('');
+    }
+  };
+
   const handleSelectParty = (pKey) => {
+    if (pKey === '__ADD_SITE__') {
+      onQuickAddSite?.();
+      return;
+    }
     setSelectedPartyKey(pKey);
     const obj = dedupParties.find((p) => p.key === pKey);
     if (!obj) {
       setSiteId('');
       setPartyName('');
       setSiteName('');
+      setPendingByItem({});
       return;
     }
     setPartyName(obj.name);
-    if (obj.sites.length === 1) {
-      const s = obj.sites[0];
-      setSiteId(String(s.id));
-      setSiteName(s.siteName || '');
-      if (!placeOfSupplyName) setPlaceOfSupplyName(s.partyName || obj.name);
-      if (!placeOfSupplyAddress) setPlaceOfSupplyAddress(s.address || obj.party?.address || '');
-      if (!placeOfSupplyGstin) setPlaceOfSupplyGstin(obj.party?.gstNumber || s.gstNumber || '');
-    } else if (obj.sites.length > 1) {
-      setSiteId('');
-      setSiteName('');
-      if (!placeOfSupplyGstin) setPlaceOfSupplyGstin(obj.party?.gstNumber || '');
-      if (!placeOfSupplyAddress) setPlaceOfSupplyAddress(obj.party?.address || '');
+    if (obj.sites.length > 0) {
+      // Automatically pick an active (CURRENT) site just like original challans
+      const preferred = obj.sites.find((s) => s.status === 'CURRENT') || obj.sites[0];
+      setSiteId(String(preferred.id));
+      setSiteName(preferred.siteName || '');
+      applyPosFromSiteOrParty(preferred, obj);
     } else {
       setSiteId('');
       setSiteName(obj.name);
-      if (!placeOfSupplyName) setPlaceOfSupplyName(obj.name);
-      if (!placeOfSupplyAddress) setPlaceOfSupplyAddress(obj.party?.address || '');
-      if (!placeOfSupplyGstin) setPlaceOfSupplyGstin(obj.party?.gstNumber || '');
+      setPendingByItem({});
+      applyPosFromSiteOrParty(null, obj);
     }
   };
 
   const handleSelectSite = (sid) => {
     setSiteId(sid);
+    if (!sid) setPendingByItem({});
     const s = (selectedPartyObj?.sites || []).find((x) => String(x.id) === String(sid));
     if (s) {
       setSiteName(s.siteName || '');
-      if (s.address && !placeOfSupplyAddress) setPlaceOfSupplyAddress(s.address);
+      applyPosFromSiteOrParty(s, selectedPartyObj);
     }
+  };
+
+  const handleReceiveAll = async () => {
+    if (!siteId) {
+      showTopToast('warning', 'Select a party/site first to load pending items.');
+      return;
+    }
+    try {
+      const list = await apiRequest(`/api/company/sites/${siteId}/pending-items`);
+      if (!list || list.length === 0) {
+        showTopToast('warning', 'No pending items found on this site.');
+        return;
+      }
+      setItemRows(
+        list.map((p) => ({
+          id: null,
+          inventoryItemId: p.inventoryItemId,
+          itemName: String(p.itemName || '').toUpperCase(),
+          quantity: String(p.pendingQty),
+          excessQuantity: '0',
+          ratePerDay: String(Number(p.dailyRate || 0)),
+        }))
+      );
+      showTopToast('success', `Loaded ${list.length} pending item${list.length === 1 ? '' : 's'}!`);
+    } catch {
+      showTopToast('error', 'Could not load pending items.');
+    }
+  };
+
+  const handleDraftItemChange = (val) => {
+    if (val === '__ADD_ITEM__') {
+      onQuickAddItem?.();
+      return;
+    }
+    setDraftItemId(val);
+    const inv = (inventory || []).find((i) => String(i.id) === String(val));
+    if (inv && inv.dailyRate != null) setDraftRate(String(inv.dailyRate));
   };
 
   const addDraftItem = () => {
@@ -270,6 +366,7 @@ function KachaChallanModal({
       return;
     }
     const rate = draftRate !== '' ? Number(draftRate) : Number(inv.dailyRate || 0);
+    const excess = isReceive && draftExcessQty !== '' ? Number(draftExcessQty) : 0;
     setItemRows((prev) => [
       ...prev,
       {
@@ -277,11 +374,13 @@ function KachaChallanModal({
         inventoryItemId: inv.id,
         itemName: String(inv.itemName || '').toUpperCase(),
         quantity: String(qty),
+        excessQuantity: String(Number.isFinite(excess) && excess >= 0 ? excess : 0),
         ratePerDay: String(Number.isFinite(rate) ? rate : 0),
       },
     ]);
     setDraftItemId('');
     setDraftQty('');
+    setDraftExcessQty('');
     setDraftRate('');
   };
 
@@ -298,6 +397,7 @@ function KachaChallanModal({
             inventoryItemId: inv.id,
             itemName: String(inv.itemName || '').toUpperCase(),
             quantity: String(Number(draftQty)),
+            excessQuantity: String(isReceive && draftExcessQty !== '' ? Number(draftExcessQty) : 0),
             ratePerDay: String(draftRate !== '' ? Number(draftRate) : Number(inv.dailyRate || 0)),
           });
         }
@@ -309,13 +409,13 @@ function KachaChallanModal({
         return;
       }
 
-      const finalHsn = String(hsnCode || '').trim() || DEFAULT_HSN;
+      const finalHsn = String(hsnCode || '').trim() || defaultHsn;
       const payload = {
         siteId: siteId ? Number(siteId) : null,
         partyName: String(partyName || '').trim() || 'PARTY',
         siteName: String(siteName || partyName || '').trim(),
         type,
-        challanNumber: String(challanNumber || '').trim() || suggestNextKachaChallanNo(allRows, type),
+        challanNumber: String(challanNumber || '').trim() || suggestNextKachaChallanNo(allRows, type, settings),
         challanDate: challanDate || todayIso(),
         hsnCode: finalHsn,
         transportCharge: cartage !== '' ? Number(cartage) : 0,
@@ -337,17 +437,10 @@ function KachaChallanModal({
           inventoryItemId: r.inventoryItemId ? Number(r.inventoryItemId) : null,
           itemName: String(r.itemName || '').trim().toUpperCase(),
           quantity: Number(r.quantity),
+          excessQuantity: isReceive ? Math.max(0, Number(r.excessQuantity || 0)) : 0,
           ratePerDay: Number(r.ratePerDay || 0),
         })),
       };
-
-      if (vehicleNo.trim() && saveDriver) {
-        saveDriver({
-          vehicleNo: vehicleNo.trim(),
-          driverName: transporterName.trim(),
-          driverMobile: driverMobile.trim(),
-        });
-      }
 
       if (isEdit) {
         await onSaveEdit(payload, deletedIds);
@@ -408,62 +501,93 @@ function KachaChallanModal({
           </div>
 
           <div className="p-5 overflow-y-auto space-y-4 flex-1 text-sm">
-            {/* Party & Site Selection */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
-              <div>
-                <label className="block text-xs font-bold text-[#0d2c54] mb-1">Select Party (Saved)</label>
-                <select
-                  value={selectedPartyKey}
-                  onChange={(e) => handleSelectParty(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
-                >
-                  <option value="">-- Pick Party or type manually --</option>
-                  {dedupParties.map((p) => (
-                    <option key={p.key} value={p.key}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {selectedPartyObj && selectedPartyObj.sites.length > 1 ? (
-                <div>
-                  <label className="block text-xs font-bold text-[#0d2c54] mb-1">Select Site</label>
+            {/* Party & Site Selection (mirrors original SiteSelectRow) */}
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-bold text-[#0d2c54] mb-1">Select Party (Saved)</label>
                   <select
-                    value={siteId}
-                    onChange={(e) => handleSelectSite(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                    value={selectedPartyKey}
+                    onChange={(e) => handleSelectParty(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#1261d4]"
                   >
-                    <option value="">-- Choose Site --</option>
-                    {selectedPartyObj.sites.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.siteName}
+                    <option value="">Choose Party (or type manually)...</option>
+                    {onQuickAddSite && <option value="__ADD_SITE__">+ Add New Party / Site</option>}
+                    {dedupParties.map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.name.toUpperCase()}
                       </option>
                     ))}
                   </select>
                 </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-bold text-[#0d2c54] mb-1">Party Name *</label>
+                {selectedPartyObj && selectedPartyObj.sites.length > 1 ? (
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-bold text-[#0b2c59] mb-1">
+                      Delivery Site / Address ({selectedPartyObj.sites.length})
+                    </label>
+                    <select
+                      value={siteId}
+                      onChange={(e) => handleSelectSite(e.target.value)}
+                      className="w-full px-3 py-2 border border-blue-300 rounded-[4px] text-sm bg-blue-50/40 focus:outline-none focus:border-[#1261d4]"
+                    >
+                      <option value="">-- Choose Site --</option>
+                      {selectedPartyObj.sites.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.siteName}{s.addressLine2 ? `, ${s.addressLine2}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-bold text-[#0d2c54] mb-1">Party Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={partyName}
+                      onChange={(e) => setPartyName(e.target.value)}
+                      placeholder="Party Name"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
+                    />
+                  </div>
+                )}
+                <div className={onRefreshData ? 'sm:col-span-3' : 'sm:col-span-4'}>
+                  <label className="block text-xs font-bold text-[#0d2c54] mb-1">Site Name</label>
                   <input
                     type="text"
-                    required
-                    value={partyName}
-                    onChange={(e) => setPartyName(e.target.value)}
-                    placeholder="Party Name"
+                    value={siteName}
+                    onChange={(e) => setSiteName(e.target.value)}
+                    placeholder="Site / Project name"
                     className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
                   />
                 </div>
-              )}
-              <div>
-                <label className="block text-xs font-bold text-[#0d2c54] mb-1">Site Name</label>
-                <input
-                  type="text"
-                  value={siteName}
-                  onChange={(e) => setSiteName(e.target.value)}
-                  placeholder="Site / Project name"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm bg-white"
-                />
+                {onRefreshData && (
+                  <div className="sm:col-span-1 flex justify-end">
+                    <button
+                      type="button"
+                      title="Refresh Parties, Sites & Inventory"
+                      onClick={onRefreshData}
+                      className="w-10 h-10 rounded-[4px] bg-[#008000] hover:bg-[#006400] text-white flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <RefreshCw size={17} />
+                    </button>
+                  </div>
+                )}
               </div>
+              {selectedSiteObj && (
+                <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded px-2.5 py-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <span>
+                    <strong className="text-[#0b2c59]">Site:</strong> {selectedSiteObj.siteName}
+                    {selectedSiteObj.addressLine2 ? `, ${selectedSiteObj.addressLine2}` : ''}
+                  </span>
+                  {selectedSiteObj.phone && (
+                    <span><strong className="text-[#0b2c59]">Ph:</strong> {selectedSiteObj.phone}</span>
+                  )}
+                  {selectedSiteObj.gstin && selectedSiteObj.gstin !== 'Non-GST' && (
+                    <span className="font-mono"><strong className="text-[#0b2c59] font-sans">GST:</strong> {selectedSiteObj.gstin}</span>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Header Numbers & Auto Formulas */}
@@ -473,6 +597,7 @@ function KachaChallanModal({
                 <input
                   type="text"
                   required
+                  placeholder={isReceive ? 'RH-001' : 'IH-001'}
                   value={challanNumber}
                   onChange={(e) => setChallanNumber(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm font-mono font-bold bg-white"
@@ -481,8 +606,11 @@ function KachaChallanModal({
               <div>
                 <label className="block text-xs font-bold text-[#0d2c54] mb-1">
                   Date *
-                  {challanDate && (
-                    <span className="ml-1.5 text-[10px] font-bold text-[#01276B] bg-blue-100 px-1.5 py-0.5 rounded">
+                  {getFinancialYearForDate(challanDate) && (
+                    <span
+                      title={getFinancialYearRange(getFinancialYearForDate(challanDate)).displayRange}
+                      className="ml-1.5 text-[10px] font-bold text-[#01276B] bg-blue-100 px-1.5 py-0.5 rounded"
+                    >
                       FY {getFinancialYearForDate(challanDate)}
                     </span>
                   )}
@@ -563,7 +691,7 @@ function KachaChallanModal({
               </div>
             </div>
 
-            {/* Place of Supply */}
+            {/* Place of Supply (exact GST auto-fill parity with original challan) */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-blue-50/50 border border-blue-200 rounded-lg p-3">
               <div className="sm:col-span-3">
                 <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — Name</label>
@@ -575,8 +703,10 @@ function KachaChallanModal({
                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white"
                 />
               </div>
-              <div className="sm:col-span-4">
-                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — Address</label>
+              <div className="sm:col-span-7">
+                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">
+                  Place of Supply — Address (if different from Party Bill To)
+                </label>
                 <input
                   type="text"
                   value={placeOfSupplyAddress}
@@ -586,25 +716,34 @@ function KachaChallanModal({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">State Code</label>
+                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">POS State Code</label>
                 <input
                   type="text"
                   value={placeOfSupplyStateCode}
                   onChange={(e) => setPlaceOfSupplyStateCode(e.target.value)}
-                  placeholder="e.g. 04"
+                  placeholder="03 / 04"
                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded-[4px] text-xs bg-white"
                 />
               </div>
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">Place of Supply — GSTIN</label>
+              <div className="sm:col-span-12">
+                <label className="block text-[11px] font-bold text-[#0d2c54] mb-1">
+                  POS GSTIN (auto-fills Name, Address &amp; State Code + checks GSTIN)
+                </label>
                 <GstinLookupInput
                   compact
                   value={placeOfSupplyGstin}
-                  onChange={(v) => setPlaceOfSupplyGstin(v)}
-                  onResolved={(res, decoded) => {
+                  placeholder="Optional 15-char GSTIN"
+                  buttonLabel="Fetch GST"
+                  onChange={(clean, decoded) => {
+                    setPlaceOfSupplyGstin(clean);
                     if (decoded?.stateCode) setPlaceOfSupplyStateCode(decoded.stateCode);
-                    if (res?.legalName && !placeOfSupplyName) setPlaceOfSupplyName(res.tradeName || res.legalName);
-                    if (res?.address && !placeOfSupplyAddress) setPlaceOfSupplyAddress(res.address);
+                  }}
+                  onResolved={(res) => {
+                    if (res.gstin) setPlaceOfSupplyGstin(res.gstin);
+                    if (res.name) setPlaceOfSupplyName(res.name);
+                    const fullAddr = formatLookupAddress(res);
+                    if (fullAddr) setPlaceOfSupplyAddress(fullAddr);
+                    if (res.stateCode) setPlaceOfSupplyStateCode(res.stateCode);
                   }}
                 />
               </div>
@@ -612,17 +751,34 @@ function KachaChallanModal({
 
             {/* Item Builder */}
             <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg p-3 space-y-2.5">
-              <div className="text-xs font-bold text-emerald-900 uppercase">Items on Kacha Challan</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-emerald-900 uppercase">Items on Kacha Challan</div>
+                {isReceive && siteId && (
+                  <div className="text-xs text-[#223354]">
+                    Select Items or{' '}
+                    <button
+                      type="button"
+                      onClick={handleReceiveAll}
+                      className="text-[#1976d2] hover:underline font-semibold cursor-pointer"
+                    >
+                      receive all
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                <div className="sm:col-span-5">
+                <div className={isReceive ? 'sm:col-span-4' : 'sm:col-span-5'}>
                   <label className="block text-[11px] font-semibold mb-1">Choose Item (Search)</label>
                   <SearchableItemSelect
                     items={inventory}
                     value={draftItemId}
-                    onChange={(id) => {
-                      setDraftItemId(id);
-                      const inv = (inventory || []).find((i) => String(i.id) === String(id));
-                      if (inv && inv.dailyRate != null) setDraftRate(String(inv.dailyRate));
+                    onChange={handleDraftItemChange}
+                    placeholder="Choose item... (type e.g. 24)"
+                    showAddNew={Boolean(onQuickAddItem)}
+                    onAddNew={() => handleDraftItemChange('__ADD_ITEM__')}
+                    getExtraMeta={(i) => {
+                      const pending = pendingByItem[String(i.id)]?.pendingQty;
+                      return pending !== undefined ? ` | Site Pending: ${pending}` : '';
                     }}
                   />
                 </div>
@@ -643,7 +799,26 @@ function KachaChallanModal({
                     className="w-full px-2.5 py-2 border border-slate-300 rounded text-sm bg-white"
                   />
                 </div>
-                <div className="sm:col-span-3">
+                {isReceive && (
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold mb-1">Excess Qty</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={draftExcessQty}
+                      onChange={(e) => setDraftExcessQty(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addDraftItem();
+                        }
+                      }}
+                      placeholder="0"
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded text-sm bg-white"
+                    />
+                  </div>
+                )}
+                <div className={isReceive ? 'sm:col-span-2' : 'sm:col-span-3'}>
                   <label className="block text-[11px] font-semibold mb-1">Rate / Day (₹)</label>
                   <input
                     type="number"
@@ -680,6 +855,7 @@ function KachaChallanModal({
                         <th className="px-3 py-1.5 text-left">#</th>
                         <th className="px-3 py-1.5 text-left">Item Name</th>
                         <th className="px-3 py-1.5 text-right w-28">Qty</th>
+                        {isReceive && <th className="px-3 py-1.5 text-right w-28">Excess Qty</th>}
                         <th className="px-3 py-1.5 text-right w-28">Rate/Day</th>
                         <th className="px-3 py-1.5 text-center w-16">Del</th>
                       </tr>
@@ -702,6 +878,21 @@ function KachaChallanModal({
                               className="w-20 px-2 py-1 border border-slate-300 rounded text-right"
                             />
                           </td>
+                          {isReceive && (
+                            <td className="px-3 py-1.5 text-right">
+                              <input
+                                type="number"
+                                min="0"
+                                value={row.excessQuantity ?? 0}
+                                onChange={(e) =>
+                                  setItemRows((prev) =>
+                                    prev.map((r, i) => (i === idx ? { ...r, excessQuantity: e.target.value } : r))
+                                  )
+                                }
+                                className="w-20 px-2 py-1 border border-slate-300 rounded text-right"
+                              />
+                            </td>
+                          )}
                           <td className="px-3 py-1.5 text-right">
                             <input
                               type="number"
@@ -753,6 +944,7 @@ function KachaChallanModal({
                     if (d.driverName && !transporterName) setTransporterName(d.driverName);
                     if (d.driverMobile && !driverMobile) setDriverMobile(d.driverMobile);
                   }}
+                  placeholder="Vehicle No (type e.g. CH)"
                   className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm"
                 />
               </div>
@@ -854,7 +1046,11 @@ export default function KachaChallanView({
   parties = [],
   sites = [],
   inventory = [],
+  challans = [],
   settings = {},
+  onRefreshData,
+  onQuickAddSite,
+  onQuickAddItem,
   onBack,
 }) {
   const storageKey = useMemo(() => buildLocalStorageKey(user), [user]);
@@ -873,7 +1069,8 @@ export default function KachaChallanView({
   const [editingLines, setEditingLines] = useState([]);
 
   const canManage = hasTaskPermission(user, 'KACHA_CHALLAN_MANAGE');
-  const { drivers: savedDrivers, saveDriver } = useDriverDirectory([rows]);
+  // Read-only suggestion merge from original challans + kacha challans (never writes back to global tables)
+  const { drivers: savedDrivers } = useDriverDirectory([rows, challans]);
 
   const loadRows = useCallback(async () => {
     try {
@@ -988,6 +1185,7 @@ export default function KachaChallanView({
           inventoryItemId: it.inventoryItemId,
           itemName: it.itemName,
           quantity: it.quantity,
+          excessQuantity: it.excessQuantity ?? 0,
           ratePerDay: it.ratePerDay,
           transportCharge: idx === 0 ? payload.transportCharge : 0,
           advanceOrDeposit: idx === 0 ? payload.advanceOrDeposit : null,
@@ -1032,6 +1230,7 @@ export default function KachaChallanView({
           inventoryItemId: u.inventoryItemId,
           itemName: u.itemName,
           quantity: u.quantity,
+          excessQuantity: u.excessQuantity ?? 0,
           ratePerDay: u.ratePerDay,
           transportCharge: idx === 0 ? payload.transportCharge : 0,
           advanceOrDeposit: idx === 0 ? payload.advanceOrDeposit : null,
@@ -1048,6 +1247,7 @@ export default function KachaChallanView({
           inventoryItemId: it.inventoryItemId,
           itemName: it.itemName,
           quantity: it.quantity,
+          excessQuantity: it.excessQuantity ?? 0,
           ratePerDay: it.ratePerDay,
           transportCharge: 0,
           advanceOrDeposit: null,
@@ -1079,6 +1279,7 @@ export default function KachaChallanView({
           challanDate: payload.challanDate,
           itemName: it.itemName,
           quantity: it.quantity,
+          excessQuantity: it.excessQuantity ?? 0,
           ratePerDay: it.ratePerDay,
           transportCharge: i === 0 ? payload.transportCharge : 0,
           advanceOrDeposit: i === 0 ? payload.advanceOrDeposit : null,
@@ -1445,6 +1646,7 @@ export default function KachaChallanView({
                                       <th className="px-3 py-1 text-left">#</th>
                                       <th className="px-3 py-1 text-left">Item</th>
                                       <th className="px-3 py-1 text-right">Qty</th>
+                                      {subTab === 'RECEIVE' && <th className="px-3 py-1 text-right">Excess Qty</th>}
                                       <th className="px-3 py-1 text-right">Rate/Day</th>
                                     </tr>
                                   </thead>
@@ -1454,6 +1656,9 @@ export default function KachaChallanView({
                                         <td className="px-3 py-1">{idx + 1}</td>
                                         <td className="px-3 py-1 font-semibold">{l.itemName}</td>
                                         <td className="px-3 py-1 text-right font-bold">{l.quantity}</td>
+                                        {subTab === 'RECEIVE' && (
+                                          <td className="px-3 py-1 text-right">{l.excessQuantity ?? 0}</td>
+                                        )}
                                         <td className="px-3 py-1 text-right">₹{Number(l.ratePerDay || 0).toFixed(2)}</td>
                                       </tr>
                                     ))}
@@ -1482,8 +1687,11 @@ export default function KachaChallanView({
           parties={parties}
           sites={sites}
           inventory={inventory}
+          settings={settings}
           savedDrivers={savedDrivers}
-          saveDriver={saveDriver}
+          onRefreshData={onRefreshData}
+          onQuickAddSite={onQuickAddSite}
+          onQuickAddItem={onQuickAddItem}
           onClose={() => {
             setModalMode(null);
             setEditingLines([]);

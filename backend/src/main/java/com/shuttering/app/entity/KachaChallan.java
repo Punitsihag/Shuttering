@@ -47,6 +47,8 @@ public class KachaChallan {
     @Column(nullable = false)
     private int quantity;
 
+    private Integer excessQuantity;
+
     @Column(nullable = false, precision = 12, scale = 2)
     @Builder.Default
     private BigDecimal ratePerDay = BigDecimal.ZERO;
