@@ -1,3 +1,5 @@
+import { downloadBlobSafely, loadExcelJs, printHtmlCrossBrowser } from './printDownloadHelper.js';
+
 export const EXPORT_COMPANY_NAME = 'SKYWINN SCAFFOLDING AND SHUTTERING CHANDIGARH';
 export const DEFAULT_EXPORT_LOGO_PNG = '/images/brand-logo.png';
 export const DEFAULT_EXPORT_LOGO_SVG = '/images/brand-logo.svg';
@@ -75,17 +77,11 @@ function triggerWorkbookDownload(buffer, filename) {
   const safeName = filename.toLowerCase().endsWith('.xlsx')
     ? filename
     : filename.replace(/\.csv$/i, '') + '.xlsx';
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = safeName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlobSafely(
+    buffer,
+    safeName,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
 }
 
 function applyThinBorder(cell, color = 'CBD5E1') {
@@ -171,7 +167,7 @@ export async function exportBrandedExcel(filename, headers, rows, options = {}) 
   const title = options.title || filename.replace(/\.(csv|xlsx)$/i, '').replace(/[-_]+/g, ' ').toUpperCase();
   const reportDate = options.reportDate || new Date().toISOString().slice(0, 10);
 
-  const ExcelJS = (await import('exceljs')).default;
+  const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = EXPORT_COMPANY_NAME;
   workbook.created = new Date();
@@ -401,7 +397,7 @@ function populateGodownRunningSheet(ws, startRow, inventory = []) {
  */
 export async function exportFullGodownStatusExcel(inventory = [], reportDate) {
   const date = reportDate || new Date().toISOString().slice(0, 10);
-  const ExcelJS = (await import('exceljs')).default;
+  const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = EXPORT_COMPANY_NAME;
   workbook.created = new Date();
@@ -479,7 +475,7 @@ export function computeTotalRunningMaterial(challans = [], inventory = [], asOfD
 export async function exportDailyStockExcel(sheet, reportDate, inventory = [], challans = []) {
   const date = reportDate || sheet?.stockDate || new Date().toISOString().slice(0, 10);
   const runningStats = computeTotalRunningMaterial(challans, inventory, date);
-  const ExcelJS = (await import('exceljs')).default;
+  const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = EXPORT_COMPANY_NAME;
   workbook.created = new Date();
@@ -775,12 +771,6 @@ export async function exportDailyStockExcel(sheet, reportDate, inventory = [], c
  * Branded Print-to-PDF export with SKYWINN logo, full company title, and date in top-right corner!
  */
 export function exportBrandedPdf(title, headers, rows, options = {}) {
-  const win = window.open('', '_blank', 'width=1024,height=760');
-  if (!win) {
-    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
-    return;
-  }
-
   const reportDate = formatReportDate(options.reportDate);
   const logoSrc = resolvePdfLogoUrl(options.logoUrl);
   const landscape = Boolean(options.landscape || headers.length >= 7);
@@ -798,7 +788,7 @@ export function exportBrandedPdf(title, headers, rows, options = {}) {
     )
     .join('');
 
-  win.document.write(`<!doctype html>
+  const html = `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
@@ -871,24 +861,15 @@ export function exportBrandedPdf(title, headers, rows, options = {}) {
     <span>${escapeHtml(EXPORT_COMPANY_NAME)}</span>
     <span>Generated on ${escapeHtml(reportDate)}</span>
   </div>
-  <script>
-    window.addEventListener('load', function() { setTimeout(function() { window.print(); }, 250); });
-  </script>
 </body>
-</html>`);
-  win.document.close();
+</html>`;
+  printHtmlCrossBrowser(html, EXPORT_COMPANY_NAME);
 }
 
 /**
  * Branded Daily Godown Stock PDF with section subtotals, Repair Materials, Good/Repair/MT totals!
  */
 export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = [], challans = []) {
-  const win = window.open('', '_blank', 'width=1100,height=780');
-  if (!win) {
-    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
-    return;
-  }
-
   const targetDate = reportDate || sheet?.stockDate;
   const formattedDate = formatReportDate(targetDate);
   const logoSrc = resolvePdfLogoUrl(logoUrl);
@@ -932,7 +913,7 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = [], 
     })
     .join('');
 
-  win.document.write(`<!doctype html>
+  const html = `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
@@ -1027,12 +1008,9 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = [], 
       <tr class="grand-combined"><td colspan="7">COMBINED TOTAL STOCK = GODOWN + RUNNING (MT)</td><td class="num">${combinedMt.toFixed(3)} MT</td></tr>` : ''}
     </tbody>
   </table>
-  <script>
-    window.addEventListener('load', function() { setTimeout(function() { window.print(); }, 250); });
-  </script>
 </body>
-</html>`);
-  win.document.close();
+</html>`;
+  printHtmlCrossBrowser(html, EXPORT_COMPANY_NAME);
 }
 
 /**
@@ -1040,7 +1018,7 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = [], 
  */
 export async function parseDailyStockExcelFile(file) {
   const buf = await file.arrayBuffer();
-  const ExcelJS = (await import('exceljs')).default;
+  const ExcelJS = await loadExcelJs();
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
   // Use the last daily stock worksheet (skipping our 'Godown & Running' summary tab)
@@ -1157,7 +1135,7 @@ function formatVendorShipAddress(v) {
  * Branded Parties Directory Excel (.xlsx) showing ONLY party details + Total / Active / Inactive counts.
  */
 export async function exportPartiesExcel(parties = [], filterLabel = 'ALL') {
-  const ExcelJS = (await import('exceljs')).default;
+  const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = EXPORT_COMPANY_NAME;
   workbook.created = new Date();
@@ -1280,12 +1258,6 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL') {
  * Branded Parties Directory PDF showing ONLY party details + Total / Active / Inactive counts.
  */
 export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = '') {
-  const win = window.open('', '_blank', 'width=1100,height=780');
-  if (!win) {
-    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
-    return;
-  }
-
   const list = Array.isArray(parties) ? parties : [];
   const totalCount = list.length;
   const activeCount = list.filter(isEntityActive).length;
@@ -1308,7 +1280,7 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
       }).join('')
     : '<tr><td colspan="7" style="text-align:center;padding:18px;color:#64748b;">No parties found.</td></tr>';
 
-  win.document.write(`<!doctype html>
+  const html = `<!doctype html>
 <html><head><meta charset="utf-8" /><title>${escapeHtml(EXPORT_COMPANY_NAME)} - Parties List</title>
 <style>
   * { box-sizing: border-box; }
@@ -1366,16 +1338,15 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
     </thead>
     <tbody>${rowsHtml}</tbody>
   </table>
-  <script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 250); });</script>
-</body></html>`);
-  win.document.close();
+</body></html>`;
+  printHtmlCrossBrowser(html, EXPORT_COMPANY_NAME);
 }
 
 /**
  * Branded Vendors Directory Excel (.xlsx) showing ONLY vendor details + Total / Active / Inactive counts.
  */
 export async function exportVendorsExcel(vendors = [], filterLabel = 'ALL') {
-  const ExcelJS = (await import('exceljs')).default;
+  const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = EXPORT_COMPANY_NAME;
   workbook.created = new Date();
@@ -1498,12 +1469,6 @@ export async function exportVendorsExcel(vendors = [], filterLabel = 'ALL') {
  * Branded Vendors Directory PDF showing ONLY vendor details + Total / Active / Inactive counts.
  */
 export function exportVendorsPdf(vendors = [], filterLabel = 'ALL', logoUrl = '') {
-  const win = window.open('', '_blank', 'width=1100,height=780');
-  if (!win) {
-    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
-    return;
-  }
-
   const list = Array.isArray(vendors) ? vendors : [];
   const totalCount = list.length;
   const activeCount = list.filter(isEntityActive).length;
@@ -1530,7 +1495,7 @@ export function exportVendorsPdf(vendors = [], filterLabel = 'ALL', logoUrl = ''
       }).join('')
     : '<tr><td colspan="6" style="text-align:center;padding:18px;color:#64748b;">No vendors found.</td></tr>';
 
-  win.document.write(`<!doctype html>
+  const html = `<!doctype html>
 <html><head><meta charset="utf-8" /><title>${escapeHtml(EXPORT_COMPANY_NAME)} - Vendors List</title>
 <style>
   * { box-sizing: border-box; }
@@ -1587,7 +1552,6 @@ export function exportVendorsPdf(vendors = [], filterLabel = 'ALL', logoUrl = ''
     </thead>
     <tbody>${rowsHtml}</tbody>
   </table>
-  <script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 250); });</script>
-</body></html>`);
-  win.document.close();
+</body></html>`;
+  printHtmlCrossBrowser(html, EXPORT_COMPANY_NAME);
 }

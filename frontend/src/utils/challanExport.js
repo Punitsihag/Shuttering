@@ -1,3 +1,5 @@
+import { downloadBlobSafely, loadExcelJs, printHtmlCrossBrowser } from './printDownloadHelper.js';
+
 const DEFAULT_COMPANY = {
   name: 'SKYWINN SCAFFOLDING AND SHUTTERING',
   gstin: '03AFMFS9648M1Z5',
@@ -560,11 +562,6 @@ const CHALLAN_PRINT_CSS = `
 export function exportChallanPdf(challanGroups, ctx = {}) {
   const groups = Array.isArray(challanGroups?.[0]) ? challanGroups : [challanGroups];
   if (!groups.length || !groups[0]?.length) return;
-  const win = window.open('', '_blank', 'width=880,height=920');
-  if (!win) {
-    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
-    return;
-  }
 
   const pages = groups.map((lines) => renderChallanPageHtml(buildChallanData(lines, {
     ...ctx,
@@ -572,12 +569,10 @@ export function exportChallanPdf(challanGroups, ctx = {}) {
     party: safeMapGet(ctx.partyMap, String(lines[0]?.partyName || '').trim().toLowerCase()) || ctx.party,
   }))).join('');
 
-  win.document.write(`<!doctype html><html><head><meta charset="utf-8"/>
+  const html = `<!doctype html><html><head><meta charset="utf-8"/>
     <title>${escapeHtml(DEFAULT_COMPANY.name)} - Challan</title>
-    <style>${CHALLAN_PRINT_CSS}</style></head><body>${pages}
-    <script>window.addEventListener('load',function(){setTimeout(function(){window.print();},250);});</script>
-    </body></html>`);
-  win.document.close();
+    <style>${CHALLAN_PRINT_CSS}</style></head><body>${pages}</body></html>`;
+  printHtmlCrossBrowser(html, `${DEFAULT_COMPANY.name} - Challan`);
 }
 
 async function fetchLogoPngBase64() {
@@ -890,7 +885,7 @@ export async function exportChallanExcel(challanGroups, ctx = {}) {
   const groups = Array.isArray(challanGroups?.[0]) ? challanGroups : [challanGroups];
   if (!groups.length || !groups[0]?.length) return;
 
-  const ExcelJS = (await import('exceljs')).default;
+  const ExcelJS = await loadExcelJs();
   const wb = new ExcelJS.Workbook();
   wb.creator = DEFAULT_COMPANY.name;
   wb.created = new Date();
@@ -915,13 +910,9 @@ export async function exportChallanExcel(challanGroups, ctx = {}) {
   const kind = ctx.mode === 'IN' || ['RECEIVE', 'RECEIVE_EXCESS'].includes(String(groups[0][0]?.type || '').toUpperCase())
     ? 'Received-Goods'
     : 'Delivery-Challan';
-  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `SKYWINN-${kind}-${firstNo}.xlsx`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlobSafely(
+    buf,
+    `SKYWINN-${kind}-${firstNo}.xlsx`,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
 }
