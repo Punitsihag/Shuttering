@@ -1162,20 +1162,23 @@ export default function KachaChallanView({
   );
 
   const siteMap = useMemo(() => {
-    const m = {};
-    for (const s of sites) m[s.id] = s;
+    const m = new Map();
+    for (const s of sites || []) m.set(s.id, s);
     return m;
   }, [sites]);
 
   const partyMap = useMemo(() => {
-    const m = {};
-    for (const p of parties) m[p.id] = p;
+    const m = new Map();
+    for (const p of parties || []) {
+      const name = String(p.name || p.partyName || '').trim().toLowerCase();
+      if (name) m.set(name, p);
+    }
     return m;
   }, [parties]);
 
   const inventoryMap = useMemo(() => {
-    const m = {};
-    for (const i of inventory) m[i.id] = i;
+    const m = new Map();
+    for (const i of inventory || []) m.set(i.id, i);
     return m;
   }, [inventory]);
 
@@ -1190,6 +1193,23 @@ export default function KachaChallanView({
     }),
     [subTab, siteMap, partyMap, inventoryMap, settings, user]
   );
+
+  const handleExportExcel = async (data) => {
+    try {
+      await exportChallanExcel(data, exportCtx);
+      showTopToast('success', 'Excel downloaded!');
+    } catch (err) {
+      showTopToast('error', err?.message || 'Failed to export Excel.');
+    }
+  };
+
+  const handleExportPdf = (data) => {
+    try {
+      exportChallanPdf(data, exportCtx);
+    } catch (err) {
+      showTopToast('error', err?.message || 'Failed to open PDF.');
+    }
+  };
 
   const handleSaveCreate = async (payload) => {
     if (localMode) {
@@ -1423,7 +1443,7 @@ export default function KachaChallanView({
           <button
             type="button"
             disabled={filteredGroups.length === 0}
-            onClick={() => exportChallanExcel(filteredGroups.map((g) => g.lines), exportCtx)}
+            onClick={() => handleExportExcel(filteredGroups.map((g) => g.lines))}
             title="Download All (Excel)"
             className="w-9 h-9 rounded-full bg-[#15803d] hover:bg-[#166534] disabled:opacity-40 text-white text-[12px] font-bold flex items-center justify-center cursor-pointer"
           >
@@ -1432,7 +1452,7 @@ export default function KachaChallanView({
           <button
             type="button"
             disabled={filteredGroups.length === 0}
-            onClick={() => exportChallanPdf(filteredGroups.map((g) => g.lines), exportCtx)}
+            onClick={() => handleExportPdf(filteredGroups.map((g) => g.lines))}
             title="Download All (PDF)"
             className="w-9 h-9 rounded-full bg-[#01276B] hover:bg-[#021e54] disabled:opacity-40 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer"
           >
@@ -1611,7 +1631,7 @@ export default function KachaChallanView({
                                 <button
                                   type="button"
                                   title="Download Excel"
-                                  onClick={() => exportChallanExcel(lines, exportCtx)}
+                                  onClick={() => handleExportExcel(lines)}
                                   className="px-2 py-1 rounded bg-[#15803d] hover:bg-[#166534] text-white text-[10px] font-bold cursor-pointer"
                                 >
                                   xl
@@ -1619,7 +1639,7 @@ export default function KachaChallanView({
                                 <button
                                   type="button"
                                   title="Download PDF"
-                                  onClick={() => exportChallanPdf(lines, exportCtx)}
+                                  onClick={() => handleExportPdf(lines)}
                                   className="px-2 py-1 rounded bg-[#01276B] hover:bg-[#021e54] text-white text-[10px] font-bold cursor-pointer"
                                 >
                                   PDF

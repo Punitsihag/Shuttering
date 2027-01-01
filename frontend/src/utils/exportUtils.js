@@ -776,7 +776,10 @@ export async function exportDailyStockExcel(sheet, reportDate, inventory = [], c
  */
 export function exportBrandedPdf(title, headers, rows, options = {}) {
   const win = window.open('', '_blank', 'width=1024,height=760');
-  if (!win) return;
+  if (!win) {
+    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
+    return;
+  }
 
   const reportDate = formatReportDate(options.reportDate);
   const logoSrc = resolvePdfLogoUrl(options.logoUrl);
@@ -881,7 +884,10 @@ export function exportBrandedPdf(title, headers, rows, options = {}) {
  */
 export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = [], challans = []) {
   const win = window.open('', '_blank', 'width=1100,height=780');
-  if (!win) return;
+  if (!win) {
+    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
+    return;
+  }
 
   const targetDate = reportDate || sheet?.stockDate;
   const formattedDate = formatReportDate(targetDate);
@@ -1275,7 +1281,10 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL') {
  */
 export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = '') {
   const win = window.open('', '_blank', 'width=1100,height=780');
-  if (!win) return;
+  if (!win) {
+    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
+    return;
+  }
 
   const list = Array.isArray(parties) ? parties : [];
   const totalCount = list.length;
@@ -1490,7 +1499,10 @@ export async function exportVendorsExcel(vendors = [], filterLabel = 'ALL') {
  */
 export function exportVendorsPdf(vendors = [], filterLabel = 'ALL', logoUrl = '') {
   const win = window.open('', '_blank', 'width=1100,height=780');
-  if (!win) return;
+  if (!win) {
+    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
+    return;
+  }
 
   const list = Array.isArray(vendors) ? vendors : [];
   const totalCount = list.length;

@@ -96,6 +96,19 @@ export function compareChallanNumberDesc(a, b) {
   return compareChallanNumberAsc(b, a);
 }
 
+function safeMapGet(mapOrObj, key) {
+  if (!mapOrObj || key == null) return undefined;
+  if (typeof mapOrObj.get === 'function') {
+    const hit = mapOrObj.get(key);
+    if (hit !== undefined) return hit;
+    const asNum = Number(key);
+    if (Number.isFinite(asNum) && mapOrObj.has(asNum)) return mapOrObj.get(asNum);
+    return mapOrObj.get(String(key));
+  }
+  if (Object.prototype.hasOwnProperty.call(mapOrObj, key)) return mapOrObj[key];
+  return mapOrObj[String(key)];
+}
+
 function buildChallanData(lines, ctx = {}) {
   const list = Array.isArray(lines) ? lines : [lines];
   const first = list[0] || {};
@@ -103,7 +116,7 @@ function buildChallanData(lines, ctx = {}) {
     || ctx.mode === 'IN';
   const site = ctx.site || null;
   const party = ctx.party || null;
-  const invMap = ctx.inventoryMap instanceof Map ? ctx.inventoryMap : new Map();
+  const invMap = ctx.inventoryMap || null;
   const settings = ctx.settings || {};
 
   const billToName = party?.name || first.partyName || site?.partyName || '';
@@ -135,7 +148,7 @@ function buildChallanData(lines, ctx = {}) {
   const hsnCodes = [];
 
   const items = list.map((c, idx) => {
-    const inv = invMap.get(c.inventoryItemId);
+    const inv = safeMapGet(invMap, c.inventoryItemId);
     const qty = Number(c.quantity || 0);
     const unitWt = Number(inv?.unitWeightKg || 0);
     const unitVal = Number(inv?.unitValue || 0);
@@ -548,12 +561,15 @@ export function exportChallanPdf(challanGroups, ctx = {}) {
   const groups = Array.isArray(challanGroups?.[0]) ? challanGroups : [challanGroups];
   if (!groups.length || !groups[0]?.length) return;
   const win = window.open('', '_blank', 'width=880,height=920');
-  if (!win) return;
+  if (!win) {
+    alert('Pop-up blocked! Please allow pop-ups in your browser to download or print PDF.');
+    return;
+  }
 
   const pages = groups.map((lines) => renderChallanPageHtml(buildChallanData(lines, {
     ...ctx,
-    site: ctx.siteMap?.get(lines[0]?.siteId) || ctx.site,
-    party: ctx.partyMap?.get(String(lines[0]?.partyName || '').toLowerCase()) || ctx.party,
+    site: safeMapGet(ctx.siteMap, lines[0]?.siteId) || ctx.site,
+    party: safeMapGet(ctx.partyMap, String(lines[0]?.partyName || '').trim().toLowerCase()) || ctx.party,
   }))).join('');
 
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"/>
@@ -884,8 +900,8 @@ export async function exportChallanExcel(challanGroups, ctx = {}) {
   groups.forEach((lines, idx) => {
     const d = buildChallanData(lines, {
       ...ctx,
-      site: ctx.siteMap?.get(lines[0]?.siteId) || ctx.site,
-      party: ctx.partyMap?.get(String(lines[0]?.partyName || '').toLowerCase()) || ctx.party,
+      site: safeMapGet(ctx.siteMap, lines[0]?.siteId) || ctx.site,
+      party: safeMapGet(ctx.partyMap, String(lines[0]?.partyName || '').trim().toLowerCase()) || ctx.party,
     });
     let sheetName = `${d.isReceive ? 'REC' : 'DEL'}-${d.challanNo || idx + 1}`.replace(/[\\/*?:[\]]/g, '-').slice(0, 28);
     if (usedNames.has(sheetName)) sheetName = `${sheetName}_${idx + 1}`.slice(0, 31);
