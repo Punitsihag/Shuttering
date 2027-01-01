@@ -19,6 +19,7 @@ import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
 import FinancialYearDateBar from './FinancialYearDateBar';
+import { showTopToast } from './TopToast';
 import {
   countByFinancialYear,
   getFinancialYearForDate,
@@ -370,10 +371,11 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
       }
       setPendingDupRows(null);
       setDupMatch(null);
+      showTopToast('success', `${meta.label || 'Vendor'} Challan ${challanNumber.trim() || ''} saved!`);
       onClose();
       onSaved();
     } catch (err) {
-      alert(err.message);
+      showTopToast('error', err.message || 'Failed to save vendor challan.');
     } finally {
       setSaving(false);
     }
@@ -593,7 +595,7 @@ function VendorChallanModal({ type, vendors, parties = [], inventory, settings, 
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
             <button type="button" onClick={onClose} className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-bold cursor-pointer">Cancel</button>
             <button type="submit" disabled={saving} className="px-5 py-2 bg-[#1261d4] hover:bg-[#0e4ead] text-white rounded-lg text-xs font-bold cursor-pointer disabled:opacity-60">
-              {saving ? 'Saving...' : 'Save Challan'}
+              {saving ? 'SAVING...' : 'SAVE CHALLAN'}
             </button>
           </div>
         </form>
@@ -784,10 +786,11 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], inven
         });
       }
       setDupMatch(null);
+      showTopToast('success', `Vendor Challan ${header.challanNumber || ''} updated!`);
       onClose();
       onSaved();
     } catch (err) {
-      alert(err.message || 'Failed to update vendor challan.');
+      showTopToast('error', err.message || 'Failed to update vendor challan.');
     } finally {
       setSaving(false);
     }

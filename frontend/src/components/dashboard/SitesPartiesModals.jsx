@@ -72,8 +72,11 @@ export function OpenNewSiteModal({ initialSite, parties, agreements, onClose, on
 
   const selectedParty = (parties || []).find((p) => String(p.id) === selectedPartyId);
 
+  const [saving, setSaving] = useState(false);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     if (!selectedParty && !isEdit) {
       alert('Please select a Party (or create a New Party first).');
       return;
@@ -81,23 +84,28 @@ export function OpenNewSiteModal({ initialSite, parties, agreements, onClose, on
     const selAg = (agreements || []).find((a) => String(a.id) === String(form.agreementId));
     const url = isEdit ? `/api/company/sites/${initialSite.id}` : '/api/company/sites';
     const method = isEdit ? 'PUT' : 'POST';
-    await onSubmit(url, method, {
-      partyId: selectedParty ? selectedParty.id : initialSite?.partyId || null,
-      partyName: selectedParty ? selectedParty.name : initialSite?.partyName || '',
-      siteName: form.siteName,
-      addressLine2: form.addressLine2,
-      openingBalance: form.openingBalance === '' ? 0 : Number(form.openingBalance),
-      rentalType: form.rentalType,
-      agreementId: selAg ? selAg.id : null,
-      agreementTitle: selAg ? selAg.title : '',
-      accountType: form.accountType,
-      recurringBills: form.recurringBills,
-      gstMode: form.gstMode,
-      gstin: selectedParty?.gstin || initialSite?.gstin || 'Non-GST',
-      phone: selectedParty?.phone || initialSite?.phone || '',
-      address: form.siteName,
-      additionalInfo: form.additionalInfo,
-    });
+    setSaving(true);
+    try {
+      await onSubmit(url, method, {
+        partyId: selectedParty ? selectedParty.id : initialSite?.partyId || null,
+        partyName: selectedParty ? selectedParty.name : initialSite?.partyName || '',
+        siteName: form.siteName,
+        addressLine2: form.addressLine2,
+        openingBalance: form.openingBalance === '' ? 0 : Number(form.openingBalance),
+        rentalType: form.rentalType,
+        agreementId: selAg ? selAg.id : null,
+        agreementTitle: selAg ? selAg.title : '',
+        accountType: form.accountType,
+        recurringBills: form.recurringBills,
+        gstMode: form.gstMode,
+        gstin: selectedParty?.gstin || initialSite?.gstin || 'Non-GST',
+        phone: selectedParty?.phone || initialSite?.phone || '',
+        address: form.siteName,
+        additionalInfo: form.additionalInfo,
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -260,9 +268,10 @@ export function OpenNewSiteModal({ initialSite, parties, agreements, onClose, on
         <div className="pt-2 flex justify-end">
           <button
             type="submit"
-            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-[14px] px-5 h-[40.5px] rounded-[4px] cursor-pointer"
+            disabled={saving}
+            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-[14px] px-5 h-[40.5px] rounded-[4px] cursor-pointer disabled:opacity-60"
           >
-            OPEN SITE
+            {saving ? 'SAVING...' : isEdit ? 'UPDATE SITE' : 'SAVE SITE'}
           </button>
         </div>
       </form>
@@ -284,12 +293,19 @@ export function AddPartyModal({ initialParty, onClose, onSubmit }) {
     phone: initialParty?.phone || '',
   });
   const isRegistered = form.gstRegistrationType === 'REGISTERED';
+  const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     const url = initialParty ? `/api/company/parties/${initialParty.id}` : '/api/company/parties';
     const method = initialParty ? 'PUT' : 'POST';
-    await onSubmit(url, method, form);
+    setSaving(true);
+    try {
+      await onSubmit(url, method, form);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -442,9 +458,10 @@ export function AddPartyModal({ initialParty, onClose, onSubmit }) {
         <div className="pt-2 flex justify-end">
           <button
             type="submit"
-            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-[14px] px-6 py-2.5 rounded-[4px] cursor-pointer"
+            disabled={saving}
+            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-[14px] px-6 py-2.5 rounded-[4px] cursor-pointer disabled:opacity-60"
           >
-            SUBMIT
+            {saving ? 'SAVING...' : initialParty ? 'UPDATE PARTY' : 'SAVE PARTY'}
           </button>
         </div>
       </form>

@@ -149,8 +149,11 @@ export function AddVendorModal({ initialVendor, parties = [], onClose, onSubmit 
     }));
   };
 
+  const [saving, setSaving] = useState(false);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     const url = initialVendor ? `/api/company/vendors/${initialVendor.id}` : '/api/company/vendors';
     const method = initialVendor ? 'PUT' : 'POST';
     const payload = sameAsBill
@@ -165,7 +168,12 @@ export function AddVendorModal({ initialVendor, parties = [], onClose, onSubmit 
           shipGstin: isRegistered ? form.gstin : '',
         }
       : form;
-    await onSubmit(url, method, payload);
+    setSaving(true);
+    try {
+      await onSubmit(url, method, payload);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -177,9 +185,10 @@ export function AddVendorModal({ initialVendor, parties = [], onClose, onSubmit 
         <button
           type="submit"
           form="vendor-modal-form"
-          className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer"
+          disabled={saving}
+          className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer disabled:opacity-60"
         >
-          SUBMIT
+          {saving ? 'SAVING...' : initialVendor ? 'UPDATE VENDOR' : 'SAVE VENDOR'}
         </button>
       }
     >
@@ -543,8 +552,11 @@ export function AddStockQuantityModal({
     setDraftQty('');
   };
 
+  const [saving, setSaving] = useState(false);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     let finalItems = [...addedItems];
     if (finalItems.length === 0 && canAddLine) {
       const item = inventory.find((i) => String(i.id) === String(draftItemId));
@@ -553,26 +565,31 @@ export function AddStockQuantityModal({
       }
     }
     if (!vendorId) {
-      alert('Please select a Vendor (or add a Vendor first).');
+      showTopToast('warning', 'Please select a Vendor (or add a Vendor first).');
       return;
     }
     if (finalItems.length === 0) {
-      alert('Please add at least one item.');
+      showTopToast('warning', 'Please add at least one item.');
       return;
     }
-    await onSubmit('/api/company/stock-transactions/batch', 'POST', {
-      vendorId: Number(vendorId),
-      type: type.toUpperCase(),
-      transactionDate: txDateTime ? txDateTime.slice(0, 10) : null,
-      transactionDateTime: txDateTime ? new Date(txDateTime).toISOString() : null,
-      invoiceNo,
-      invoiceValue: invoiceValue ? Number(invoiceValue) : 0,
-      notes,
-      items: finalItems.map((it) => ({
-        inventoryItemId: it.inventoryItemId,
-        quantity: it.quantity,
-      })),
-    });
+    setSaving(true);
+    try {
+      await onSubmit('/api/company/stock-transactions/batch', 'POST', {
+        vendorId: Number(vendorId),
+        type: type.toUpperCase(),
+        transactionDate: txDateTime ? txDateTime.slice(0, 10) : null,
+        transactionDateTime: txDateTime ? new Date(txDateTime).toISOString() : null,
+        invoiceNo,
+        invoiceValue: invoiceValue ? Number(invoiceValue) : 0,
+        notes,
+        items: finalItems.map((it) => ({
+          inventoryItemId: it.inventoryItemId,
+          quantity: it.quantity,
+        })),
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -584,9 +601,10 @@ export function AddStockQuantityModal({
         <button
           type="submit"
           form="add-stock-qty-form"
-          className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer"
+          disabled={saving}
+          className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer disabled:opacity-60"
         >
-          SUBMIT
+          {saving ? 'SAVING...' : 'SAVE STOCK'}
         </button>
       }
     >
@@ -750,14 +768,21 @@ export function AddEditCategoryModal({ initialCategory, onClose, onSubmit }) {
   const [name, setName] = useState(initialCategory?.name || '');
   const [oneDayDiscount, setOneDayDiscount] = useState(Boolean(initialCategory?.oneDayDiscount));
   const [isPlate, setIsPlate] = useState(Boolean(initialCategory?.isPlate));
+  const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     const url = initialCategory
       ? `/api/company/item-categories/${initialCategory.id}`
       : '/api/company/item-categories';
     const method = initialCategory ? 'PUT' : 'POST';
-    await onSubmit(url, method, { name: name.trim().toUpperCase(), oneDayDiscount, isPlate });
+    setSaving(true);
+    try {
+      await onSubmit(url, method, { name: name.trim().toUpperCase(), oneDayDiscount, isPlate });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -769,9 +794,10 @@ export function AddEditCategoryModal({ initialCategory, onClose, onSubmit }) {
         <button
           type="submit"
           form="category-modal-form"
-          className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer"
+          disabled={saving}
+          className="bg-[#2c4762] hover:bg-[#1f3448] text-white font-bold text-xs px-6 py-2.5 rounded-[4px] uppercase tracking-wide cursor-pointer disabled:opacity-60"
         >
-          SUBMIT
+          {saving ? 'SAVING...' : initialCategory ? 'UPDATE CATEGORY' : 'SAVE CATEGORY'}
         </button>
       }
     >

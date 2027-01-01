@@ -8,6 +8,7 @@ import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
 import { getFinancialYearForDate, getFinancialYearRange } from '../../utils/financialYear';
+import { showTopToast } from './TopToast';
 
 function nowDateTimeLocal() {
   const d = new Date();
@@ -50,8 +51,12 @@ function ActionDialogShell({ title, maxWidth = 'max-w-[950px]', onClose, childre
   );
 }
 
+function normalizePartyKey(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/\s+/g, ' ');
+}
+
 function SiteSelectRow({
-  label = 'Select a Site',
+  label = 'Select Party',
   value,
   onChange,
   sites,
@@ -59,40 +64,121 @@ function SiteSelectRow({
   onAddNewSite,
   showRefresh = true,
 }) {
+  // Group sites by normalized party name so each party appears ONCE (no WINNTUS (1), WINNTUS (2) duplicates!)
+  const partyGroups = useMemo(() => {
+    const map = new Map();
+    for (const s of sites || []) {
+      const displayName = String(s.partyName || s.siteName || 'Unnamed Party').trim();
+      const key = normalizePartyKey(displayName);
+      if (!map.has(key)) {
+        map.set(key, { key, partyName: displayName, sites: [] });
+      }
+      map.get(key).sites.push(s);
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.partyName.localeCompare(b.partyName, undefined, { numeric: true, sensitivity: 'base' })
+    );
+  }, [sites]);
+
+  const selectedSite = useMemo(
+    () => (sites || []).find((s) => String(s.id) === String(value)) || null,
+    [sites, value]
+  );
+
+  const selectedPartyKey = selectedSite
+    ? normalizePartyKey(selectedSite.partyName || selectedSite.siteName || 'Unnamed Party')
+    : '';
+
+  const activeGroup = useMemo(
+    () => partyGroups.find((g) => g.key === selectedPartyKey) || null,
+    [partyGroups, selectedPartyKey]
+  );
+
+  const handlePartyChange = (e) => {
+    const val = e.target.value;
+    if (val === '__ADD_SITE__') {
+      onAddNewSite?.();
+      return;
+    }
+    if (!val) {
+      onChange('');
+      return;
+    }
+    const group = partyGroups.find((g) => g.key === val);
+    if (!group || group.sites.length === 0) return;
+    // Prefer an active (CURRENT) site automatically so one click selects the party cleanly
+    const preferred = group.sites.find((s) => s.status === 'CURRENT') || group.sites[0];
+    onChange(String(preferred.id));
+  };
+
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex-1">
-        <label className="block text-xs font-semibold text-[#223354] mb-1">{label}</label>
-        <select
-          required
-          value={value}
-          onChange={(e) => {
-            if (e.target.value === '__ADD_SITE__') {
-              onAddNewSite?.();
-              return;
-            }
-            onChange(e.target.value);
-          }}
-          className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm bg-white focus:outline-none focus:border-[#314d67]"
-        >
-          <option value="">{label}</option>
-          <option value="__ADD_SITE__">Add New Site</option>
-          {(sites || []).map((s) => (
-            <option key={s.id} value={s.id}>
-              ({s.siteNumber || s.id}) {s.siteName} – {s.partyName}
-            </option>
-          ))}
-        </select>
+    <div className="space-y-1.5">
+      <div className="flex flex-col sm:flex-row sm:items-end gap-2">
+        <div className="flex-1">
+          <label className="block text-xs font-bold text-[#223354] mb-1">
+            {label === 'Select a Site' ? 'Select Party *' : label}
+          </label>
+          <select
+            required
+            value={selectedPartyKey}
+            onChange={handlePartyChange}
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-[4px] text-sm font-semibold bg-white focus:outline-none focus:border-[#314d67]"
+          >
+            <option value="">{label === 'Select a Site' ? 'Choose Party...' : label}</option>
+            <option value="__ADD_SITE__">+ Add New Party / Site</option>
+            {partyGroups.map((g) => (
+              <option key={g.key} value={g.key}>
+                {g.partyName.toUpperCase()}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Only show Site / Delivery Address picker when the selected party has 2+ sites */}
+        {activeGroup && activeGroup.sites.length > 1 && (
+          <div className="flex-1">
+            <label className="block text-xs font-bold text-[#0b2c59] mb-1">
+              Delivery Site / Address ({activeGroup.sites.length})
+            </label>
+            <select
+              required
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              className="w-full px-3 py-2.5 border border-blue-300 rounded-[4px] text-sm bg-blue-50/40 focus:outline-none focus:border-[#1261d4]"
+            >
+              {activeGroup.sites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.siteName}{s.addressLine2 ? `, ${s.addressLine2}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {showRefresh && (
+          <button
+            type="button"
+            title="Refresh Parties, Sites & Inventory"
+            onClick={onRefresh}
+            className="w-10 h-10 rounded-[4px] bg-[#008000] hover:bg-[#006400] text-white flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <RefreshCw size={18} />
+          </button>
+        )}
       </div>
-      {showRefresh && (
-        <button
-          type="button"
-          title="Refresh Sites & Inventory"
-          onClick={onRefresh}
-          className="mt-5 w-10 h-10 rounded-[4px] bg-[#008000] hover:bg-[#006400] text-white flex items-center justify-center shrink-0 cursor-pointer"
-        >
-          <RefreshCw size={18} />
-        </button>
+      {selectedSite && (
+        <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded px-2.5 py-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <span>
+            <strong className="text-[#0b2c59]">Site:</strong> {selectedSite.siteName}
+            {selectedSite.addressLine2 ? `, ${selectedSite.addressLine2}` : ''}
+          </span>
+          {selectedSite.phone && (
+            <span><strong className="text-[#0b2c59]">Ph:</strong> {selectedSite.phone}</span>
+          )}
+          {selectedSite.gstin && selectedSite.gstin !== 'Non-GST' && (
+            <span className="font-mono"><strong className="text-[#0b2c59] font-sans">GST:</strong> {selectedSite.gstin}</span>
+          )}
+        </div>
       )}
     </div>
   );
@@ -324,12 +410,13 @@ function MultiChallanModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!siteId) {
-      alert(isTransfer ? 'Please select From site.' : 'Please select a Site.');
+      showTopToast('warning', isTransfer ? 'Please select From party.' : 'Please select a Party.');
       return;
     }
     if (isTransfer && !toSiteId) {
-      alert('Please select To site.');
+      showTopToast('warning', 'Please select To party.');
       return;
     }
 
@@ -352,7 +439,7 @@ function MultiChallanModal({
     }
 
     if (finalRows.length === 0) {
-      alert('Please add at least one item.');
+      showTopToast('warning', 'Please add at least one item.');
       return;
     }
 
@@ -367,6 +454,7 @@ function MultiChallanModal({
   };
 
   const performSubmit = async (finalRows) => {
+    if (submitting) return;
     setSubmitting(true);
     try {
       if (isTransfer) {
@@ -434,9 +522,9 @@ function MultiChallanModal({
           type="submit"
           form="multi-challan-form"
           disabled={submitting}
-          className="bg-[#314d67] hover:bg-[#24394d] text-white font-semibold text-sm px-6 py-2 rounded-[4px] cursor-pointer disabled:opacity-60"
+          className="bg-[#1261d4] hover:bg-[#0e4ead] text-white font-bold text-xs uppercase tracking-wide px-6 py-2.5 rounded-[4px] cursor-pointer disabled:opacity-60"
         >
-          {submitting ? 'Submitting...' : 'Submit'}
+          {submitting ? 'SAVING...' : 'SAVE CHALLAN'}
         </button>
       }
     >
@@ -667,6 +755,12 @@ function MultiChallanModal({
               placeholder={isExcess ? 'Excess Quantity *' : 'Quantity *'}
               value={draftQty}
               onChange={(e) => setDraftQty(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && canAddLine) {
+                  e.preventDefault();
+                  handleAddLine();
+                }
+              }}
               className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm focus:outline-none focus:border-[#314d67]"
             />
           </div>
@@ -683,6 +777,12 @@ function MultiChallanModal({
                 placeholder={isReceive ? 'Excess Quantity' : isLost ? 'Total Cost' : 'Rate'}
                 value={draftExtra}
                 onChange={(e) => setDraftExtra(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && canAddLine) {
+                    e.preventDefault();
+                    handleAddLine();
+                  }
+                }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-[4px] text-sm focus:outline-none focus:border-[#314d67]"
               />
             </div>
@@ -868,6 +968,7 @@ function ReceivePaymentModal({
   const [selectDate, setSelectDate] = useState(nowDateTimeLocal);
   const [referenceNo, setReferenceNo] = useState('');
   const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const isTds = paymentType === 'Receive + TDS';
   const computedTdsNet = useMemo(() => {
@@ -880,28 +981,34 @@ function ReceivePaymentModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     if (!siteId) {
-      alert('Please select a Site.');
+      showTopToast('warning', 'Please select a Party.');
       return;
     }
     const finalAmount = isTds ? computedTdsNet : Number(amount || 0);
     const finalTds = isTds ? Number(tds || 0) : 0;
     if (finalAmount + finalTds <= 0) {
-      alert('Please enter a positive payment amount.');
+      showTopToast('warning', 'Please enter a positive payment amount.');
       return;
     }
-    await onSubmit('/api/company/payments', 'POST', {
-      siteId: Number(siteId),
-      invoiceId: invoiceId ? Number(invoiceId) : null,
-      paymentType,
-      tdsSection: isTds ? tdsSection : '',
-      amount: finalAmount,
-      tdsAmount: finalTds,
-      paymentMode,
-      referenceNo,
-      notes: note,
-      paymentDate: selectDate ? selectDate.slice(0, 10) : todayDate(),
-    });
+    setSaving(true);
+    try {
+      await onSubmit('/api/company/payments', 'POST', {
+        siteId: Number(siteId),
+        invoiceId: invoiceId ? Number(invoiceId) : null,
+        paymentType,
+        tdsSection: isTds ? tdsSection : '',
+        amount: finalAmount,
+        tdsAmount: finalTds,
+        paymentMode,
+        referenceNo,
+        notes: note,
+        paymentDate: selectDate ? selectDate.slice(0, 10) : todayDate(),
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const unpaidSiteInvoices = (invoices || []).filter(
@@ -917,9 +1024,10 @@ function ReceivePaymentModal({
         <button
           type="submit"
           form="receive-payment-form"
-          className="bg-[#314d67] hover:bg-[#24394d] text-white font-semibold text-sm px-6 py-2 rounded-[4px] cursor-pointer"
+          disabled={saving}
+          className="bg-[#1261d4] hover:bg-[#0e4ead] text-white font-bold text-xs uppercase tracking-wide px-6 py-2.5 rounded-[4px] cursor-pointer disabled:opacity-60"
         >
-          Submit
+          {saving ? 'SAVING...' : 'SAVE PAYMENT'}
         </button>
       }
     >
@@ -1133,10 +1241,13 @@ function AddOtherChargesModal({
     setAmount('');
   };
 
+  const [saving, setSaving] = useState(false);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     if (!siteId) {
-      alert('Please select a Site.');
+      showTopToast('warning', 'Please select a Party.');
       return;
     }
     let finalCharges = [...charges];
@@ -1150,18 +1261,23 @@ function AddOtherChargesModal({
       ];
     }
     if (finalCharges.length === 0) {
-      alert('Please add at least one charge.');
+      showTopToast('warning', 'Please add at least one charge.');
       return;
     }
-    await onSubmit('/api/company/other-charges/batch', 'POST', {
-      siteId: Number(siteId),
-      charges: finalCharges.map((c) => ({
-        chargeType: c.chargeType,
-        chargeTitle: c.chargeTitle,
-        amount: c.amount,
-        gstPercent: 0,
-      })),
-    });
+    setSaving(true);
+    try {
+      await onSubmit('/api/company/other-charges/batch', 'POST', {
+        siteId: Number(siteId),
+        charges: finalCharges.map((c) => ({
+          chargeType: c.chargeType,
+          chargeTitle: c.chargeTitle,
+          amount: c.amount,
+          gstPercent: 0,
+        })),
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -1173,9 +1289,10 @@ function AddOtherChargesModal({
         <button
           type="submit"
           form="other-charges-form"
-          className="bg-[#314d67] hover:bg-[#24394d] text-white font-semibold text-sm px-6 py-2 rounded-[4px] cursor-pointer"
+          disabled={saving}
+          className="bg-[#1261d4] hover:bg-[#0e4ead] text-white font-bold text-xs uppercase tracking-wide px-6 py-2.5 rounded-[4px] cursor-pointer disabled:opacity-60"
         >
-          Submit
+          {saving ? 'SAVING...' : 'SAVE CHARGES'}
         </button>
       }
     >
@@ -1312,22 +1429,30 @@ function CreateBillModal({
     }
   }, [selectedSite, settings?.defaultGstPercent]);
 
+  const [saving, setSaving] = useState(false);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     if (!siteId) {
-      alert('Please select a Site.');
+      showTopToast('warning', 'Please select a Party.');
       return;
     }
-    await onSubmit('/api/company/invoices', 'POST', {
-      siteId: Number(siteId),
-      customInvoiceNumber: invoiceNo.trim() || null,
-      billDurationMode: billDuration,
-      billingFrom: billDuration === 'DATE_RANGE' ? startDate : monthStartDate(),
-      billingTo: billDuration === 'DATE_RANGE' ? endDate : (invoiceDate ? invoiceDate.slice(0, 10) : todayDate()),
-      baseAmount: baseAmount ? Number(baseAmount) : null,
-      discountAmount: Number(discount || 0),
-      gstPercent: Number(gstPercent || 0),
-    });
+    setSaving(true);
+    try {
+      await onSubmit('/api/company/invoices', 'POST', {
+        siteId: Number(siteId),
+        customInvoiceNumber: invoiceNo.trim() || null,
+        billDurationMode: billDuration,
+        billingFrom: billDuration === 'DATE_RANGE' ? startDate : monthStartDate(),
+        billingTo: billDuration === 'DATE_RANGE' ? endDate : (invoiceDate ? invoiceDate.slice(0, 10) : todayDate()),
+        baseAmount: baseAmount ? Number(baseAmount) : null,
+        discountAmount: Number(discount || 0),
+        gstPercent: Number(gstPercent || 0),
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -1339,9 +1464,10 @@ function CreateBillModal({
         <button
           type="submit"
           form="create-bill-form"
-          className="bg-[#314d67] hover:bg-[#24394d] text-white font-semibold text-sm px-6 py-2 rounded-[4px] cursor-pointer"
+          disabled={saving}
+          className="bg-[#1261d4] hover:bg-[#0e4ead] text-white font-bold text-xs uppercase tracking-wide px-6 py-2.5 rounded-[4px] cursor-pointer disabled:opacity-60"
         >
-          Submit
+          {saving ? 'SAVING...' : 'SAVE BILL'}
         </button>
       }
     >

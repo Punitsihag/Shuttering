@@ -760,25 +760,46 @@ export default function DashboardPage() {
     }
   };
 
+  const upperRowHelper = (row) =>
+    row && row.itemName != null
+      ? {
+          ...row,
+          itemName: String(row.itemName).toUpperCase(),
+          ...(row.itemSize != null ? { itemSize: String(row.itemSize).toUpperCase() } : {}),
+        }
+      : row;
+
+  const refreshEndpoints = async (keys = []) => {
+    const unique = new Set(keys);
+    const jobs = [];
+    const run = (path, setter, mapper) => {
+      jobs.push(
+        apiRequest(path)
+          .then((data) => {
+            if (Array.isArray(data)) setter(mapper ? data.map(mapper) : data);
+          })
+          .catch(() => {})
+      );
+    };
+    if (unique.has('inventory')) run('/api/company/inventory', setInventory, upperRowHelper);
+    if (unique.has('categories')) run('/api/company/item-categories', setItemCategories);
+    if (unique.has('parties')) run('/api/company/parties', setParties);
+    if (unique.has('vendors')) run('/api/company/vendors', setVendors);
+    if (unique.has('sites')) run('/api/company/sites', setSites);
+    if (unique.has('challans')) run('/api/company/challans', setChallans, upperRowHelper);
+    if (unique.has('stock-tx')) run('/api/company/stock-transactions', setStockTransactions, upperRowHelper);
+    if (unique.has('payments')) run('/api/company/payments', setPayments);
+    if (unique.has('invoices')) run('/api/company/invoices', setInvoices);
+    if (unique.has('other-charges')) run('/api/company/other-charges', setOtherCharges);
+    if (unique.has('sale-invoices')) run('/api/company/sale-invoices', setSaleInvoices, upperRowHelper);
+    if (unique.has('quotations')) run('/api/company/quotations', setQuotations);
+    if (unique.has('agreements')) run('/api/company/agreements', setAgreements);
+    if (unique.has('table-configs')) run('/api/company/table-configurations', setTableConfigs);
+    await Promise.all(jobs);
+  };
+
   const refreshInventoryOnly = async () => {
-    const upperItem = (row) =>
-      row && row.itemName != null
-        ? {
-            ...row,
-            itemName: String(row.itemName).toUpperCase(),
-            ...(row.itemSize != null ? { itemSize: String(row.itemSize).toUpperCase() } : {}),
-          }
-        : row;
-    try {
-      const [invRes, catsRes] = await Promise.all([
-        apiRequest('/api/company/inventory'),
-        apiRequest('/api/company/item-categories'),
-      ]);
-      setInventory((invRes || []).map(upperItem));
-      setItemCategories(catsRes || []);
-    } catch {
-      // Fallback silently if offline
-    }
+    await refreshEndpoints(['inventory', 'categories']);
   };
 
   const handleModalSubmit = async (url, method, body) => {
@@ -788,25 +809,69 @@ export default function DashboardPage() {
         : { method, body: JSON.stringify(body) };
       const res = await apiRequest(url, opts);
 
-      const upperRow = (row) =>
-        row && row.itemName != null
-          ? {
-              ...row,
-              itemName: String(row.itemName).toUpperCase(),
-              ...(row.itemSize != null ? { itemSize: String(row.itemSize).toUpperCase() } : {}),
-            }
-          : row;
-
       const isInvWrite = url.startsWith('/api/company/inventory');
       const isCatWrite = url.startsWith('/api/company/item-categories');
+      const isPartyWrite = url.startsWith('/api/company/parties');
+      const isVendorWrite = url.startsWith('/api/company/vendors');
+      const isSiteWrite = url.startsWith('/api/company/sites');
+      const isChallanWrite = url.startsWith('/api/company/challans') || url.startsWith('/api/company/site-transfer');
+      const isStockTxWrite = url.startsWith('/api/company/stock-transactions');
+      const isBillingWrite =
+        url.startsWith('/api/company/payments') ||
+        url.startsWith('/api/company/invoices') ||
+        url.startsWith('/api/company/other-charges');
+      const isSaleWrite = url.startsWith('/api/company/sale-invoices');
+      const isQuotationWrite = url.startsWith('/api/company/quotations');
+      const isAgreementWrite = url.startsWith('/api/company/agreements');
+      const isTableCfgWrite = url.startsWith('/api/company/table-configurations');
 
-      if (isInvWrite && method === 'PUT' && res?.id) {
-        const updated = upperRow(res);
-        setInventory((prev) => prev.map((it) => (it.id === updated.id ? { ...it, ...updated } : it)));
-      } else if (isInvWrite && method === 'POST' && Array.isArray(res)) {
-        setInventory((prev) => [...prev, ...res.map(upperRow)]);
-      } else if (isInvWrite && method === 'POST' && res?.id) {
-        setInventory((prev) => [...prev, upperRow(res)]);
+      const idMatch = String(url || '').match(/\/(\d+)(?:\?|$)/);
+      const targetId = idMatch ? Number(idMatch[1]) : null;
+
+      // Instant optimistic local state updates so UI reflects changes immediately
+      if (isInvWrite) {
+        if (method === 'DELETE' && targetId != null) {
+          setInventory((prev) => prev.filter((it) => it.id !== targetId));
+        } else if (method === 'PUT' && res?.id) {
+          const updated = upperRowHelper(res);
+          setInventory((prev) => prev.map((it) => (it.id === updated.id ? { ...it, ...updated } : it)));
+        } else if (method === 'POST' && Array.isArray(res)) {
+          setInventory((prev) => [...prev, ...res.map(upperRowHelper)]);
+        } else if (method === 'POST' && res?.id) {
+          setInventory((prev) => [...prev, upperRowHelper(res)]);
+        }
+      } else if (isPartyWrite) {
+        if (method === 'DELETE' && targetId != null) {
+          setParties((prev) => prev.filter((p) => p.id !== targetId));
+        } else if (method === 'PUT' && res?.id) {
+          setParties((prev) => prev.map((p) => (p.id === res.id ? { ...p, ...res } : p)));
+        } else if (method === 'POST' && res?.id) {
+          setParties((prev) => [{ ...res, active: res.active !== false }, ...prev]);
+        }
+      } else if (isVendorWrite) {
+        if (method === 'DELETE' && targetId != null) {
+          setVendors((prev) => prev.filter((v) => v.id !== targetId));
+        } else if (method === 'PUT' && res?.id) {
+          setVendors((prev) => prev.map((v) => (v.id === res.id ? { ...v, ...res } : v)));
+        } else if (method === 'POST' && res?.id) {
+          setVendors((prev) => [{ ...res, active: res.active !== false }, ...prev]);
+        }
+      } else if (isSiteWrite) {
+        if (method === 'DELETE' && targetId != null) {
+          setSites((prev) => prev.filter((s) => s.id !== targetId));
+        } else if (method === 'PUT' && res?.id) {
+          setSites((prev) => prev.map((s) => (s.id === res.id ? { ...s, ...res } : s)));
+        } else if (method === 'POST' && res?.id) {
+          setSites((prev) => [res, ...prev]);
+        }
+      } else if (isChallanWrite) {
+        if (method === 'DELETE' && targetId != null) {
+          setChallans((prev) => prev.filter((c) => c.id !== targetId));
+        } else if (method === 'POST' && Array.isArray(res)) {
+          setChallans((prev) => [...res.map(upperRowHelper), ...prev]);
+        } else if (method === 'POST' && res?.id) {
+          setChallans((prev) => [upperRowHelper(res), ...prev]);
+        }
       }
 
       setModalType(null);
@@ -819,30 +884,89 @@ export default function DashboardPage() {
       setSizingCategory(null);
       setEditingItem(null);
 
-      const label =
-        isInvWrite
-          ? method === 'PUT'
-            ? 'Item updated successfully!'
-            : method === 'DELETE'
-            ? 'Item deleted successfully!'
-            : 'Item saved successfully!'
-          : isCatWrite
-          ? method === 'PUT'
-            ? 'Category updated successfully!'
-            : 'Category saved successfully!'
-          : method === 'PUT'
-          ? 'Updated successfully!'
+      // Specific on-screen confirmation message
+      const itemLabel = body?.itemName || res?.itemName || '';
+      const nameLabel = body?.name || res?.name || '';
+      const challanNoLabel =
+        body?.challanNumber ||
+        (Array.isArray(res) ? res[0]?.challanNumber : res?.challanNumber) ||
+        '';
+      const label = isInvWrite
+        ? method === 'PUT'
+          ? `Item ${itemLabel ? `"${itemLabel}" ` : ''}updated!`
           : method === 'DELETE'
-          ? 'Deleted successfully!'
-          : 'Saved successfully!';
+          ? 'Item deleted!'
+          : `Item ${itemLabel ? `"${itemLabel}" ` : ''}added & saved!`
+        : isCatWrite
+        ? method === 'PUT'
+          ? 'Category updated!'
+          : 'Category added & saved!'
+        : isPartyWrite
+        ? method === 'PUT'
+          ? `Party ${nameLabel ? `"${nameLabel}" ` : ''}updated!`
+          : method === 'DELETE'
+          ? 'Party deleted!'
+          : `Party ${nameLabel ? `"${nameLabel}" ` : ''}added & saved!`
+        : isVendorWrite
+        ? method === 'PUT'
+          ? `Vendor ${nameLabel ? `"${nameLabel}" ` : ''}updated!`
+          : method === 'DELETE'
+          ? 'Vendor deleted!'
+          : `Vendor ${nameLabel ? `"${nameLabel}" ` : ''}added & saved!`
+        : isSiteWrite
+        ? method === 'PUT'
+          ? 'Site updated!'
+          : method === 'DELETE'
+          ? 'Site deleted!'
+          : `Site ${body?.siteName ? `"${body.siteName}" ` : ''}added & saved!`
+        : isChallanWrite
+        ? method === 'DELETE'
+          ? 'Challan deleted!'
+          : url.includes('site-transfer')
+          ? 'Site transfer saved!'
+          : `Challan ${challanNoLabel ? `${challanNoLabel} ` : ''}saved!`
+        : isBillingWrite
+        ? url.includes('payments')
+          ? 'Payment saved!'
+          : url.includes('invoices')
+          ? 'Invoice saved!'
+          : 'Charge saved!'
+        : isSaleWrite
+        ? 'Sale invoice saved!'
+        : method === 'PUT'
+        ? 'Updated successfully!'
+        : method === 'DELETE'
+        ? 'Deleted successfully!'
+        : 'Saved successfully!';
       showTopToast('success', label);
 
+      // Targeted background refresh (1–4 calls instead of all 17!)
       if (isInvWrite || isCatWrite) {
-        // Fast targeted refresh in background so UI responds instantly
-        refreshInventoryOnly();
+        refreshEndpoints(['inventory', 'categories']);
+      } else if (isPartyWrite) {
+        refreshEndpoints(['parties']);
+      } else if (isVendorWrite) {
+        refreshEndpoints(['vendors']);
+      } else if (isSiteWrite) {
+        refreshEndpoints(['sites']);
+      } else if (isChallanWrite) {
+        refreshEndpoints(['challans', 'inventory', 'sites']);
+      } else if (isStockTxWrite) {
+        refreshEndpoints(['stock-tx', 'inventory']);
+      } else if (isBillingWrite) {
+        refreshEndpoints(['payments', 'invoices', 'other-charges', 'sites']);
+      } else if (isSaleWrite) {
+        refreshEndpoints(['sale-invoices', 'inventory']);
+      } else if (isQuotationWrite) {
+        refreshEndpoints(['quotations']);
+      } else if (isAgreementWrite) {
+        refreshEndpoints(['agreements']);
+      } else if (isTableCfgWrite) {
+        refreshEndpoints(['table-configs']);
       } else {
         loadAll({ silent: true });
       }
+
       if (REPORT_VIEWS.has(activeView)) {
         loadReports();
       }
@@ -906,9 +1030,11 @@ export default function DashboardPage() {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });
-      await loadAll();
+      setSites((prev) => prev.map((s) => (s.id === siteId ? { ...s, status } : s)));
+      showTopToast('success', `Site status updated to ${status}.`);
+      refreshEndpoints(['sites']);
     } catch (err) {
-      alert(err.message);
+      showTopToast('error', err.message || 'Failed to update site status.');
     }
   };
 
@@ -1331,7 +1457,7 @@ export default function DashboardPage() {
                   inventory={inventory}
                   settings={settings}
                   onBack={() => setActiveView('vendors')}
-                  onInventoryChanged={loadAll}
+                  onInventoryChanged={() => refreshEndpoints(['inventory', 'vendors'])}
                 />
               )}
 
@@ -1500,7 +1626,7 @@ export default function DashboardPage() {
                       alert(err.message);
                     }
                   } : undefined}
-                  onInventoryChanged={loadAll}
+                  onInventoryChanged={() => refreshEndpoints(['inventory', 'vendors'])}
                 />
               )}
 
@@ -1513,7 +1639,7 @@ export default function DashboardPage() {
                   onBack={() => setActiveView('sites')}
                   onOpenDailySheet={() => setActiveView('daily-godown-stock')}
                   onOpenProduction={() => setActiveView('production-log')}
-                  onInventoryChanged={loadAll}
+                  onInventoryChanged={() => refreshEndpoints(['inventory', 'vendors'])}
                   onOpenAddStock={(itemId = '') => {
                     setPreselectedItemId(itemId);
                     setInvModal('stock-qty');
@@ -2060,7 +2186,7 @@ export default function DashboardPage() {
             settings={settings}
             preselectedSiteId={preselectedSiteId}
             onClose={() => setModalType(null)}
-            onRefreshData={loadAll}
+            onRefreshData={() => refreshEndpoints(['sites', 'parties', 'inventory', 'challans'])}
             onQuickAddSite={() => {
               setModalType(null);
               setSpModal('open-site');

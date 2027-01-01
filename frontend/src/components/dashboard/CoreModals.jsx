@@ -169,6 +169,18 @@ export function CoreActionModal({
     gstPercent: 18,
   });
 
+  const [saving, setSaving] = useState(false);
+
+  const runSave = async (url, method, payload) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await onSubmit(url, method, payload);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (!modalType) return null;
 
   const titles = {
@@ -197,7 +209,7 @@ export function CoreActionModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onSubmit('/api/company/sites', 'POST', siteForm);
+            runSave('/api/company/sites', 'POST', siteForm);
           }}
           className="space-y-3"
         >
@@ -212,7 +224,7 @@ export function CoreActionModal({
             </select>
           </div>
           <input type="text" placeholder="Phone" value={siteForm.phone} onChange={(e) => setSiteForm({ ...siteForm, phone: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
-          <button type="submit" className="w-full bg-[#4CAF50] text-white font-bold py-2.5 rounded text-sm cursor-pointer">Create Site</button>
+          <button type="submit" disabled={saving} className="w-full bg-[#4CAF50] text-white font-bold py-2.5 rounded text-sm cursor-pointer disabled:opacity-60">{saving ? 'SAVING...' : 'Create Site'}</button>
         </form>
       )}
 
@@ -220,7 +232,7 @@ export function CoreActionModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onSubmit('/api/company/parties', 'POST', partyForm);
+            runSave('/api/company/parties', 'POST', partyForm);
           }}
           className="space-y-3"
         >
@@ -237,7 +249,7 @@ export function CoreActionModal({
             <input type="text" placeholder="City" value={partyForm.city} onChange={(e) => setPartyForm({ ...partyForm, city: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
             <input type="text" placeholder="State" value={partyForm.state} onChange={(e) => setPartyForm({ ...partyForm, state: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
           </div>
-          <button type="submit" className="w-full bg-[#4CAF50] text-white font-bold py-2.5 rounded text-sm cursor-pointer">Save Party</button>
+          <button type="submit" disabled={saving} className="w-full bg-[#4CAF50] text-white font-bold py-2.5 rounded text-sm cursor-pointer disabled:opacity-60">{saving ? 'SAVING...' : 'Save Party'}</button>
         </form>
       )}
 
@@ -245,7 +257,7 @@ export function CoreActionModal({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            onSubmit('/api/company/vendors', 'POST', vendorForm);
+            runSave('/api/company/vendors', 'POST', vendorForm);
           }}
           className="space-y-3"
         >
@@ -253,7 +265,7 @@ export function CoreActionModal({
           <input type="text" placeholder="Phone" value={vendorForm.phone} onChange={(e) => setVendorForm({ ...vendorForm, phone: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
           <input type="text" placeholder="GSTIN" value={vendorForm.gstin} onChange={(e) => setVendorForm({ ...vendorForm, gstin: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
           <input type="text" placeholder="Address" value={vendorForm.address} onChange={(e) => setVendorForm({ ...vendorForm, address: e.target.value })} className="w-full px-3 py-2 border rounded text-sm" />
-          <button type="submit" className="w-full bg-[#1e3a8a] text-white font-bold py-2.5 rounded text-sm cursor-pointer">Save Vendor</button>
+          <button type="submit" disabled={saving} className="w-full bg-[#1e3a8a] text-white font-bold py-2.5 rounded text-sm cursor-pointer disabled:opacity-60">{saving ? 'SAVING...' : 'Save Vendor'}</button>
         </form>
       )}
 
@@ -309,7 +321,7 @@ export function CoreActionModal({
               showTopToast('error', `Duplicate item: "${candidate}" already exists in Stock Sheet / Godown.`);
               return;
             }
-            onSubmit('/api/company/inventory', 'POST', {
+            runSave('/api/company/inventory', 'POST', {
               ...stockForm,
               itemName: candidate,
               availableQty: Number(stockForm.availableQty),
@@ -345,7 +357,7 @@ export function CoreActionModal({
               <input type="number" step="1" value={stockForm.unitValue} onChange={(e) => setStockForm({ ...stockForm, unitValue: e.target.value })} className="w-full px-2.5 py-2 border rounded text-sm" />
             </div>
           </div>
-          <button type="submit" className="w-full bg-[#4CAF50] text-white font-bold py-2.5 rounded text-sm cursor-pointer">Save Stock Item</button>
+          <button type="submit" disabled={saving} className="w-full bg-[#4CAF50] text-white font-bold py-2.5 rounded text-sm cursor-pointer disabled:opacity-60">{saving ? 'SAVING...' : 'Save Stock Item'}</button>
         </form>
       )}
 
