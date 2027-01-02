@@ -1001,7 +1001,9 @@ export default function SupervisorParchaView({
     ])
       .then(([pList, sList]) => {
         if (!active) return;
-        const normP = Array.isArray(pList) ? pList : [];
+        const serverRows = Array.isArray(pList) ? pList : [];
+        const cachedLocal = loadLocalJson(pKey, []).filter((x) => String(x?.id || '').startsWith('local-'));
+        const normP = cachedLocal.length > 0 ? [...cachedLocal, ...serverRows] : serverRows;
         const normS = Array.isArray(sList) && sList.length > 0
           ? sList
           : DEFAULT_SUPERVISORS.map((name, i) => ({ id: `def-${i}`, name }));
@@ -1185,7 +1187,7 @@ export default function SupervisorParchaView({
 
     setSaving(true);
     try {
-      if (localMode) {
+      if (localMode || (editingId != null && String(editingId).startsWith('local-'))) {
         const now = new Date().toISOString();
         const totalQuantity = cleanItems.reduce((sum, x) => sum + Number(x.qty || 0), 0);
         const hasDamageOrShort = cleanItems.some(isDamageOrShortItem);
@@ -1246,7 +1248,7 @@ export default function SupervisorParchaView({
     if (!canDelete) return;
     if (!window.confirm(`Delete Supervisor Parcha (Challan: ${p.challanNo || '—'}, Date: ${p.parchaDate})?`)) return;
     try {
-      if (!localMode) {
+      if (!localMode && !String(p.id || '').startsWith('local-')) {
         await apiRequest(`/api/company/supervisor-parchas/${p.id}`, { method: 'DELETE' });
       }
       const next = parchas.filter((x) => x.id !== p.id);

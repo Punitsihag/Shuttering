@@ -154,11 +154,16 @@ public class SupervisorParchaController {
         }
     }
 
-    private List<ParchaItemDto> readItemsJson(String json) {
+    private List<ParchaItemDto> readItemsJson(String json, Long parchaId) {
         if (json == null || json.isBlank()) return List.of();
         try {
             return objectMapper.readValue(json, new TypeReference<List<ParchaItemDto>>() {});
         } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(SupervisorParchaController.class)
+                    .warn("Failed to parse itemsJson for SupervisorParcha id={} (len={}, preview={}): {}",
+                            parchaId, json.length(),
+                            json.length() > 40 ? json.substring(0, 40) : json,
+                            ex.getMessage());
             return List.of();
         }
     }
@@ -178,7 +183,7 @@ public class SupervisorParchaController {
     }
 
     private SupervisorParchaDto toDto(SupervisorParcha p) {
-        List<ParchaItemDto> items = readItemsJson(p.getItemsJson());
+        List<ParchaItemDto> items = readItemsJson(p.getItemsJson(), p.getId());
         return new SupervisorParchaDto(
                 p.getId(),
                 p.getParchaDate(),

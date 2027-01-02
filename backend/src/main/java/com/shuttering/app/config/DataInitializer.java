@@ -104,9 +104,50 @@ public class DataInitializer implements CommandLineRunner {
                 if (!types.isEmpty() && "oid".equalsIgnoreCase(types.get(0))) {
                     jdbcTemplate.execute(
                             "ALTER TABLE supervisor_parchas ALTER COLUMN " + col +
-                                    " TYPE text USING (CASE WHEN " + col + " IS NULL THEN NULL ELSE convert_from(lo_get(" + col + "), 'UTF8') END)"
+                                    " TYPE text USING (CASE WHEN " + col + " IS NULL THEN NULL " +
+                                    "WHEN EXISTS (SELECT 1 FROM pg_largeobject_metadata m WHERE m.oid = " + col + ") " +
+                                    "THEN convert_from(lo_get(" + col + "), 'UTF8') ELSE NULL END)"
                     );
                     log.info("Migrated supervisor_parchas.{} from oid to text.", col);
+                } else if (!types.isEmpty()) {
+                    // Legacy @Lob + columnDefinition="TEXT" can leave numeric OID strings in a TEXT column
+                    // while the actual JSON / base64 image data lives in pg_largeobject.
+                    List<java.util.Map<String, Object>> lobRows = jdbcTemplate.queryForList(
+                            "SELECT id, " + col + " AS val FROM supervisor_parchas WHERE " + col + " ~ '^[0-9]+$'"
+                    );
+                    int recovered = 0;
+                    for (java.util.Map<String, Object> row : lobRows) {
+                        Object idObj = row.get("id");
+                        String oidStr = row.get("val") != null ? row.get("val").toString().trim() : "";
+                        if (idObj == null || oidStr.isEmpty()) continue;
+                        try {
+                            Integer exists = jdbcTemplate.queryForObject(
+                                    "SELECT COUNT(*) FROM pg_largeobject_metadata WHERE oid = CAST(? AS oid)",
+                                    Integer.class,
+                                    oidStr
+                            );
+                            if (exists != null && exists > 0) {
+                                String restored = jdbcTemplate.queryForObject(
+                                        "SELECT convert_from(lo_get(CAST(? AS oid)), 'UTF8')",
+                                        String.class,
+                                        oidStr
+                                );
+                                if (restored != null) {
+                                    jdbcTemplate.update(
+                                            "UPDATE supervisor_parchas SET " + col + " = ? WHERE id = ?",
+                                            restored,
+                                            ((Number) idObj).longValue()
+                                    );
+                                    recovered++;
+                                }
+                            }
+                        } catch (Exception rowEx) {
+                            log.warn("Could not restore supervisor_parchas.{} for row id={}: {}", col, idObj, rowEx.getMessage());
+                        }
+                    }
+                    if (recovered > 0) {
+                        log.info("Recovered {} legacy LOB value(s) in supervisor_parchas.{} from pg_largeobject.", recovered, col);
+                    }
                 }
             } catch (Exception ex) {
                 log.warn("Could not migrate supervisor_parchas.{} from oid to text: {}", col, ex.getMessage());
