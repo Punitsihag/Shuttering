@@ -47,6 +47,7 @@ const PartyBalanceSheetView = lazy(() => import('../components/dashboard/PartyBa
 const VendorBalanceSheetView = lazy(() => import('../components/dashboard/VendorBalanceSheetView'));
 const KachaChallanView = lazy(() => import('../components/dashboard/KachaChallanView'));
 const SupervisorParchaView = lazy(() => import('../components/dashboard/SupervisorParchaView'));
+const SecurityGateRegisterView = lazy(() => import('../components/dashboard/SecurityGateRegisterView'));
 const DailyGodownStockView = lazy(() =>
   import('../components/dashboard/DailyGodownStockView').then((m) => ({ default: m.DailyGodownStockView }))
 );
@@ -551,6 +552,7 @@ export default function DashboardPage() {
       'party-balance-sheet',
       'kacha-challan',
       'supervisor-parcha',
+      'security-gate-register',
       'master-data',
       'stock-transactions',
       'business-profile',
@@ -2124,6 +2126,16 @@ export default function DashboardPage() {
                 <SupervisorParchaView
                   user={user}
                   inventory={inventory}
+                  challans={challans}
+                  parties={parties}
+                  onBack={() => setActiveView('dashboard')}
+                />
+              )}
+
+              {/* 9D. SECURITY GATE REGISTER (Isolated Vehicle Entry/Exit Register — Skywinn_Security_Gate_Register.xlsx) */}
+              {activeView === 'security-gate-register' && (
+                <SecurityGateRegisterView
+                  user={user}
                   challans={challans}
                   parties={parties}
                   onBack={() => setActiveView('dashboard')}

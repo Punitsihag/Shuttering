@@ -137,17 +137,25 @@ export default function HomePage() {
               href={appStoreUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full sm:w-auto min-w-[200px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-[#01276B] font-extrabold text-[14px] px-7 py-3.5 rounded-xl transition shadow-md"
+              className="w-full sm:w-auto min-w-[220px] inline-flex items-center justify-center gap-2.5 bg-white hover:bg-slate-100 text-[#01276B] font-extrabold px-6 py-2.5 rounded-xl transition shadow-md"
             >
               <AppleIcon size={20} color="#01276B" />
-              IPHONE APP (iOS)
+              <span className="flex flex-col items-start leading-tight text-left">
+                <span className="text-[14px]">IPHONE APP (iOS)</span>
+                <span className="text-[10.5px] font-semibold text-slate-500">Direct App Download</span>
+              </span>
             </a>
           ) : (
             <InstallAppButton
               platform="ios"
-              label="IPHONE APP (iOS)"
-              iconSize={17}
-              className="w-full sm:w-auto min-w-[200px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-[#01276B] font-extrabold text-[14px] px-7 py-3.5 rounded-xl transition shadow-md cursor-pointer"
+              label={
+                <span className="flex flex-col items-start leading-tight text-left">
+                  <span className="text-[14px]">IPHONE APP (iOS)</span>
+                  <span className="text-[10.5px] font-semibold text-slate-500">Direct Free Safari Link</span>
+                </span>
+              }
+              iconSize={18}
+              className="w-full sm:w-auto min-w-[220px] inline-flex items-center justify-center gap-2.5 bg-white hover:bg-slate-100 text-[#01276B] font-extrabold px-6 py-2.5 rounded-xl transition shadow-md cursor-pointer"
             />
           )}
         </div>

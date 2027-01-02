@@ -393,30 +393,65 @@ export default function InstallAppPrompt() {
                 </div>
               )}
 
-              {/* Option B: iPhone / iPad Free Permanent Install */}
+              {/* Option B: iPhone / iPad Free Direct App Link & Safari Install */}
               {focusPlatform !== 'android' && (
-                <div className="border-2 border-blue-200 rounded-xl p-3.5 space-y-2 bg-blue-50/50">
+                <div className="border-2 border-blue-200 rounded-xl p-3.5 space-y-2.5 bg-blue-50/50">
                   <div className="font-extrabold text-[#01276B] text-xs flex items-center gap-1.5">
                     <Smartphone size={14} />
-                    iPhone / iPad App (iOS — Free Install via Safari)
+                    iPhone / iPad App (iOS — Direct Free App Link)
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-snug">
-                    Apple blocks free website <code>.ipa</code> downloads without a paid $99/yr
-                    developer account. Install permanently &amp; free via Safari:
+                  <p className="text-[11px] text-slate-700 leading-snug">
+                    Tap the button below to open or share the <strong>SKYWINN iPhone App</strong>{' '}
+                    link in <strong>Safari</strong>, then choose <strong>Add to Home Screen</strong>{' '}
+                    for a free, permanent full-screen app that auto-updates with every website change.
                   </p>
-                  <ol className="list-decimal list-inside space-y-1.5 text-[11.5px] leading-snug">
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <a
+                      href={typeof window !== 'undefined' ? window.location.origin : 'https://shuttering-cyan.vercel.app'}
+                      className="flex-1 py-2.5 px-3 rounded-lg bg-[#01276B] hover:bg-[#021e54] text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm"
+                    >
+                      <Download size={14} />
+                      Open iPhone App Link
+                    </a>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const url = typeof window !== 'undefined'
+                          ? `${window.location.origin}/login`
+                          : 'https://shuttering-cyan.vercel.app/login';
+                        if (typeof navigator !== 'undefined' && navigator.share) {
+                          try {
+                            await navigator.share({
+                              title: 'SKYWINN App',
+                              text: 'Open in Safari and tap Add to Home Screen to install SKYWINN App.',
+                              url,
+                            });
+                            return;
+                          } catch {
+                            // user cancelled or share unavailable; fall back to copy
+                          }
+                        }
+                        await handleCopyUrl();
+                      }}
+                      className="py-2.5 px-3 rounded-lg bg-white hover:bg-blue-100 text-[#01276B] border border-blue-300 font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {copied ? <Check size={13} /> : <Share size={13} />}
+                      {copied ? 'Link Copied!' : 'Share / Copy Link'}
+                    </button>
+                  </div>
+                  <ol className="list-decimal list-inside space-y-1 text-[11px] leading-snug text-slate-700 pt-1">
                     <li>
-                      Open this website in <strong>Safari</strong> on iPhone / iPad.
+                      Open this link in <strong>Safari</strong> on iPhone / iPad.
                     </li>
                     <li>
-                      Tap the{' '}
+                      Tap{' '}
                       <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-100 font-bold text-[#01276B]">
                         <Share size={11} /> Share
                       </span>{' '}
-                      button at the bottom bar.
+                      at the bottom bar.
                     </li>
                     <li>
-                      Scroll down and tap{' '}
+                      Tap{' '}
                       <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-200 font-bold text-slate-900">
                         <PlusSquare size={11} /> Add to Home Screen
                       </span>{' '}

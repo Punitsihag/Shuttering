@@ -59,6 +59,12 @@ public class TaskPermissionService {
     public static final String SUPERVISOR_PARCHA_SUPERVISORS = "SUPERVISOR_PARCHA_SUPERVISORS";
     public static final String SUPERVISOR_PARCHA_DOWNLOAD_IMAGE = "SUPERVISOR_PARCHA_DOWNLOAD_IMAGE";
     public static final String SUPERVISOR_PARCHA_ALL_ACCESS = "SUPERVISOR_PARCHA_ALL_ACCESS";
+    public static final String SECURITY_GATE_VIEW = "SECURITY_GATE_VIEW";
+    public static final String SECURITY_GATE_ADD = "SECURITY_GATE_ADD";
+    public static final String SECURITY_GATE_EDIT = "SECURITY_GATE_EDIT";
+    public static final String SECURITY_GATE_DELETE = "SECURITY_GATE_DELETE";
+    public static final String SECURITY_GATE_MANAGE = "SECURITY_GATE_MANAGE";
+    public static final String SECURITY_GATE_DOWNLOAD_IMAGE = "SECURITY_GATE_DOWNLOAD_IMAGE";
     public static final String SITE_TRANSFER = "SITE_TRANSFER";
     public static final String INVENTORY_VIEW = "INVENTORY_VIEW";
     public static final String INVENTORY_ADD = "INVENTORY_ADD";
@@ -143,6 +149,12 @@ public class TaskPermissionService {
             new TaskDefinitionDto(SUPERVISOR_PARCHA_SUPERVISORS, "Manage Supervisor Names (Owner Default)", "Challans & Transfers", "Add or remove supervisor names in Supervisor Parcha dropdown"),
             new TaskDefinitionDto(SUPERVISOR_PARCHA_DOWNLOAD_IMAGE, "Download Damage/Short Images (Owner Default)", "Challans & Transfers", "Download uploaded damage/short photos and detail cards"),
             new TaskDefinitionDto(SUPERVISOR_PARCHA_ALL_ACCESS, "Edit/Delete All Supervisors' Parchas & Switch Name (Owner Default)", "Challans & Transfers", "Allow editing/deleting other supervisors' records and changing Supervisor Name"),
+            new TaskDefinitionDto(SECURITY_GATE_VIEW, "View Security Gate Register Tab", "Challans & Transfers", "View isolated Godown Security Gate Register"),
+            new TaskDefinitionDto(SECURITY_GATE_ADD, "Fill / Add Security Gate Entries", "Challans & Transfers", "Record vehicle entry (IN) and upload/capture photo"),
+            new TaskDefinitionDto(SECURITY_GATE_EDIT, "Edit / Mark Exit (OUT) Security Gate Entries", "Challans & Transfers", "Edit entry details, mark vehicle OUT, and upload exit photo"),
+            new TaskDefinitionDto(SECURITY_GATE_DELETE, "Delete Security Gate Entries", "Challans & Transfers", "Delete entries from Security Gate Register"),
+            new TaskDefinitionDto(SECURITY_GATE_MANAGE, "Fill / Edit / Delete Security Gate Register", "Challans & Transfers", "Legacy combined manage Security Gate Register"),
+            new TaskDefinitionDto(SECURITY_GATE_DOWNLOAD_IMAGE, "Download Security Gate Vehicle Images (Owner Default)", "Challans & Transfers", "Download IN/OUT vehicle photos and detail cards"),
             new TaskDefinitionDto(SITE_TRANSFER, "Site-to-Site Transfer", "Challans & Transfers", "Transfer rented stock between sites"),
 
             new TaskDefinitionDto(INVENTORY_VIEW, "View Godown Stock & History", "Inventory & Vendors", "View godown items, daily stock sheet, and stock transactions"),
@@ -193,7 +205,7 @@ public class TaskPermissionService {
     private static final Map<String, String> TASK_LABEL_MAP;
     private static final Set<String> VIEW_TASKS = Set.of(
             SITES_VIEW, PARTIES_VIEW, PARTY_BALANCE_VIEW, QUOTATIONS_VIEW, CHALLANS_VIEW, KACHA_CHALLAN_VIEW,
-            SUPERVISOR_PARCHA_VIEW,
+            SUPERVISOR_PARCHA_VIEW, SECURITY_GATE_VIEW,
             INVENTORY_VIEW, VENDOR_CHALLANS_VIEW, MASTER_DATA_VIEW,
             INVOICES_VIEW, PAYMENTS_VIEW, REPORTS_VIEW, GST_REPORTS
     );
@@ -356,6 +368,7 @@ public class TaskPermissionService {
                 m.put(SUPERVISOR_PARCHA_SUPERVISORS, false);
                 m.put(SUPERVISOR_PARCHA_DOWNLOAD_IMAGE, false);
                 m.put(SUPERVISOR_PARCHA_ALL_ACCESS, false);
+                m.put(SECURITY_GATE_DOWNLOAD_IMAGE, false);
                 yield m;
             }
             case "RESTRICTED" -> parseRestrictedStaffPermissions(restrictedJson);
@@ -417,6 +430,7 @@ public class TaskPermissionService {
             Map.entry(CHALLANS_RECEIVE, List.of(CHALLANS_RECEIVE_ADD, CHALLANS_RECEIVE_EDIT, CHALLANS_RECEIVE_DELETE)),
             Map.entry(KACHA_CHALLAN_MANAGE, List.of(KACHA_CHALLAN_ADD, KACHA_CHALLAN_EDIT, KACHA_CHALLAN_DELETE)),
             Map.entry(SUPERVISOR_PARCHA_MANAGE, List.of(SUPERVISOR_PARCHA_ADD, SUPERVISOR_PARCHA_EDIT, SUPERVISOR_PARCHA_DELETE)),
+            Map.entry(SECURITY_GATE_MANAGE, List.of(SECURITY_GATE_ADD, SECURITY_GATE_EDIT, SECURITY_GATE_DELETE)),
             Map.entry(INVENTORY_MANAGE, List.of(INVENTORY_ADD, INVENTORY_EDIT)),
             Map.entry(PRODUCTION_MANAGE, List.of(PRODUCTION_ADD, PRODUCTION_EDIT, PRODUCTION_DELETE)),
             Map.entry(VENDORS_MANAGE, List.of(VENDORS_ADD, VENDORS_EDIT, VENDORS_DELETE)),

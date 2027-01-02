@@ -1172,7 +1172,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
           t.key !== 'OWNER_FORCE_DELETE' &&
           t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
           t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
-          t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
+          t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS' &&
+          t.key !== 'SECURITY_GATE_DOWNLOAD_IMAGE'
       ).map((t) => t.key);
     } else if (u.permissionRole === 'ADMIN' && perms.length === 0) {
       perms = SUB_USER_TASKS.map((t) => t.key);
@@ -1205,7 +1206,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
         key !== 'OWNER_FORCE_DELETE' &&
         key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
         key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
-        key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
+        key !== 'SUPERVISOR_PARCHA_ALL_ACCESS' &&
+        key !== 'SECURITY_GATE_DOWNLOAD_IMAGE'
       );
     }
     return form.permissions.includes(key);
@@ -1227,7 +1229,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
             t.key !== 'OWNER_FORCE_DELETE' &&
             t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
             t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
-            t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
+            t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS' &&
+          t.key !== 'SECURITY_GATE_DOWNLOAD_IMAGE'
         ).map((t) => t.key);
       }
       const set = new Set(base);
@@ -1255,7 +1258,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
           t.key !== 'SETTINGS_MANAGE' &&
           t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
           t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
-            t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
+            t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS' &&
+          t.key !== 'SECURITY_GATE_DOWNLOAD_IMAGE'
       ).map((t) => t.key);
       setForm((f) => ({ ...f, permissionRole: 'RESTRICTED', permissions: syncLegacyParents(noDel) }));
     } else if (preset === 'EDITOR') {
@@ -1270,7 +1274,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
               t.key !== 'OWNER_FORCE_DELETE' &&
               t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
               t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
-            t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
+            t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS' &&
+          t.key !== 'SECURITY_GATE_DOWNLOAD_IMAGE'
           ).map((t) => t.key)
         ),
       }));

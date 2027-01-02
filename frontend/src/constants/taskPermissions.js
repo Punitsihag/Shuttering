@@ -49,6 +49,13 @@ export const TASK_DEFINITIONS = [
   { key: 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE', label: 'Download Damage/Short Images (Owner Default)', group: 'Challans & Transfers', description: 'Download uploaded damage/short photos and detail cards' },
   { key: 'SUPERVISOR_PARCHA_ALL_ACCESS', label: "Edit/Delete All Supervisors' Parchas & Switch Name (Owner Default)", group: 'Challans & Transfers', description: "Allow editing/deleting other supervisors' records and changing Supervisor Name" },
 
+  { key: 'SECURITY_GATE_VIEW', label: 'View Security Gate Register Tab', group: 'Challans & Transfers', description: 'View isolated Godown Security Gate Register' },
+  { key: 'SECURITY_GATE_ADD', label: 'Fill / Add Security Gate Entries', group: 'Challans & Transfers', description: 'Record vehicle entry (IN) and upload/capture photo' },
+  { key: 'SECURITY_GATE_EDIT', label: 'Edit / Mark Exit (OUT) Security Gate Entries', group: 'Challans & Transfers', description: 'Edit entry details, mark vehicle OUT, and upload exit photo' },
+  { key: 'SECURITY_GATE_DELETE', label: 'Delete Security Gate Entries', group: 'Challans & Transfers', description: 'Delete entries from Security Gate Register' },
+  { key: 'SECURITY_GATE_MANAGE', label: 'Security Gate Register (Full Manage)', group: 'Challans & Transfers', description: 'Legacy combined manage Security Gate Register', legacyParent: true },
+  { key: 'SECURITY_GATE_DOWNLOAD_IMAGE', label: 'Download Security Gate Vehicle Images (Owner Default)', group: 'Challans & Transfers', description: 'Download IN/OUT vehicle photos and detail cards' },
+
   // Inventory & Vendors
   { key: 'INVENTORY_VIEW', label: 'View Godown Stock & History', group: 'Inventory & Vendors', description: 'View godown items, daily stock sheet, and transactions' },
   { key: 'INVENTORY_ADD', label: 'Add Godown Items / Categories', group: 'Inventory & Vendors', description: 'Add new items and categories manually' },
@@ -114,6 +121,7 @@ export const PERMISSION_MATRIX_ROWS = [
   { label: 'Receive Challans (F5)', group: 'Challans & Transfers', view: 'CHALLANS_VIEW', add: 'CHALLANS_RECEIVE_ADD', edit: 'CHALLANS_RECEIVE_EDIT', del: 'CHALLANS_RECEIVE_DELETE', parent: 'CHALLANS_RECEIVE' },
   { label: 'Kacha Challans', group: 'Challans & Transfers', view: 'KACHA_CHALLAN_VIEW', add: 'KACHA_CHALLAN_ADD', edit: 'KACHA_CHALLAN_EDIT', del: 'KACHA_CHALLAN_DELETE', parent: 'KACHA_CHALLAN_MANAGE' },
   { label: 'Supervisor Parcha', group: 'Challans & Transfers', view: 'SUPERVISOR_PARCHA_VIEW', add: 'SUPERVISOR_PARCHA_ADD', edit: 'SUPERVISOR_PARCHA_EDIT', del: 'SUPERVISOR_PARCHA_DELETE', parent: 'SUPERVISOR_PARCHA_MANAGE' },
+  { label: 'Security Gate Register', group: 'Challans & Transfers', view: 'SECURITY_GATE_VIEW', add: 'SECURITY_GATE_ADD', edit: 'SECURITY_GATE_EDIT', del: 'SECURITY_GATE_DELETE', parent: 'SECURITY_GATE_MANAGE' },
 
   { label: 'Godown Items & Categories', group: 'Inventory & Vendors', view: 'INVENTORY_VIEW', add: 'INVENTORY_ADD', edit: 'INVENTORY_EDIT', del: 'GODOWN_ITEM_DELETE', parent: 'INVENTORY_MANAGE' },
   { label: 'Production Entries', group: 'Inventory & Vendors', view: null, add: 'PRODUCTION_ADD', edit: 'PRODUCTION_EDIT', del: 'PRODUCTION_DELETE', parent: 'PRODUCTION_MANAGE' },
@@ -174,6 +182,7 @@ export const VIEW_TASK_KEYS = new Set([
   'CHALLANS_VIEW',
   'KACHA_CHALLAN_VIEW',
   'SUPERVISOR_PARCHA_VIEW',
+  'SECURITY_GATE_VIEW',
   'INVENTORY_VIEW',
   'VENDOR_CHALLANS_VIEW',
   'MASTER_DATA_VIEW',
@@ -217,6 +226,7 @@ export const SIDEBAR_TASK_MAP = {
   'receiving-challans': 'CHALLANS_VIEW',
   'kacha-challan': 'KACHA_CHALLAN_VIEW',
   'supervisor-parcha': 'SUPERVISOR_PARCHA_VIEW',
+  'security-gate-register': 'SECURITY_GATE_VIEW',
   'invoice-register': 'INVOICES_VIEW',
   'payment-register': 'PAYMENTS_VIEW',
   'party-ledger': 'PAYMENTS_VIEW',
@@ -239,6 +249,7 @@ const OWNER_DEFAULT_KEYS = new Set([
   'SUPERVISOR_PARCHA_SUPERVISORS',
   'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE',
   'SUPERVISOR_PARCHA_ALL_ACCESS',
+  'SECURITY_GATE_DOWNLOAD_IMAGE',
 ]);
 
 export function hasTaskPermission(user, taskKey) {
