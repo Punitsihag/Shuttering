@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Laptop, Smartphone, Tablet } from 'lucide-react';
 import { useBranding } from '../context/BrandingContext';
+import { openInstallAppGuide } from './InstallAppPrompt';
 
 export default function PlatformsSection({
   subtitle = "Work seamlessly across all platforms. Manage your business from your computer, mobile app, or tablet - we've got you covered wherever you are.",
@@ -24,20 +25,22 @@ export default function PlatformsSection({
       title: 'Android App',
       description:
         variant === 'pricing'
-          ? 'Full-featured mobile app for Android'
-          : 'Full-featured mobile app for Android devices',
+          ? 'Install mobile app for Android'
+          : 'Install mobile app directly on Android phones',
       icon: Smartphone,
       color: '#4CAF50',
       bg: 'rgba(76, 175, 80, 0.12)',
-      href: playStoreUrl || '#',
+      href: playStoreUrl || null,
+      installAction: !playStoreUrl,
     },
     {
       title: variant === 'pricing' ? 'iOS App' : 'iPhone App',
-      description: 'Native app for iPhone and iPad',
+      description: 'Install app directly on iPhone and iPad',
       icon: Smartphone,
       color: '#2196F3',
       bg: 'rgba(33, 150, 243, 0.12)',
-      href: appStoreUrl || '#',
+      href: appStoreUrl || null,
+      installAction: !appStoreUrl,
     },
     {
       title: 'Tablet Support',
@@ -77,8 +80,26 @@ export default function PlatformsSection({
                 </div>
                 <h3 className="text-lg font-bold text-[#0f172a] mb-2">{card.title}</h3>
                 <p className="text-sm text-slate-600 leading-relaxed">{card.description}</p>
+                {card.installAction && (
+                  <span className="mt-3 inline-flex items-center px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                    Tap to Install
+                  </span>
+                )}
               </div>
             );
+
+            if (card.installAction) {
+              return (
+                <button
+                  key={card.title}
+                  type="button"
+                  onClick={openInstallAppGuide}
+                  className="block w-full text-left cursor-pointer"
+                >
+                  {inner}
+                </button>
+              );
+            }
 
             return card.href ? (
               <a

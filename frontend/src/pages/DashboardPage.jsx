@@ -1232,6 +1232,16 @@ export default function DashboardPage() {
         ))}
       </div>
 
+      {/* Dedicated Install App Button (Desktop Sidebar & Mobile Drawer) */}
+      <div className="px-3 pb-2 shrink-0">
+        <InstallAppButton
+          label="Install App (Android / iPhone)"
+          iconSize={15}
+          onClick={() => setMobileMenu(false)}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-bold shadow-sm transition cursor-pointer"
+        />
+      </div>
+
       {/* Bottom Brand Footer */}
       <div className="px-4 py-3 border-t border-white/10 flex items-center gap-2.5 shrink-0">
         {effectiveLogoUrl && (
@@ -1294,9 +1304,9 @@ export default function DashboardPage() {
 
           <div className="flex items-center gap-2 sm:gap-3">
             <InstallAppButton
-              label="App"
+              label="Install App"
               iconSize={13}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-[11px] font-bold text-white transition cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-[11px] font-bold text-white transition cursor-pointer shrink-0 whitespace-nowrap"
             />
             {whatsappNumber && (
               <a

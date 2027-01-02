@@ -15,6 +15,7 @@ import PlatformsSection from '../components/PlatformsSection';
 import { AppleIcon, PlayStoreIcon } from '../components/StoreIcons';
 import { FEATURES_DATA } from '../data/features';
 import { useBranding } from '../context/BrandingContext';
+import { InstallAppButton } from '../components/InstallAppPrompt';
 
 const HERO_HIGHLIGHTS = [
   { title: 'Complete Solution', subtitle: 'End-to-end rental management software', icon: Package },
@@ -85,6 +86,11 @@ export default function HomePage() {
             >
               Open Dashboard
             </Link>
+            <InstallAppButton
+              label="Install App (Android & iPhone)"
+              iconSize={15}
+              className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm px-4 py-2 rounded-lg shadow transition cursor-pointer"
+            />
             {whatsappNumber && (
               <a
                 href={whatsappDirectUrl}
@@ -153,6 +159,13 @@ export default function HomePage() {
             >
               Start Free Trial
             </Link>
+            {!playStoreUrl && !appStoreUrl && (
+              <InstallAppButton
+                label="INSTALL ANDROID / IPHONE APP"
+                iconSize={18}
+                className="w-full sm:w-auto min-w-[220px] inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[14.5px] px-8 py-3.5 rounded-xl transition shadow-md cursor-pointer"
+              />
+            )}
             {playStoreUrl && (
               <a
                 href={playStoreUrl}

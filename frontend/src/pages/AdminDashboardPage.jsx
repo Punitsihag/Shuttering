@@ -12,6 +12,7 @@ import AdminAuditLogsView from '../components/admin/AdminAuditLogsView';
 import AdminPermissionsModal from '../components/admin/AdminPermissionsModal';
 import AdminBrandingView from '../components/admin/AdminBrandingView';
 import AdminSecurityView from '../components/admin/AdminSecurityView';
+import { InstallAppButton } from '../components/InstallAppPrompt';
 
 const TAB_META = {
   overview: {
@@ -376,6 +377,11 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <InstallAppButton
+              label="Install App"
+              iconSize={13}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer transition whitespace-nowrap"
+            />
             <button
               type="button"
               onClick={loadData}
