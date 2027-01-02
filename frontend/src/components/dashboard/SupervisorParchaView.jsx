@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -11,9 +11,11 @@ import {
   Lock,
   Plus,
   Printer,
+  RefreshCw,
   Search,
   ShieldAlert,
   Trash2,
+  Upload,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -616,6 +618,186 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
   printHtmlCrossBrowser(html, `Supervisor Parcha - ${parcha.challanNo || ''}`);
 }
 
+function LiveCameraCaptureModal({ rowLabel, onCapture, onFallbackFile, onClose }) {
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const [facingMode, setFacingMode] = useState('environment');
+  const [camError, setCamError] = useState(() =>
+    !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function'
+      ? 'Live camera is not supported in this browser or requires HTTPS. Use "Open Device Camera" below.'
+      : ''
+  );
+  const [ready, setReady] = useState(false);
+
+  const stopStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      streamRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    stopStream();
+
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      return undefined;
+    }
+
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: { ideal: facingMode } }, audio: false })
+      .then((stream) => {
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+        setReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCamError('Camera access denied or no camera detected. Please allow camera permission or use "Open Device Camera" below.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      stopStream();
+    };
+  }, [facingMode]);
+
+  const handleCapture = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const MAX_DIM = 1024;
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+    if (width > MAX_DIM || height > MAX_DIM) {
+      if (width >= height) {
+        height = Math.round((height * MAX_DIM) / width);
+        width = MAX_DIM;
+      } else {
+        width = Math.round((width * MAX_DIM) / height);
+        height = MAX_DIM;
+      }
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    stopStream();
+    onCapture({ dataUrl, name: `camera-${Date.now()}.jpg` });
+  };
+
+  return (
+    <div className="fixed inset-0 z-[90] bg-black/75 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden border border-slate-300">
+        <div className="bg-[#01276B] text-white px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2 font-bold text-sm">
+            <Camera size={18} />
+            Click Photo — {rowLabel}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              stopStream();
+              onClose();
+            }}
+            className="p-1 hover:bg-white/10 rounded cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="p-4 space-y-3">
+          {camError ? (
+            <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg p-4 text-xs space-y-3 text-center">
+              <p className="font-semibold">{camError}</p>
+              <label className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#01276B] hover:bg-[#021e54] text-white text-xs font-bold cursor-pointer">
+                <Camera size={15} />
+                Open Device Camera
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      stopStream();
+                      onFallbackFile(f);
+                    }
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+          ) : (
+            <div className="relative bg-black rounded-lg overflow-hidden aspect-[4/3] flex items-center justify-center">
+              <video ref={videoRef} playsInline muted autoPlay className="w-full h-full object-cover" />
+              {!ready && (
+                <div className="absolute inset-0 flex items-center justify-center text-white text-xs font-semibold bg-black/50">
+                  Starting camera...
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setReady(false);
+                setCamError('');
+                setFacingMode((m) => (m === 'environment' ? 'user' : 'environment'));
+              }}
+              className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw size={14} />
+              Switch Camera
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  stopStream();
+                  onClose();
+                }}
+                className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              {!camError && (
+                <button
+                  type="button"
+                  disabled={!ready}
+                  onClick={handleCapture}
+                  className="px-5 py-2 rounded-lg bg-[#2ea043] hover:bg-[#27893a] disabled:opacity-50 text-white text-xs font-extrabold uppercase inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Camera size={15} />
+                  Capture Photo
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function SupervisorParchaView({
   user,
   inventory = [],
@@ -662,6 +844,7 @@ export default function SupervisorParchaView({
   const [timeInOut, setTimeInOut] = useState('');
   const [items, setItems] = useState(() => makeInitial20Rows());
   const [saving, setSaving] = useState(false);
+  const [cameraRowIdx, setCameraRowIdx] = useState(null);
 
   const { drivers: savedDrivers } = useDriverDirectory([challans]);
 
@@ -1478,7 +1661,7 @@ export default function SupervisorParchaView({
                             />
                           </td>
                           <td className="border border-slate-300 p-1 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
+                            <div className="flex flex-wrap items-center justify-center gap-1">
                               {hasPhoto ? (
                                 <>
                                   <img
@@ -1486,6 +1669,30 @@ export default function SupervisorParchaView({
                                     alt={`Row ${idx + 1}`}
                                     className="w-9 h-9 object-cover rounded border border-slate-300"
                                   />
+                                  <button
+                                    type="button"
+                                    title="Retake with Camera"
+                                    onClick={() => setCameraRowIdx(idx)}
+                                    className="p-1 rounded bg-blue-50 hover:bg-blue-100 text-[#01276B] border border-blue-200 cursor-pointer"
+                                  >
+                                    <Camera size={12} />
+                                  </button>
+                                  <label
+                                    title="Upload another photo"
+                                    className="p-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 cursor-pointer"
+                                  >
+                                    <Upload size={12} />
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        const f = e.target.files?.[0];
+                                        if (f) handleRowImageUpload(idx, f);
+                                        e.target.value = '';
+                                      }}
+                                    />
+                                  </label>
                                   <button
                                     type="button"
                                     title="Remove photo"
@@ -1496,27 +1703,47 @@ export default function SupervisorParchaView({
                                   </button>
                                 </>
                               ) : (
-                                <label
-                                  className={`px-2 py-1 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer ${
-                                    needsPhoto
-                                      ? 'bg-red-600 text-white hover:bg-red-700 animate-pulse'
-                                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
-                                  }`}
-                                >
-                                  <Camera size={12} />
-                                  {needsPhoto ? 'REQUIRED' : 'Upload'}
-                                  <input
-                                    type="file"
-                                    accept="image/*"
-                                    capture="environment"
-                                    className="hidden"
-                                    onChange={(e) => {
-                                      const f = e.target.files?.[0];
-                                      if (f) handleRowImageUpload(idx, f);
-                                      e.target.value = '';
-                                    }}
-                                  />
-                                </label>
+                                <>
+                                  <button
+                                    type="button"
+                                    title="Click photo using Camera"
+                                    onClick={() => setCameraRowIdx(idx)}
+                                    className={`px-2 py-1 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                                      needsPhoto
+                                        ? 'bg-red-600 text-white hover:bg-red-700 animate-pulse'
+                                        : 'bg-blue-50 text-[#01276B] hover:bg-blue-100 border border-blue-200'
+                                    }`}
+                                  >
+                                    <Camera size={12} />
+                                    Camera
+                                  </button>
+                                  <label
+                                    title="Upload photo from Gallery / PC"
+                                    className={`px-2 py-1 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                                      needsPhoto
+                                        ? 'bg-amber-600 text-white hover:bg-amber-700'
+                                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
+                                    }`}
+                                  >
+                                    <Upload size={12} />
+                                    Upload
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        const f = e.target.files?.[0];
+                                        if (f) handleRowImageUpload(idx, f);
+                                        e.target.value = '';
+                                      }}
+                                    />
+                                  </label>
+                                  {needsPhoto && (
+                                    <span className="w-full text-[9px] font-extrabold text-red-700 uppercase">
+                                      Photo Required
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           </td>
@@ -1720,6 +1947,23 @@ export default function SupervisorParchaView({
             </div>
           </div>
         </div>
+      )}
+
+      {cameraRowIdx !== null && (
+        <LiveCameraCaptureModal
+          rowLabel={`Row #${cameraRowIdx + 1}${items[cameraRowIdx]?.description ? ` (${items[cameraRowIdx].description})` : ''}`}
+          onCapture={({ dataUrl, name }) => {
+            updateRow(cameraRowIdx, { imageDataUrl: dataUrl, imageName: name });
+            showTopToast('success', `Photo captured for Row ${cameraRowIdx + 1}!`);
+            setCameraRowIdx(null);
+          }}
+          onFallbackFile={async (file) => {
+            const targetIdx = cameraRowIdx;
+            setCameraRowIdx(null);
+            await handleRowImageUpload(targetIdx, file);
+          }}
+          onClose={() => setCameraRowIdx(null)}
+        />
       )}
     </div>
   );
