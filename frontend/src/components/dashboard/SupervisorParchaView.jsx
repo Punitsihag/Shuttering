@@ -187,6 +187,108 @@ function downloadRawImage(item, parcha) {
   downloadBlobSafely(blob, `SKYWINN-DMG-${safeCh}-${safeDesc}.jpg`, blob.type);
 }
 
+function downloadKataParchiRawImage(parcha) {
+  if (!parcha?.kataParchiImageDataUrl) return;
+  const safeCh = String(parcha?.challanNo || parcha?.id || 'slip').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeVeh = String(parcha?.vehicleNo || 'vehicle').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24);
+  const blob = dataUrlToBlob(parcha.kataParchiImageDataUrl);
+  downloadBlobSafely(blob, `SKYWINN-KATA-PARCHI-${safeCh}-${safeVeh}.jpg`, blob.type);
+}
+
+async function downloadKataParchiWithDetailsCard(parcha) {
+  if (!parcha?.kataParchiImageDataUrl) return;
+  await new Promise((resolve, reject) => {
+    const img = new window.Image();
+    img.onerror = () => reject(new Error('Could not load Kata Parchi photo to build detail card.'));
+    img.onload = () => {
+      const W = 1000;
+      const HEADER_H = 88;
+      const META_H = 190;
+      const maxImgW = W - 64;
+      const maxImgH = 680;
+      let dw = img.width;
+      let dh = img.height;
+      const ratio = Math.min(maxImgW / dw, maxImgH / dh, 1);
+      dw = Math.round(dw * ratio);
+      dh = Math.round(dh * ratio);
+      const FOOTER_H = 48;
+      const H = HEADER_H + META_H + dh + 48 + FOOTER_H;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = '#01276B';
+      ctx.fillRect(0, 0, W, HEADER_H);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px Arial, sans-serif';
+      ctx.fillText(COMPANY_TITLE, 32, 40);
+      ctx.fillStyle = '#86efac';
+      ctx.font = 'bold 14px Arial, sans-serif';
+      ctx.fillText('SUPERVISOR PARCHA — VEHICLE KATA PARCHI PHOTO CARD', 32, 66);
+
+      const metaY = HEADER_H + 16;
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.fillRect(32, metaY, W - 64, META_H - 16);
+      ctx.strokeRect(32, metaY, W - 64, META_H - 16);
+
+      const drawField = (x, y, label, value, color = '#0f172a') => {
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 12px Arial, sans-serif';
+        ctx.fillText(label, x, y);
+        ctx.fillStyle = color;
+        ctx.font = 'bold 16px Arial, sans-serif';
+        ctx.fillText(String(value || '—').slice(0, 36), x, y + 20);
+      };
+
+      drawField(50, metaY + 26, 'DATE', parcha.parchaDate);
+      drawField(340, metaY + 26, 'TYPE', parcha.movementType);
+      drawField(640, metaY + 26, 'CHALLAN NO.', parcha.challanNo || '—');
+
+      drawField(50, metaY + 76, 'PARTY NAME', parcha.partyName || '—');
+      drawField(340, metaY + 76, 'SUPERVISOR NAME', parcha.supervisorName || '—');
+      drawField(640, metaY + 76, 'VEHICLE NO.', parcha.vehicleNo || '—', '#01276B');
+
+      drawField(50, metaY + 126, 'DRIVER NAME / MOBILE', `${parcha.driverName || '—'} ${parcha.driverMobile ? `(${parcha.driverMobile})` : ''}`);
+      drawField(340, metaY + 126, 'TOTAL QUANTITY', `${parcha.totalQuantity || 0} PCS`);
+      drawField(640, metaY + 126, 'DOCUMENT', 'VEHICLE KATA PARCHI', '#15803d');
+
+      const imgX = Math.round((W - dw) / 2);
+      const imgY = HEADER_H + META_H + 16;
+      ctx.strokeStyle = '#15803d';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(imgX - 3, imgY - 3, dw + 6, dh + 6);
+      ctx.drawImage(img, imgX, imgY, dw, dh);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 12px Arial, sans-serif';
+      ctx.fillText(
+        `Time In/Out: ${parcha.timeInOut || '—'}   |   Downloaded on: ${new Date().toLocaleString('en-IN')}`,
+        32,
+        H - 18
+      );
+
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          reject(new Error('Failed to generate PNG image.'));
+          return;
+        }
+        const safeCh = String(parcha?.challanNo || parcha?.id || 'slip').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const safeVeh = String(parcha?.vehicleNo || 'vehicle').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 24);
+        downloadBlobSafely(blob, `SKYWINN-KATA-PARCHI-CARD-${safeCh}-${safeVeh}.png`, 'image/png');
+        resolve();
+      }, 'image/png');
+    };
+    img.src = parcha.kataParchiImageDataUrl;
+  });
+}
+
 /**
  * Generates and downloads a branded PNG evidence card containing the uploaded photo
  * PLUS all Supervisor Parcha details (Date, Party, Challan, Supervisor, Driver, Vehicle,
@@ -449,18 +551,19 @@ async function exportSupervisorParchaExcel(parcha, includeImages = false) {
     ws.getCell(`${col}${sigRow}`).alignment = { horizontal: 'left', vertical: 'middle' };
   }
 
-  // Embed Damage/Short photos on a second sheet if permitted & present
+  // Embed Kata Parchi + Damage/Short photos on a second sheet if permitted & present
+  const hasKataImg = includeImages && String(parcha.kataParchiImageDataUrl || '').startsWith('data:image/');
   const photoItems = includeImages ? items.filter((it) => it?.imageDataUrl?.startsWith('data:image/')) : [];
-  if (photoItems.length > 0) {
-    const pws = wb.addWorksheet('Damage Short Photos');
+  if (hasKataImg || photoItems.length > 0) {
+    const pws = wb.addWorksheet('Kata Parchi & Photos');
     pws.columns = [{ width: 10 }, { width: 28 }, { width: 12 }, { width: 14 }, { width: 24 }, { width: 42 }];
     pws.mergeCells('A1:F1');
-    pws.getCell('A1').value = `${COMPANY_TITLE} — DAMAGE / SHORT PHOTOS (Challan: ${parcha.challanNo || '—'} | Supervisor: ${parcha.supervisorName || '—'})`;
+    pws.getCell('A1').value = `${COMPANY_TITLE} — KATA PARCHI & DAMAGE / SHORT PHOTOS (Challan: ${parcha.challanNo || '—'} | Vehicle: ${parcha.vehicleNo || '—'} | Supervisor: ${parcha.supervisorName || '—'})`;
     pws.getCell('A1').font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
-    pws.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFB91C1C' } };
+    pws.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF01276B' } };
     pws.getRow(1).height = 26;
 
-    ['S.NO', 'ITEM', 'QTY / UNIT', 'CONDITION', 'REMARKS', 'UPLOADED PHOTO'].forEach((h, i) => {
+    ['S.NO', 'ITEM / DOCUMENT', 'QTY / UNIT', 'TYPE / COND', 'REMARKS', 'UPLOADED PHOTO'].forEach((h, i) => {
       const c = pws.getCell(3, i + 1);
       c.value = h;
       c.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -469,6 +572,28 @@ async function exportSupervisorParchaExcel(parcha, includeImages = false) {
     });
 
     let curRow = 4;
+    if (hasKataImg) {
+      pws.getRow(curRow).height = 135;
+      pws.getCell(curRow, 1).value = 'KP';
+      pws.getCell(curRow, 2).value = 'VEHICLE KATA PARCHI';
+      pws.getCell(curRow, 3).value = `${parcha.totalQuantity || 0} PCS`;
+      pws.getCell(curRow, 4).value = 'KATA PARCHI';
+      pws.getCell(curRow, 5).value = `Vehicle: ${parcha.vehicleNo || '—'}`;
+      for (let c = 1; c <= 6; c += 1) pws.getCell(curRow, c).border = thinBorder;
+      try {
+        const ext = parcha.kataParchiImageDataUrl.includes('image/png') ? 'png' : 'jpeg';
+        const base64 = parcha.kataParchiImageDataUrl.split(',')[1];
+        const imgId = wb.addImage({ base64, extension: ext });
+        pws.addImage(imgId, {
+          tl: { col: 5.05, row: curRow - 0.92 },
+          ext: { width: 220, height: 155 },
+        });
+      } catch {
+        pws.getCell(curRow, 6).value = '[Kata Parchi attached]';
+      }
+      curRow += 1;
+    }
+
     for (const it of photoItems) {
       pws.getRow(curRow).height = 120;
       pws.getCell(curRow, 1).value = it.srNo;
@@ -519,6 +644,16 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
     </tr>`;
   }
 
+  const kataImgHtml = showImages && String(parcha.kataParchiImageDataUrl || '').startsWith('data:image/')
+    ? `<div class="kata-section">
+        <div class="kata-title">VEHICLE KATA PARCHI PHOTO — ${escapeHtml(parcha.vehicleNo || 'VEHICLE')}</div>
+        <div class="photo-card" style="max-width:460px">
+          <img src="${escapeHtml(parcha.kataParchiImageDataUrl)}" alt="Vehicle Kata Parchi" />
+          <div class="photo-cap"><strong>Challan:</strong> ${escapeHtml(parcha.challanNo || '—')} | <strong>Vehicle:</strong> ${escapeHtml(parcha.vehicleNo || '—')} | <strong>Date:</strong> ${escapeHtml(parcha.parchaDate || '—')}</div>
+        </div>
+      </div>`
+    : '';
+
   const photoItems = showImages ? items.filter((it) => it?.imageDataUrl?.startsWith('data:image/')) : [];
   const photosHtml = photoItems.length
     ? `<div class="photos-section">
@@ -556,6 +691,8 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
       .dmg-txt { color: #b91c1c; font-weight: 800; }
       .total td { background: #dbeafe; font-weight: 800; color: #01276B; }
       .sigs { display: flex; justify-content: space-between; padding: 24px 12px 10px; font-weight: 800; font-size: 10px; }
+      .kata-section { margin-top: 14px; border-top: 2px solid #15803d; padding: 10px; page-break-inside: avoid; }
+      .kata-title { font-weight: 800; color: #15803d; margin-bottom: 8px; font-size: 11px; }
       .photos-section { margin-top: 14px; border-top: 2px solid #b91c1c; padding: 10px; page-break-inside: avoid; }
       .photos-title { font-weight: 800; color: #b91c1c; margin-bottom: 8px; font-size: 11px; }
       .photos-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
@@ -611,6 +748,7 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
         <span>TIME IN/OUT: ${escapeHtml(parcha.timeInOut || '____________')}</span>
         <span>SUPERVISOR SIGNATURE: ________________</span>
       </div>
+      ${kataImgHtml}
       ${photosHtml}
     </div>
   </body></html>`;
@@ -844,9 +982,11 @@ export default function SupervisorParchaView({
   const [driverMobile, setDriverMobile] = useState('');
   const [supervisorName, setSupervisorName] = useState('OM PARKASH');
   const [timeInOut, setTimeInOut] = useState('');
+  const [kataParchiImageDataUrl, setKataParchiImageDataUrl] = useState('');
+  const [kataParchiImageName, setKataParchiImageName] = useState('');
   const [items, setItems] = useState(() => makeInitial20Rows());
   const [saving, setSaving] = useState(false);
-  const [cameraRowIdx, setCameraRowIdx] = useState(null);
+  const [cameraTarget, setCameraTarget] = useState(null); // null | { type: 'kata' } | { type: 'row', idx }
 
   const { drivers: savedDrivers } = useDriverDirectory([challans]);
 
@@ -924,6 +1064,8 @@ export default function SupervisorParchaView({
     setDriverMobile('');
     setSupervisorName(supervisors[0]?.name || 'OM PARKASH');
     setTimeInOut('');
+    setKataParchiImageDataUrl('');
+    setKataParchiImageName('');
     setItems(makeInitial20Rows());
     setEditorOpen(true);
   };
@@ -940,6 +1082,8 @@ export default function SupervisorParchaView({
     setDriverMobile(p.driverMobile || '');
     setSupervisorName(p.supervisorName || supervisors[0]?.name || 'OM PARKASH');
     setTimeInOut(p.timeInOut || '');
+    setKataParchiImageDataUrl(p.kataParchiImageDataUrl || '');
+    setKataParchiImageName(p.kataParchiImageName || '');
     setItems(makeInitial20Rows(p.items || []));
     setEditorOpen(true);
   };
@@ -959,11 +1103,33 @@ export default function SupervisorParchaView({
     }
   };
 
+  const handleKataParchiUpload = async (file) => {
+    if (!file) return;
+    try {
+      const { dataUrl, name } = await compressImageFile(file);
+      setKataParchiImageDataUrl(dataUrl);
+      setKataParchiImageName(name);
+      showTopToast('success', 'Vehicle Kata Parchi photo attached!');
+    } catch (err) {
+      showDataPopup('error', 'KATA PARCHI IMAGE NOT ATTACHED', err?.message || 'Could not process image.');
+    }
+  };
+
   const handleSaveSlip = async (e) => {
     e.preventDefault();
     if (saving) return;
     if (editingId != null ? !canEdit : !canAdd) {
       showDataPopup('error', 'PERMISSION DENIED', 'You do not have permission to save this Supervisor Parcha.');
+      return;
+    }
+
+    // MANDATORY CHECK for Vehicle Kata Parchi photo
+    if (!String(kataParchiImageDataUrl || '').startsWith('data:image/')) {
+      showDataPopup(
+        'error',
+        'DATA IS NOT SAVED — KATA PARCHI PHOTO MANDATORY',
+        `Please click or upload a clear photo of the Kata Parchi for vehicle${vehicleNo ? ` (${vehicleNo})` : ''} before saving this Supervisor Parcha.`
+      );
       return;
     }
 
@@ -1019,6 +1185,8 @@ export default function SupervisorParchaView({
       driverMobile: String(driverMobile || '').trim(),
       supervisorName: String(supervisorName || '').trim().toUpperCase(),
       timeInOut: String(timeInOut || '').trim(),
+      kataParchiImageDataUrl,
+      kataParchiImageName,
       items: cleanItems,
     };
 
@@ -1317,6 +1485,7 @@ export default function SupervisorParchaView({
                 <th className="px-3 py-2">Supervisor</th>
                 <th className="px-3 py-2">Driver / Vehicle</th>
                 <th className="px-3 py-2 text-right">Total Qty</th>
+                <th className="px-3 py-2 text-center">Kata Parchi</th>
                 <th className="px-3 py-2 text-center">Condition / Photos</th>
                 <th className="px-3 py-2 text-center">Actions</th>
               </tr>
@@ -1324,19 +1493,20 @@ export default function SupervisorParchaView({
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-sm text-slate-500">
+                  <td colSpan={10} className="py-10 text-center text-sm text-slate-500">
                     Loading Supervisor Parchas...
                   </td>
                 </tr>
               ) : filteredParchas.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-sm text-slate-500">
+                  <td colSpan={10} className="py-12 text-center text-sm text-slate-500">
                     No Supervisor Parcha entries found. Click <strong>New Supervisor Parcha</strong> to fill one.
                   </td>
                 </tr>
               ) : (
                 filteredParchas.map((p) => {
                   const photoCount = (p.items || []).filter((i) => i?.imageDataUrl?.startsWith('data:image/')).length;
+                  const hasKataPhoto = String(p.kataParchiImageDataUrl || '').startsWith('data:image/');
                   return (
                     <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50 text-xs">
                       <td className="px-3 py-2.5 whitespace-nowrap font-semibold">{p.parchaDate}</td>
@@ -1359,6 +1529,27 @@ export default function SupervisorParchaView({
                         <div className="font-mono text-slate-500">{p.vehicleNo || '—'}</div>
                       </td>
                       <td className="px-3 py-2.5 text-right font-bold">{p.totalQuantity || 0} PCS</td>
+                      <td className="px-3 py-2.5 text-center">
+                        {hasKataPhoto ? (
+                          <button
+                            type="button"
+                            title="View Vehicle Kata Parchi Photo"
+                            onClick={() => setViewingParcha(p)}
+                            className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer"
+                          >
+                            <img
+                              src={p.kataParchiImageDataUrl}
+                              alt="Kata Parchi"
+                              className="w-7 h-7 object-cover rounded border border-emerald-300"
+                            />
+                            <span className="text-[10px] font-bold text-emerald-800">Attached</span>
+                          </button>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-bold text-[10px]">
+                            Missing
+                          </span>
+                        )}
+                      </td>
                       <td className="px-3 py-2.5 text-center">
                         {p.hasDamageOrShort ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-bold text-[10px]">
@@ -1577,10 +1768,105 @@ export default function SupervisorParchaView({
                 </div>
               </div>
 
+              {/* Mandatory Vehicle Kata Parchi Photo Column */}
+              <div
+                className={`border-2 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 ${
+                  kataParchiImageDataUrl
+                    ? 'bg-emerald-50/60 border-emerald-400'
+                    : 'bg-red-50/60 border-red-300'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  {kataParchiImageDataUrl ? (
+                    <img
+                      src={kataParchiImageDataUrl}
+                      alt="Vehicle Kata Parchi"
+                      className="w-16 h-16 object-cover rounded border-2 border-emerald-500 bg-white"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded border-2 border-dashed border-red-400 bg-white flex flex-col items-center justify-center text-red-600 text-[9px] font-bold text-center px-1">
+                      <Camera size={18} />
+                      <span>KATA</span>
+                    </div>
+                  )}
+                  <div>
+                    <div className="text-xs font-extrabold text-slate-900 uppercase flex items-center gap-1.5">
+                      Kata Parchi Photo of Vehicle *
+                      {vehicleNo && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#01276B] text-white font-mono text-[10px]">
+                          {vehicleNo}
+                        </span>
+                      )}
+                      {kataParchiImageDataUrl ? (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-bold">
+                          ATTACHED
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-bold animate-pulse">
+                          REQUIRED
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      {kataParchiImageDataUrl
+                        ? `Attached${kataParchiImageName ? `: ${kataParchiImageName}` : ''}`
+                        : 'Supervisors must click or upload a clear photo of the Kata Parchi (weighbridge slip) for this vehicle before saving.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCameraTarget({ type: 'kata' })}
+                    className={`px-3 py-2 rounded text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                      kataParchiImageDataUrl
+                        ? 'bg-blue-50 text-[#01276B] hover:bg-blue-100 border border-blue-200'
+                        : 'bg-red-600 text-white hover:bg-red-700'
+                    }`}
+                  >
+                    <Camera size={14} />
+                    {kataParchiImageDataUrl ? 'Retake Photo' : 'Camera'}
+                  </button>
+                  <label
+                    className={`px-3 py-2 rounded text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                      kataParchiImageDataUrl
+                        ? 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'
+                        : 'bg-amber-600 text-white hover:bg-amber-700'
+                    }`}
+                  >
+                    <Upload size={14} />
+                    {kataParchiImageDataUrl ? 'Replace Upload' : 'Upload Photo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleKataParchiUpload(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {kataParchiImageDataUrl && (
+                    <button
+                      type="button"
+                      title="Remove Kata Parchi Photo"
+                      onClick={() => {
+                        setKataParchiImageDataUrl('');
+                        setKataParchiImageName('');
+                      }}
+                      className="p-2 rounded bg-red-100 hover:bg-red-200 text-red-700 cursor-pointer"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
               {/* Mandatory Photo Hint */}
               <div className="bg-red-50 border border-red-200 text-red-800 rounded px-3 py-1.5 text-[11px] font-bold flex items-center gap-1.5">
                 <Camera size={14} />
-                If any item is marked <strong>DAMAGE</strong> or <strong>SHORT</strong> (or mentions damage/short/broken/missing in name/remarks), uploading a <strong>PHOTO</strong> is <strong>MANDATORY</strong>.
+                <strong>Vehicle Kata Parchi Photo</strong> is <strong>MANDATORY</strong> for every slip. Also, if any item is marked <strong>DAMAGE</strong> or <strong>SHORT</strong> (or mentions damage/short/broken/missing in name/remarks), uploading an item <strong>PHOTO</strong> is <strong>MANDATORY</strong>.
               </div>
 
               {/* Exact 20-Row Excel Table + Photo Upload Column */}
@@ -1681,7 +1967,7 @@ export default function SupervisorParchaView({
                                   <button
                                     type="button"
                                     title="Retake with Camera"
-                                    onClick={() => setCameraRowIdx(idx)}
+                                    onClick={() => setCameraTarget({ type: 'row', idx })}
                                     className="p-1 rounded bg-blue-50 hover:bg-blue-100 text-[#01276B] border border-blue-200 cursor-pointer"
                                   >
                                     <Camera size={12} />
@@ -1716,7 +2002,7 @@ export default function SupervisorParchaView({
                                   <button
                                     type="button"
                                     title="Click photo using Camera"
-                                    onClick={() => setCameraRowIdx(idx)}
+                                    onClick={() => setCameraTarget({ type: 'row', idx })}
                                     className={`px-2 py-1 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer ${
                                       needsPhoto
                                         ? 'bg-red-600 text-white hover:bg-red-700 animate-pulse'
@@ -1870,6 +2156,62 @@ export default function SupervisorParchaView({
                 </tbody>
               </table>
 
+              {String(viewingParcha.kataParchiImageDataUrl || '').startsWith('data:image/') && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-emerald-800 uppercase flex items-center gap-1.5">
+                      <ImageIcon size={15} />
+                      Vehicle Kata Parchi Photo ({viewingParcha.vehicleNo || 'Vehicle'})
+                    </h4>
+                    {!canDownloadImage && (
+                      <span className="text-[11px] font-bold text-slate-500 inline-flex items-center gap-1">
+                        <Lock size={12} /> Download permission controlled by Owner
+                      </span>
+                    )}
+                  </div>
+                  <div className="border border-emerald-200 rounded-lg p-3 bg-emerald-50/40 space-y-2 max-w-md">
+                    <img
+                      src={viewingParcha.kataParchiImageDataUrl}
+                      alt="Vehicle Kata Parchi"
+                      className="w-full h-56 object-contain bg-white rounded border border-slate-200"
+                    />
+                    <div className="text-[11px]">
+                      <div className="font-bold text-slate-900">
+                        Vehicle: {viewingParcha.vehicleNo || '—'} | Challan: {viewingParcha.challanNo || '—'}
+                      </div>
+                      <div className="text-slate-600">
+                        Date: {viewingParcha.parchaDate || '—'} | Driver: {viewingParcha.driverName || '—'}
+                      </div>
+                    </div>
+                    {canDownloadImage && (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => downloadKataParchiRawImage(viewingParcha)}
+                          className="px-2.5 py-1.5 rounded bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Download size={12} /> Photo Only
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await downloadKataParchiWithDetailsCard(viewingParcha);
+                              showTopToast('success', 'Kata Parchi + full details card downloaded!');
+                            } catch (err) {
+                              showTopToast('error', err?.message || 'Download failed.');
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded bg-[#15803d] hover:bg-[#166534] text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Download size={12} /> Kata Parchi + Full Details (PNG)
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {(viewingParcha.items || []).some((it) => it?.imageDataUrl?.startsWith('data:image/')) && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
@@ -1958,20 +2300,34 @@ export default function SupervisorParchaView({
         </div>
       )}
 
-      {cameraRowIdx !== null && (
+      {cameraTarget !== null && (
         <LiveCameraCaptureModal
-          rowLabel={`Row #${cameraRowIdx + 1}${items[cameraRowIdx]?.description ? ` (${items[cameraRowIdx].description})` : ''}`}
+          rowLabel={
+            cameraTarget.type === 'kata'
+              ? `Vehicle Kata Parchi${vehicleNo ? ` (${vehicleNo})` : ''}`
+              : `Row #${cameraTarget.idx + 1}${items[cameraTarget.idx]?.description ? ` (${items[cameraTarget.idx].description})` : ''}`
+          }
           onCapture={({ dataUrl, name }) => {
-            updateRow(cameraRowIdx, { imageDataUrl: dataUrl, imageName: name });
-            showTopToast('success', `Photo captured for Row ${cameraRowIdx + 1}!`);
-            setCameraRowIdx(null);
+            if (cameraTarget.type === 'kata') {
+              setKataParchiImageDataUrl(dataUrl);
+              setKataParchiImageName(name);
+              showTopToast('success', 'Vehicle Kata Parchi photo captured!');
+            } else {
+              updateRow(cameraTarget.idx, { imageDataUrl: dataUrl, imageName: name });
+              showTopToast('success', `Photo captured for Row ${cameraTarget.idx + 1}!`);
+            }
+            setCameraTarget(null);
           }}
           onFallbackFile={async (file) => {
-            const targetIdx = cameraRowIdx;
-            setCameraRowIdx(null);
-            await handleRowImageUpload(targetIdx, file);
+            const target = cameraTarget;
+            setCameraTarget(null);
+            if (target.type === 'kata') {
+              await handleKataParchiUpload(file);
+            } else {
+              await handleRowImageUpload(target.idx, file);
+            }
           }}
-          onClose={() => setCameraRowIdx(null)}
+          onClose={() => setCameraTarget(null)}
         />
       )}
     </div>

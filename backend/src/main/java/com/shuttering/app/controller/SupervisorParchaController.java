@@ -71,6 +71,8 @@ public class SupervisorParchaController {
             String driverMobile,
             String supervisorName,
             String timeInOut,
+            String kataParchiImageDataUrl,
+            String kataParchiImageName,
             List<ParchaItemDto> items
     ) {}
 
@@ -85,6 +87,8 @@ public class SupervisorParchaController {
             String driverMobile,
             String supervisorName,
             String timeInOut,
+            String kataParchiImageDataUrl,
+            String kataParchiImageName,
             double totalQuantity,
             boolean hasDamageOrShort,
             List<ParchaItemDto> items,
@@ -159,6 +163,17 @@ public class SupervisorParchaController {
         }
     }
 
+    private String requireKataParchiImage(String rawImg) {
+        String img = rawImg != null ? rawImg.trim() : "";
+        if (img.isEmpty() || !img.startsWith("data:image/")) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Kata Parchi photo of the vehicle is MANDATORY."
+            );
+        }
+        return img;
+    }
+
     private SupervisorParchaDto toDto(SupervisorParcha p) {
         List<ParchaItemDto> items = readItemsJson(p.getItemsJson());
         return new SupervisorParchaDto(
@@ -172,6 +187,8 @@ public class SupervisorParchaController {
                 p.getDriverMobile(),
                 p.getSupervisorName(),
                 p.getTimeInOut(),
+                p.getKataParchiImageDataUrl(),
+                p.getKataParchiImageName(),
                 p.getTotalQuantity(),
                 p.isHasDamageOrShort(),
                 items,
@@ -253,6 +270,9 @@ public class SupervisorParchaController {
         double totalQty = items.stream().mapToDouble(i -> i.qty() != null ? i.qty() : 0).sum();
         boolean hasDmg = items.stream().anyMatch(this::isItemDamageOrShort);
 
+        String kataImg = requireKataParchiImage(req.kataParchiImageDataUrl());
+        String kataName = req.kataParchiImageName() != null ? req.kataParchiImageName().trim() : "";
+
         SupervisorParcha entity = SupervisorParcha.builder()
                 .company(company)
                 .parchaDate(req.parchaDate() != null ? req.parchaDate() : LocalDate.now())
@@ -264,6 +284,8 @@ public class SupervisorParchaController {
                 .driverMobile(req.driverMobile())
                 .supervisorName(req.supervisorName())
                 .timeInOut(req.timeInOut())
+                .kataParchiImageDataUrl(kataImg)
+                .kataParchiImageName(kataName)
                 .totalQuantity(totalQty)
                 .hasDamageOrShort(hasDmg)
                 .itemsJson(writeItemsJson(items))
@@ -285,6 +307,8 @@ public class SupervisorParchaController {
         if (items.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Please add at least one item row.");
         }
+        String kataImg = requireKataParchiImage(req.kataParchiImageDataUrl());
+        String kataName = req.kataParchiImageName() != null ? req.kataParchiImageName().trim() : "";
         double totalQty = items.stream().mapToDouble(i -> i.qty() != null ? i.qty() : 0).sum();
         boolean hasDmg = items.stream().anyMatch(this::isItemDamageOrShort);
 
@@ -297,6 +321,8 @@ public class SupervisorParchaController {
         entity.setDriverMobile(req.driverMobile());
         entity.setSupervisorName(req.supervisorName());
         entity.setTimeInOut(req.timeInOut());
+        entity.setKataParchiImageDataUrl(kataImg);
+        entity.setKataParchiImageName(kataName);
         entity.setTotalQuantity(totalQty);
         entity.setHasDamageOrShort(hasDmg);
         entity.setItemsJson(writeItemsJson(items));

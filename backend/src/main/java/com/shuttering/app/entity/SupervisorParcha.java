@@ -69,6 +69,14 @@ public class SupervisorParcha {
     @Column(columnDefinition = "TEXT")
     private String itemsJson;
 
+    /** Base64 compressed photo of the vehicle's Kata Parchi (weighbridge slip) */
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String kataParchiImageDataUrl;
+
+    @Column(length = 255)
+    private String kataParchiImageName;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
