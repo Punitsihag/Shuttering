@@ -15,6 +15,7 @@ import { apiRequest } from '../../api/client';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 import { exportBrandedPdf, EXPORT_COMPANY_NAME, formatReportDate } from '../../utils/exportUtils';
 import { buildVendorChallanExport, compareChallanNumberDesc, exportChallanExcel, exportChallanPdf } from '../../utils/challanExport';
+import { downloadBlobSafely } from '../../utils/printDownloadHelper';
 import FinancialYearDateBar from './FinancialYearDateBar';
 import {
   countByFinancialYear,
@@ -508,12 +509,11 @@ export default function VendorBalanceSheetView({
     }
 
     const buf = await wb.xlsx.writeBuffer();
-    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `SKYWINN-Vendor-${tabSlug}-${safeName}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadBlobSafely(
+      buf,
+      `SKYWINN-Vendor-${tabSlug}-${safeName}.xlsx`,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
   };
 
   const handleExportPdf = () => {

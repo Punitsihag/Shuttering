@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { exportBrandedPdf } from '../../utils/exportUtils';
 import { compareChallanNumberDesc } from '../../utils/challanExport';
+import { downloadBlobSafely } from '../../utils/printDownloadHelper';
 import FinancialYearDateBar from './FinancialYearDateBar';
 import {
   countByFinancialYear,
@@ -529,15 +530,11 @@ export default function PartyBalanceSheetView({
     ];
 
     const buf = await wb.xlsx.writeBuffer();
-    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `SKYWINN-BALANCE-SHEET-${matrix.partyName.replace(/\s+/g, '_')}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlobSafely(
+      buf,
+      `SKYWINN-BALANCE-SHEET-${matrix.partyName.replace(/\s+/g, '_')}.xlsx`,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
   };
 
   const handleExportPdf = () => {

@@ -235,12 +235,17 @@ public class AdminController {
                 Boolean.TRUE.equals(i.getRunningLengthMode()), i.getLengthMtr(), i.getDescription()
         )).toList();
 
-        List<PartyDto> parties = partyEntities.stream().map(p -> new PartyDto(
-                p.getId(), p.getPartyCode(), p.getGstRegistrationType(), p.getGstin(), p.getPan(),
-                p.getName(), p.getBillingAddress(), p.getBillingAddressLine2(), p.getPlace(), p.getPincode(),
-                p.getState(), p.getPhone(), p.getEmail(), p.getAddress(), p.getCity(), p.getNotes(), p.getCreatedAt(),
-                p.getActive() == null || Boolean.TRUE.equals(p.getActive())
-        )).toList();
+        List<PartyDto> parties = partyEntities.stream().map(p -> {
+            String st = (p.getStatus() != null && !p.getStatus().isBlank())
+                    ? p.getStatus().trim().toUpperCase()
+                    : (Boolean.FALSE.equals(p.getActive()) ? "INACTIVE" : "ACTIVE");
+            return new PartyDto(
+                    p.getId(), p.getPartyCode(), p.getGstRegistrationType(), p.getGstin(), p.getPan(),
+                    p.getName(), p.getBillingAddress(), p.getBillingAddressLine2(), p.getPlace(), p.getPincode(),
+                    p.getState(), p.getPhone(), p.getEmail(), p.getAddress(), p.getCity(), p.getNotes(), p.getCreatedAt(),
+                    !"INACTIVE".equals(st), st
+            );
+        }).toList();
 
         List<VendorDto> vendors = vendorEntities.stream().map(v -> new VendorDto(
                 v.getId(), v.getGstRegistrationType(), v.getGstin(), v.getPan(), v.getName(),

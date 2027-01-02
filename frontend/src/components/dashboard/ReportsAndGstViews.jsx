@@ -1,17 +1,16 @@
 import React from 'react';
 import { Download, FileText } from 'lucide-react';
 
-function downloadJson(filename, obj) {
-  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 import { exportBrandedExcel } from '../../utils/exportUtils';
+import { downloadBlobSafely } from '../../utils/printDownloadHelper';
+
+function downloadJson(filename, obj) {
+  downloadBlobSafely(
+    JSON.stringify(obj, null, 2),
+    filename,
+    'application/json'
+  );
+}
 
 function downloadCsv(filename, headers, rows) {
   return exportBrandedExcel(filename, headers, rows);

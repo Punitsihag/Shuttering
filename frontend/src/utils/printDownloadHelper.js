@@ -23,6 +23,25 @@ export function loadExcelJs() {
  */
 export function downloadBlobSafely(data, filename, mimeType) {
   const blob = data instanceof Blob ? data : new Blob([data], { type: mimeType });
+  const resolvedMime = mimeType || blob.type || 'application/octet-stream';
+
+  // Native Android APK WebView bridge (blob: links are ignored by Android WebView otherwise)
+  if (
+    typeof window !== 'undefined' &&
+    window.AndroidDownload &&
+    typeof window.AndroidDownload.saveBase64File === 'function'
+  ) {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      try {
+        window.AndroidDownload.saveBase64File(String(reader.result || ''), filename, resolvedMime);
+      } catch {
+        fallbackAnchorDownload(blob, filename);
+      }
+    };
+    reader.readAsDataURL(blob);
+    return;
+  }
 
   // Legacy IE / Edge HTML fallback
   if (typeof window !== 'undefined' && window.navigator && typeof window.navigator.msSaveOrOpenBlob === 'function') {
@@ -30,6 +49,10 @@ export function downloadBlobSafely(data, filename, mimeType) {
     return;
   }
 
+  fallbackAnchorDownload(blob, filename);
+}
+
+function fallbackAnchorDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.style.display = 'none';
@@ -58,12 +81,24 @@ export function downloadBlobSafely(data, filename, mimeType) {
 }
 
 /**
- * Prints an HTML document using a hidden iframe so browser pop-up blockers
- * can NEVER block PDF generation/printing. Handles both already-loaded and
- * pending image loads with a short safety timeout so printing never hangs.
+ * Prints an HTML document using Android PrintManager inside the SKYWINN APK,
+ * or a hidden iframe in browsers so pop-up blockers can NEVER block PDF generation.
  * Falls back to window.open if iframe printing is unavailable (e.g. non-browser test mock).
  */
 export function printHtmlCrossBrowser(html, fallbackTitle = 'Document') {
+  // Native Android APK WebView print/Save-as-PDF bridge
+  if (
+    typeof window !== 'undefined' &&
+    window.AndroidDownload &&
+    typeof window.AndroidDownload.printHtml === 'function'
+  ) {
+    try {
+      return Boolean(window.AndroidDownload.printHtml(html, fallbackTitle));
+    } catch {
+      // fall through to iframe/popup
+    }
+  }
+
   // Check if full iframe DOM APIs are available
   const canUseIframe =
     typeof document !== 'undefined' &&

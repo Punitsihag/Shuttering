@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useBranding } from '../../context/BrandingContext';
+import { downloadBlobSafely } from '../../utils/printDownloadHelper';
 import {
   MATRIX_CONTROLLED_KEYS,
   PERMISSION_MATRIX_ROWS,
@@ -911,13 +912,11 @@ export function ImportDataView({ result, onImport, onClearAll, onBack, onGoToSit
       targetType === 'INVENTORY'
         ? 'itemName,category,availableQty,unitWeightKg,dailyRate\nMS Plate 2x3 ft,Plates,150,14.5,2.5\nAdjustable Prop 3m,Props,100,16.0,3.0'
         : 'partyName,phone,gstin,city\nMetro Builders,9876543210,29AABCM1234C1Z5,Bhopal';
-    const blob = new Blob([sample], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sample-${targetType.toLowerCase()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlobSafely(
+      sample,
+      `sample-${targetType.toLowerCase()}.csv`,
+      'text/csv;charset=utf-8;'
+    );
   };
 
   return (

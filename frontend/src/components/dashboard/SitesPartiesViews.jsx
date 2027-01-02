@@ -2,13 +2,16 @@ import React, { useMemo, useState } from 'react';
 import { exportBrandedPdf, exportPartiesExcel, exportPartiesPdf } from '../../utils/exportUtils';
 import {
   ArrowLeft,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Copy,
   Edit2,
   FileSpreadsheet,
   FileText,
   Filter,
+  MapPin,
   Plus,
   Search,
   Settings,
@@ -584,8 +587,15 @@ export function SitesView({
 /* ============================================================================
  * 2. PARTIES VIEW (Parties Alt+F3 — /management/customers)
  * ==========================================================================*/
+function resolvePartyStatusValue(p) {
+  const raw = String(p?.status || '').trim().toUpperCase();
+  if (raw === 'INTERNAL_BRANCH' || raw === 'INACTIVE' || raw === 'ACTIVE') return raw;
+  return p?.active === false ? 'INACTIVE' : 'ACTIVE';
+}
+
 export function PartiesView({
   parties = [],
+  sites = [],
   logoUrl,
   onBack,
   onOpenAddParty,
@@ -593,35 +603,82 @@ export function PartiesView({
   onDeleteParty,
   onDeleteAllParties,
   onTogglePartyStatus,
+  onAddSiteForParty,
 }) {
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | ACTIVE | INACTIVE
+  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | ACTIVE | INACTIVE | INTERNAL_BRANCH
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
+  const [expandedPartyIds, setExpandedPartyIds] = useState({});
+
+  const sitesByParty = useMemo(() => {
+    const byId = new Map();
+    const byName = new Map();
+    (sites || []).forEach((s) => {
+      if (s?.partyId != null) {
+        const k = String(s.partyId);
+        if (!byId.has(k)) byId.set(k, []);
+        byId.get(k).push(s);
+      } else if (s?.partyName) {
+        const nk = String(s.partyName).trim().toLowerCase();
+        if (!byName.has(nk)) byName.set(nk, []);
+        byName.get(nk).push(s);
+      }
+    });
+    return (p) => {
+      const list = [];
+      const seen = new Set();
+      const pushList = (arr) => {
+        (arr || []).forEach((s) => {
+          const key = s?.id != null ? `id:${s.id}` : `n:${s?.siteName || ''}:${s?.addressLine2 || ''}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          list.push(s);
+        });
+      };
+      if (p?.id != null) pushList(byId.get(String(p.id)));
+      const nk = String(p?.name || '').trim().toLowerCase();
+      if (nk) pushList(byName.get(nk));
+      return list;
+    };
+  }, [sites]);
 
   const counts = useMemo(() => {
     const total = parties.length;
-    const active = parties.filter((p) => p?.active !== false).length;
-    return { total, active, inactive: total - active };
+    let active = 0;
+    let inactive = 0;
+    let internalBranch = 0;
+    parties.forEach((p) => {
+      const st = resolvePartyStatusValue(p);
+      if (st === 'INTERNAL_BRANCH') internalBranch += 1;
+      else if (st === 'INACTIVE') inactive += 1;
+      else active += 1;
+    });
+    return { total, active, inactive, internalBranch };
   }, [parties]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return parties.filter((p) => {
-      const isActive = p?.active !== false;
-      if (statusFilter === 'ACTIVE' && !isActive) return false;
-      if (statusFilter === 'INACTIVE' && isActive) return false;
+      const st = resolvePartyStatusValue(p);
+      if (statusFilter !== 'ALL' && st !== statusFilter) return false;
       if (!q) return true;
+      const partySites = sitesByParty(p);
+      const siteText = partySites.map((s) => `${s.siteName || ''} ${s.addressLine2 || ''}`).join(' ').toLowerCase();
       return (
         String(p.name || '').toLowerCase().includes(q) ||
-        (p.phone || '').includes(q) ||
         (p.gstin || '').toLowerCase().includes(q) ||
-        (p.billingAddress || p.address || '').toLowerCase().includes(q)
+        (p.billingAddress || p.address || '').toLowerCase().includes(q) ||
+        siteText.includes(q)
       );
     });
-  }, [parties, search, statusFilter]);
+  }, [parties, search, statusFilter, sitesByParty]);
 
   const paginated = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+
+  const toggleExpand = (id) => {
+    setExpandedPartyIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   return (
     <div className="space-y-4">
@@ -639,10 +696,12 @@ export function PartiesView({
             <h1 className="text-[25px] font-bold leading-[1.2] text-[#223354]">
               {counts.total} Parties
             </h1>
-            <div className="flex items-center gap-2 mt-0.5 text-xs font-semibold">
+            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs font-semibold">
               <span className="text-emerald-700">{counts.active} Active</span>
               <span className="text-slate-300">&bull;</span>
               <span className="text-rose-700">{counts.inactive} Inactive</span>
+              <span className="text-slate-300">&bull;</span>
+              <span className="text-indigo-700">{counts.internalBranch} Internal Branch</span>
             </div>
           </div>
         </div>
@@ -652,7 +711,7 @@ export function PartiesView({
             type="button"
             title="Download Parties Excel (.xlsx)"
             aria-label="Download Parties Excel"
-            onClick={() => exportPartiesExcel(filtered, statusFilter)}
+            onClick={() => exportPartiesExcel(filtered, statusFilter, sites)}
             className="h-[40px] px-3.5 bg-[#15803d] hover:bg-[#166534] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <FileSpreadsheet size={15} />
@@ -662,7 +721,7 @@ export function PartiesView({
             type="button"
             title="Download Parties PDF"
             aria-label="Download Parties PDF"
-            onClick={() => exportPartiesPdf(filtered, statusFilter, logoUrl)}
+            onClick={() => exportPartiesPdf(filtered, statusFilter, logoUrl, sites)}
             className="h-[40px] px-3.5 bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <FileText size={15} />
@@ -709,6 +768,7 @@ export function PartiesView({
           { id: 'ALL', label: `All (${counts.total})`, activeCls: 'bg-[#0b2c59] text-white' },
           { id: 'ACTIVE', label: `Active (${counts.active})`, activeCls: 'bg-emerald-600 text-white' },
           { id: 'INACTIVE', label: `Inactive (${counts.inactive})`, activeCls: 'bg-rose-600 text-white' },
+          { id: 'INTERNAL_BRANCH', label: `Internal Branch (${counts.internalBranch})`, activeCls: 'bg-indigo-600 text-white' },
         ].map((chip) => (
           <button
             key={chip.id}
@@ -733,21 +793,31 @@ export function PartiesView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="h-[52px] bg-[#314d67] text-white text-[13px] font-semibold">
-                <th className="px-4 py-2 border-r border-[#cccccc]/40">Party ID</th>
+                <th className="px-3 py-2 border-r border-[#cccccc]/40 text-center w-[70px]">SR. NO.</th>
                 <th className="px-4 py-2 border-r border-[#cccccc]/40">Party Name</th>
-                <th className="px-4 py-2 border-r border-[#cccccc]/40 text-center">Status</th>
-                <th className="px-4 py-2 border-r border-[#cccccc]/40">Mobile Number</th>
-                <th className="px-4 py-2 border-r border-[#cccccc]/40">Address</th>
-                {(onEditParty || onDeleteParty) && <th className="px-4 py-2 text-right">Actions</th>}
+                <th className="px-3 py-2 border-r border-[#cccccc]/40 text-center w-[155px]">Status</th>
+                <th className="px-4 py-2 border-r border-[#cccccc]/40">Billing Address</th>
+                <th className="px-4 py-2 border-r border-[#cccccc]/40">Site Addresses</th>
+                {(onEditParty || onDeleteParty || onAddSiteForParty) && <th className="px-4 py-2 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
-              {paginated.length > 0 ? paginated.map((p) => {
-                const isActive = p?.active !== false;
+              {paginated.length > 0 ? paginated.map((p, idx) => {
+                const srNo = page * rowsPerPage + idx + 1;
+                const status = resolvePartyStatusValue(p);
+                const isInactive = status === 'INACTIVE';
+                const partySites = sitesByParty(p);
+                const isExpanded = Boolean(expandedPartyIds[p.id]);
+                const selectCls =
+                  status === 'INTERNAL_BRANCH'
+                    ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                    : isInactive
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200';
                 return (
-                <tr key={p.id} className={isActive ? 'hover:bg-slate-50' : 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/70'}>
-                  <td className="px-4 py-3 font-mono text-xs font-bold">
-                    {p.partyCode || p.id}
+                <tr key={p.id} className={!isInactive ? 'hover:bg-slate-50' : 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/70'}>
+                  <td className="px-3 py-3 text-center font-mono text-xs font-bold">
+                    {srNo}
                   </td>
                   <td className="px-4 py-3">
                     <div className="font-bold">{p.name}</div>
@@ -757,41 +827,77 @@ export function PartiesView({
                         : p.gstin || 'Registered'}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-center whitespace-nowrap">
-                    <button
-                      type="button"
-                      disabled={!onTogglePartyStatus}
-                      onClick={() => onTogglePartyStatus && onTogglePartyStatus(p, !isActive)}
-                      title={onTogglePartyStatus ? (isActive ? 'Click to mark Inactive' : 'Click to mark Active') : (isActive ? 'Active' : 'Inactive')}
-                      aria-label={`Toggle ${p.name} ${isActive ? 'Inactive' : 'Active'}`}
-                      className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
-                        isActive
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                          : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-                      } ${onTogglePartyStatus ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
-                    >
-                      <span
-                        className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-                          isActive ? 'bg-emerald-500' : 'bg-slate-300'
-                        }`}
+                  <td className="px-3 py-3 text-center whitespace-nowrap">
+                    {onTogglePartyStatus ? (
+                      <select
+                        aria-label={`Status for ${p.name}`}
+                        value={status}
+                        onChange={(e) => onTogglePartyStatus(p, e.target.value)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer focus:outline-none ${selectCls}`}
                       >
-                        <span
-                          className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
-                            isActive ? 'translate-x-3.5' : 'translate-x-0.5'
-                          }`}
-                        />
+                        <option value="ACTIVE">Active</option>
+                        <option value="INACTIVE">Inactive</option>
+                        <option value="INTERNAL_BRANCH">Internal Branch</option>
+                      </select>
+                    ) : (
+                      <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${selectCls}`}>
+                        {status === 'INTERNAL_BRANCH' ? 'Internal Branch' : isInactive ? 'Inactive' : 'Active'}
                       </span>
-                      {isActive ? 'Active' : 'Inactive'}
-                    </button>
+                    )}
                   </td>
-                  <td className="px-4 py-3 text-sm">{p.phone || '—'}</td>
                   <td className="px-4 py-3 text-xs text-slate-600">
                     {[p.billingAddress || p.address, p.billingAddressLine2, p.place, p.state, p.pincode]
                       .filter(Boolean)
                       .join(', ') || '—'}
                   </td>
-                  {(onEditParty || onDeleteParty) && (
-                    <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                  <td className="px-4 py-3 text-xs text-slate-700 min-w-[200px]">
+                    {partySites.length === 0 ? (
+                      <span className="text-slate-400">No site added yet</span>
+                    ) : (
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-1.5 min-w-0">
+                            <MapPin size={13} className="text-blue-600 shrink-0 mt-0.5" />
+                            <span className="font-medium break-words">
+                              {[partySites[0].siteName || partySites[0].address, partySites[0].addressLine2]
+                                .filter(Boolean)
+                                .join(', ')}
+                            </span>
+                          </div>
+                          {partySites.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => toggleExpand(p.id)}
+                              className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px] hover:bg-blue-100 cursor-pointer"
+                            >
+                              {isExpanded ? 'Hide' : `+${partySites.length - 1} more`}
+                              {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                            </button>
+                          )}
+                        </div>
+                        {isExpanded && partySites.slice(1).map((s, si) => (
+                          <div key={s.id || si} className="flex items-start gap-1.5 pl-0.5 pt-1 border-t border-slate-100">
+                            <MapPin size={12} className="text-slate-400 shrink-0 mt-0.5" />
+                            <span className="text-slate-600 break-words">
+                              {[s.siteName || s.address, s.addressLine2].filter(Boolean).join(', ')}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                  {(onEditParty || onDeleteParty || onAddSiteForParty) && (
+                    <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                      {onAddSiteForParty && (
+                        <button
+                          type="button"
+                          onClick={() => onAddSiteForParty(p)}
+                          title="Add another site address for this party"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 text-xs font-bold cursor-pointer hover:bg-emerald-100"
+                        >
+                          <Plus size={13} /> Site
+                        </button>
+                      )}
                       {onEditParty && (
                         <button
                           type="button"
@@ -816,7 +922,7 @@ export function PartiesView({
                 );
               }) : (
                 <tr>
-                  <td colSpan={onEditParty || onDeleteParty ? 6 : 5} className="px-4 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={onEditParty || onDeleteParty || onAddSiteForParty ? 6 : 5} className="px-4 py-8 text-center text-sm text-slate-500">
                     No parties found.
                   </td>
                 </tr>

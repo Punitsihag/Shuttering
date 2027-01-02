@@ -1113,6 +1113,33 @@ function isEntityActive(row) {
   return row?.active !== false;
 }
 
+function getPartyStatus(p) {
+  const raw = String(p?.status || '').trim().toUpperCase();
+  if (raw === 'INTERNAL_BRANCH' || raw === 'INACTIVE' || raw === 'ACTIVE') return raw;
+  return p?.active === false ? 'INACTIVE' : 'ACTIVE';
+}
+
+function getPartyStatusLabel(status) {
+  if (status === 'INTERNAL_BRANCH') return 'INTERNAL BRANCH';
+  if (status === 'INACTIVE') return 'INACTIVE';
+  return 'ACTIVE';
+}
+
+function getPartySitesText(p, sites = []) {
+  if (!Array.isArray(sites) || sites.length === 0) return '';
+  const pid = p?.id != null ? String(p.id) : '';
+  const pname = String(p?.name || '').trim().toLowerCase();
+  const matched = sites.filter((s) => {
+    if (pid && s?.partyId != null && String(s.partyId) === pid) return true;
+    return pname && String(s?.partyName || '').trim().toLowerCase() === pname;
+  });
+  return matched
+    .map((s) => [s?.siteName || s?.address, s?.addressLine2].filter(Boolean).join(', '))
+    .filter(Boolean)
+    .map((addr, idx) => `${idx + 1}. ${addr}`)
+    .join('\n');
+}
+
 function formatPartyAddress(p) {
   return [p?.billingAddress || p?.address, p?.billingAddressLine2, p?.place || p?.city, p?.state, p?.pincode]
     .filter(Boolean)
@@ -1132,9 +1159,10 @@ function formatVendorShipAddress(v) {
 }
 
 /**
- * Branded Parties Directory Excel (.xlsx) showing ONLY party details + Total / Active / Inactive counts.
+ * Branded Parties Directory Excel (.xlsx) showing SR. NO., Party details, Site Addresses & Total / Active / Inactive / Internal Branch counts.
+ * (Excludes Party ID and Mobile Number per user request.)
  */
-export async function exportPartiesExcel(parties = [], filterLabel = 'ALL') {
+export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', sites = []) {
   const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = EXPORT_COMPANY_NAME;
@@ -1143,15 +1171,14 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL') {
   const today = new Date().toISOString().slice(0, 10);
   const ws = workbook.addWorksheet('Parties Directory');
   const headers = [
-    'S.NO',
-    'PARTY ID',
+    'SR. NO.',
     'PARTY NAME',
     'STATUS',
-    'MOBILE NUMBER',
     'GST TYPE',
     'GSTIN',
     'PAN',
-    'ADDRESS',
+    'BILLING ADDRESS',
+    'SITE ADDRESSES',
     'STATE',
     'PINCODE',
   ];
@@ -1166,25 +1193,29 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL') {
 
   const list = Array.isArray(parties) ? parties : [];
   const totalCount = list.length;
-  const activeCount = list.filter(isEntityActive).length;
-  const inactiveCount = totalCount - activeCount;
+  const activeCount = list.filter((p) => getPartyStatus(p) === 'ACTIVE').length;
+  const inactiveCount = list.filter((p) => getPartyStatus(p) === 'INACTIVE').length;
+  const branchCount = list.filter((p) => getPartyStatus(p) === 'INTERNAL_BRANCH').length;
 
   const summaryRow = bannerEnd;
   const headerRowNum = bannerEnd + 2;
   const firstDataRow = headerRowNum + 1;
   const lastDataRow = headerRowNum + totalCount;
 
-  const statusRange = lastDataRow >= firstDataRow ? `D${firstDataRow}:D${lastDataRow}` : null;
-  const nameRange = lastDataRow >= firstDataRow ? `C${firstDataRow}:C${lastDataRow}` : null;
+  const statusRange = lastDataRow >= firstDataRow ? `C${firstDataRow}:C${lastDataRow}` : null;
+  const nameRange = lastDataRow >= firstDataRow ? `B${firstDataRow}:B${lastDataRow}` : null;
 
   ws.getRow(summaryRow).height = 24;
   const kpiCells = [
-    { from: 'A', to: 'C', label: 'TOTAL PARTIES', val: nameRange ? { formula: `COUNTA(${nameRange})`, result: totalCount } : 0, bg: 'FFDBEAFE', fg: 'FF01276B', valCol: 'D' },
-    { from: 'E', to: 'F', label: 'ACTIVE PARTIES', val: statusRange ? { formula: `COUNTIF(${statusRange},"ACTIVE")`, result: activeCount } : 0, bg: 'FFDCFCE7', fg: 'FF166534', valCol: 'G' },
-    { from: 'H', to: 'J', label: 'INACTIVE PARTIES', val: statusRange ? { formula: `COUNTIF(${statusRange},"INACTIVE")`, result: inactiveCount } : 0, bg: 'FFFEE2E2', fg: 'FF991B1B', valCol: 'K' },
+    { from: 'A', to: 'B', label: 'TOTAL PARTIES', val: nameRange ? { formula: `COUNTA(${nameRange})`, result: totalCount } : 0, bg: 'FFDBEAFE', fg: 'FF01276B', valCol: 'C' },
+    { from: 'D', to: 'D', label: 'ACTIVE', val: statusRange ? { formula: `COUNTIF(${statusRange},"ACTIVE")`, result: activeCount } : 0, bg: 'FFDCFCE7', fg: 'FF166534', valCol: 'E' },
+    { from: 'F', to: 'F', label: 'INACTIVE', val: statusRange ? { formula: `COUNTIF(${statusRange},"INACTIVE")`, result: inactiveCount } : 0, bg: 'FFFEE2E2', fg: 'FF991B1B', valCol: 'G' },
+    { from: 'H', to: 'I', label: 'INTERNAL BRANCH', val: statusRange ? { formula: `COUNTIF(${statusRange},"INTERNAL BRANCH")`, result: branchCount } : 0, bg: 'FFE0E7FF', fg: 'FF3730A3', valCol: 'J' },
   ];
   for (const k of kpiCells) {
-    ws.mergeCells(`${k.from}${summaryRow}:${k.to}${summaryRow}`);
+    if (k.from !== k.to) {
+      ws.mergeCells(`${k.from}${summaryRow}:${k.to}${summaryRow}`);
+    }
     const lbl = ws.getCell(`${k.from}${summaryRow}`);
     lbl.value = k.label;
     lbl.font = { name: 'Calibri', size: 10, bold: true, color: { argb: k.fg } };
@@ -1213,40 +1244,52 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL') {
   });
 
   list.forEach((p, idx) => {
-    const active = isEntityActive(p);
+    const status = getPartyStatus(p);
+    const statusLabel = getPartyStatusLabel(status);
+    const sitesText = getPartySitesText(p, sites);
     const r = ws.getRow(firstDataRow + idx);
-    r.height = 20;
+    const lineCount = Math.max(1, sitesText ? sitesText.split('\n').length : 1);
+    r.height = Math.max(20, Math.min(90, lineCount * 15 + 6));
     const vals = [
       idx + 1,
-      p.partyCode || p.id || '',
       String(p.name || '').toUpperCase(),
-      active ? 'ACTIVE' : 'INACTIVE',
-      p.phone || '',
+      statusLabel,
       p.gstRegistrationType === 'UNREGISTERED' ? 'URP' : 'REGISTERED',
       p.gstin || '',
       p.pan || '',
       formatPartyAddress(p),
+      sitesText || '—',
       p.state || '',
       p.pincode || '',
     ];
+    const statusColors =
+      status === 'INTERNAL_BRANCH'
+        ? { fg: 'FF3730A3', bg: 'FFE0E7FF' }
+        : status === 'INACTIVE'
+        ? { fg: 'FF991B1B', bg: 'FFFEE2E2' }
+        : { fg: 'FF166534', bg: 'FFDCFCE7' };
     vals.forEach((v, ci) => {
       const cell = r.getCell(ci + 1);
       cell.value = v;
       cell.font = {
         name: 'Calibri',
         size: 10,
-        bold: ci === 2 || ci === 3,
-        color: { argb: ci === 3 ? (active ? 'FF166534' : 'FF991B1B') : 'FF0F172A' },
+        bold: ci === 1 || ci === 2,
+        color: { argb: ci === 2 ? statusColors.fg : 'FF0F172A' },
       };
-      if (ci === 3) {
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: active ? 'FFDCFCE7' : 'FFFEE2E2' } };
+      if (ci === 2) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: statusColors.bg } };
       }
-      cell.alignment = { horizontal: ci <= 1 || ci === 3 ? 'center' : 'left', vertical: 'middle', wrapText: ci === 8 };
+      cell.alignment = {
+        horizontal: ci === 0 || ci === 2 ? 'center' : 'left',
+        vertical: 'middle',
+        wrapText: ci === 6 || ci === 7,
+      };
       applyThinBorder(cell, 'CBD5E1');
     });
   });
 
-  [7, 10, 30, 12, 16, 13, 18, 13, 38, 16, 10].forEach((w, i) => {
+  [9, 30, 18, 13, 18, 13, 34, 38, 16, 10].forEach((w, i) => {
     ws.getColumn(i + 1).width = w;
   });
 
@@ -1255,30 +1298,42 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL') {
 }
 
 /**
- * Branded Parties Directory PDF showing ONLY party details + Total / Active / Inactive counts.
+ * Branded Parties Directory PDF showing SR. NO., Party details, Site Addresses & Total / Active / Inactive / Internal Branch counts.
+ * (Excludes Party ID and Mobile Number per user request.)
  */
-export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = '') {
+export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = '', sites = []) {
   const list = Array.isArray(parties) ? parties : [];
   const totalCount = list.length;
-  const activeCount = list.filter(isEntityActive).length;
-  const inactiveCount = totalCount - activeCount;
+  const activeCount = list.filter((p) => getPartyStatus(p) === 'ACTIVE').length;
+  const inactiveCount = list.filter((p) => getPartyStatus(p) === 'INACTIVE').length;
+  const branchCount = list.filter((p) => getPartyStatus(p) === 'INTERNAL_BRANCH').length;
   const formattedDate = formatReportDate();
   const logoSrc = resolvePdfLogoUrl(logoUrl);
 
   const rowsHtml = list.length > 0
     ? list.map((p, idx) => {
-        const active = isEntityActive(p);
+        const status = getPartyStatus(p);
+        const statusLabel = getPartyStatusLabel(status);
+        const badgeClass =
+          status === 'INTERNAL_BRANCH'
+            ? 'badge-branch'
+            : status === 'INACTIVE'
+            ? 'badge-inactive'
+            : 'badge-active';
+        const sitesText = getPartySitesText(p, sites);
+        const sitesHtml = sitesText
+          ? escapeHtml(sitesText).replace(/\n/g, '<br/>')
+          : '—';
         return `<tr>
           <td class="num">${idx + 1}</td>
-          <td class="num">${escapeHtml(p.partyCode || p.id || '')}</td>
           <td class="bold">${escapeHtml(String(p.name || '').toUpperCase())}</td>
-          <td class="status"><span class="${active ? 'badge-active' : 'badge-inactive'}">${active ? 'ACTIVE' : 'INACTIVE'}</span></td>
-          <td>${escapeHtml(p.phone || '—')}</td>
+          <td class="status"><span class="${badgeClass}">${statusLabel}</span></td>
           <td>${escapeHtml(p.gstRegistrationType === 'UNREGISTERED' ? 'Unregistered' : (p.gstin || 'Registered'))}</td>
           <td>${escapeHtml(formatPartyAddress(p) || '—')}</td>
+          <td>${sitesHtml}</td>
         </tr>`;
       }).join('')
-    : '<tr><td colspan="7" style="text-align:center;padding:18px;color:#64748b;">No parties found.</td></tr>';
+    : '<tr><td colspan="6" style="text-align:center;padding:18px;color:#64748b;">No parties found.</td></tr>';
 
   const html = `<!doctype html>
 <html><head><meta charset="utf-8" /><title>${escapeHtml(EXPORT_COMPANY_NAME)} - Parties List</title>
@@ -1291,11 +1346,12 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
   .brand { font-size: 18px; font-weight: 800; color: #01276b; }
   .title { font-size: 12px; color: #475569; margin-top: 2px; font-weight: 600; }
   .date { font-size: 12px; font-weight: 700; color: #01276b; background: #eff6ff; padding: 6px 12px; border-radius: 6px; border: 1px solid #bfdbfe; }
-  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
   .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; text-align: center; }
   .box.total { background: #eff6ff; border-color: #93c5fd; color: #01276b; }
   .box.active { background: #f0fdf4; border-color: #86efac; color: #166534; }
   .box.inactive { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .box.branch { background: #eef2ff; border-color: #a5b4fc; color: #3730a3; }
   .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
   .val { font-size: 20px; font-weight: 800; margin-top: 2px; }
   table { width: 100%; border-collapse: collapse; }
@@ -1306,7 +1362,8 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
   .status { text-align: center; white-space: nowrap; }
   .badge-active { background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
   .badge-inactive { background: #fee2e2; color: #991b1b; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
-  @media print { body { padding: 0; } .brand, .brand-name, th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  .badge-branch { background: #e0e7ff; color: #3730a3; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
+  @media print { body { padding: 0; } .brand, .brand-name, th, .badge-active, .badge-inactive, .badge-branch { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style></head>
 <body>
   <div class="header">
@@ -1321,19 +1378,19 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
   </div>
   <div class="summary">
     <div class="box total"><div class="lbl">Total Parties</div><div class="val">${totalCount}</div></div>
-    <div class="box active"><div class="lbl">Active Parties</div><div class="val">${activeCount}</div></div>
-    <div class="box inactive"><div class="lbl">Inactive Parties</div><div class="val">${inactiveCount}</div></div>
+    <div class="box active"><div class="lbl">Active</div><div class="val">${activeCount}</div></div>
+    <div class="box inactive"><div class="lbl">Inactive</div><div class="val">${inactiveCount}</div></div>
+    <div class="box branch"><div class="lbl">Internal Branch</div><div class="val">${branchCount}</div></div>
   </div>
   <table>
     <thead>
       <tr>
-        <th style="width:40px;text-align:center;">#</th>
-        <th style="width:65px;text-align:center;">Party ID</th>
+        <th style="width:52px;text-align:center;">SR. NO.</th>
         <th>Party Name</th>
-        <th style="width:80px;text-align:center;">Status</th>
-        <th style="width:110px;">Mobile</th>
+        <th style="width:110px;text-align:center;">Status</th>
         <th style="width:135px;">GST / Type</th>
-        <th>Address</th>
+        <th>Billing Address</th>
+        <th>Site Addresses</th>
       </tr>
     </thead>
     <tbody>${rowsHtml}</tbody>

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { exportBrandedPdf } from '../../utils/exportUtils';
+import { downloadBlobSafely } from '../../utils/printDownloadHelper';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
 import { getCurrentFinancialYear, getFinancialYearForMonth, getFinancialYearRange } from '../../utils/financialYear';
@@ -797,15 +798,11 @@ async function exportMasterSheetExcel(month, entries) {
   wsProd.columns = [{ width: 7 }, { width: 12 }, { width: 26 }, { width: 10 }, { width: 8 }, { width: 10 }, { width: 12 }, { width: 10 }, { width: 11 }, { width: 32 }];
 
   const buf = await wb.xlsx.writeBuffer();
-  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `SKYWINN-MASTER-SHEET-${month}.xlsx`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlobSafely(
+    buf,
+    `SKYWINN-MASTER-SHEET-${month}.xlsx`,
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
 }
 
 function currentMonthYm() {

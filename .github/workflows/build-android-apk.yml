@@ -60,6 +60,13 @@ jobs:
           cp frontend/android/app/build/outputs/apk/debug/app-debug.apk SKYWINN.apk
           ls -lh SKYWINN.apk
 
+      - name: Verify APK signature (v1 + v2)
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          echo "Using apksigner: $APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs SKYWINN.apk
+          aapt2 dump badging SKYWINN.apk 2>/dev/null | head -n 5 || true
+
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:

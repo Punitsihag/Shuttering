@@ -102,12 +102,15 @@ public class CompanyErpController {
         if (req == null || isBlank(req.name())) throw new ApiException(HttpStatus.BAD_REQUEST, "Party name is required.");
         int nextCode = (int) partyRepository.countByCompanyId(company.getId()) + 1;
         String regType = !isBlank(req.gstRegistrationType()) ? req.gstRegistrationType().trim().toUpperCase() : "REGISTERED";
+        String cleanGstin = "UNREGISTERED".equals(regType) ? "" : normalizePartyGstin(req.gstin());
+        assertNoDuplicatePartyGstin(company.getId(), regType, cleanGstin, null);
+        String resolvedStatus = normalizePartyStatus(req.status(), req.active());
         String addr = !isBlank(req.billingAddress()) ? req.billingAddress().trim() : nvl(req.address());
         Party party = Party.builder()
                 .company(company)
                 .partyCode(nextCode)
                 .gstRegistrationType(regType)
-                .gstin("UNREGISTERED".equals(regType) ? "" : nvl(req.gstin()).toUpperCase())
+                .gstin(cleanGstin)
                 .pan("UNREGISTERED".equals(regType) ? "" : nvl(req.pan()).toUpperCase())
                 .name(req.name().trim())
                 .billingAddress(addr)
@@ -120,7 +123,8 @@ public class CompanyErpController {
                 .address(addr)
                 .city(!isBlank(req.place()) ? req.place().trim() : nvl(req.city()))
                 .notes(nvl(req.notes()))
-                .active(req.active() == null || Boolean.TRUE.equals(req.active()))
+                .status(resolvedStatus)
+                .active(!"INACTIVE".equals(resolvedStatus))
                 .build();
         return ResponseEntity.status(HttpStatus.CREATED).body(toPartyDto(partyRepository.save(party)));
     }
@@ -132,17 +136,33 @@ public class CompanyErpController {
         Long cid = requireCompany(user).getId();
         Party p = partyRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Party not found."));
+        String nextRegType = !isBlank(req.gstRegistrationType())
+                ? req.gstRegistrationType().trim().toUpperCase()
+                : (!isBlank(p.getGstRegistrationType()) ? p.getGstRegistrationType().trim().toUpperCase() : "REGISTERED");
+        String nextGstin = "UNREGISTERED".equals(nextRegType)
+                ? ""
+                : normalizePartyGstin(req.gstin() != null ? req.gstin() : p.getGstin());
+        assertNoDuplicatePartyGstin(cid, nextRegType, nextGstin, p.getId());
         if (!isBlank(req.name())) p.setName(req.name().trim());
-        if (!isBlank(req.gstRegistrationType())) p.setGstRegistrationType(req.gstRegistrationType().trim().toUpperCase());
-        if (req.gstin() != null) p.setGstin("UNREGISTERED".equals(p.getGstRegistrationType()) ? "" : req.gstin().trim().toUpperCase());
-        if (req.pan() != null) p.setPan("UNREGISTERED".equals(p.getGstRegistrationType()) ? "" : req.pan().trim().toUpperCase());
+        p.setGstRegistrationType(nextRegType);
+        p.setGstin(nextGstin);
+        if (req.pan() != null) p.setPan("UNREGISTERED".equals(nextRegType) ? "" : req.pan().trim().toUpperCase());
         if (req.billingAddress() != null) { p.setBillingAddress(req.billingAddress().trim()); p.setAddress(req.billingAddress().trim()); }
         if (req.billingAddressLine2() != null) p.setBillingAddressLine2(req.billingAddressLine2().trim());
         if (req.place() != null) { p.setPlace(req.place().trim()); p.setCity(req.place().trim()); }
         if (req.pincode() != null) p.setPincode(req.pincode().trim());
         if (req.state() != null) p.setState(req.state().trim());
         if (req.phone() != null) p.setPhone(req.phone().trim());
-        if (req.active() != null) p.setActive(req.active());
+        if (req.status() != null && !req.status().isBlank()) {
+            String nextStatus = normalizePartyStatus(req.status(), req.active());
+            p.setStatus(nextStatus);
+            p.setActive(!"INACTIVE".equals(nextStatus));
+        } else if (req.active() != null) {
+            p.setActive(req.active());
+            p.setStatus(Boolean.TRUE.equals(req.active())
+                    ? ("INTERNAL_BRANCH".equalsIgnoreCase(p.getStatus()) ? "INTERNAL_BRANCH" : "ACTIVE")
+                    : "INACTIVE");
+        }
         return ResponseEntity.ok(toPartyDto(partyRepository.save(p)));
     }
 
@@ -156,9 +176,17 @@ public class CompanyErpController {
         Long cid = requireCompany(user).getId();
         Party p = partyRepository.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Party not found."));
-        boolean current = p.getActive() == null || Boolean.TRUE.equals(p.getActive());
-        boolean next = (req != null && req.active() != null) ? Boolean.TRUE.equals(req.active()) : !current;
-        p.setActive(next);
+        String currentStatus = resolvePartyStatus(p);
+        String nextStatus;
+        if (req != null && req.status() != null && !req.status().isBlank()) {
+            nextStatus = normalizePartyStatus(req.status(), req.active());
+        } else if (req != null && req.active() != null) {
+            nextStatus = Boolean.TRUE.equals(req.active()) ? "ACTIVE" : "INACTIVE";
+        } else {
+            nextStatus = "INACTIVE".equals(currentStatus) ? "ACTIVE" : "INACTIVE";
+        }
+        p.setStatus(nextStatus);
+        p.setActive(!"INACTIVE".equals(nextStatus));
         return ResponseEntity.ok(toPartyDto(partyRepository.save(p)));
     }
 
@@ -2684,12 +2712,60 @@ public class CompanyErpController {
         };
     }
 
+    private static String normalizePartyGstin(String raw) {
+        if (raw == null) return "";
+        return raw.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("\\s+", "");
+    }
+
+    private static String resolvePartyStatus(Party p) {
+        if (p == null) return "ACTIVE";
+        if (p.getStatus() != null && !p.getStatus().isBlank()) {
+            String up = p.getStatus().trim().toUpperCase(java.util.Locale.ROOT);
+            if ("INACTIVE".equals(up) || "INTERNAL_BRANCH".equals(up) || "ACTIVE".equals(up)) {
+                return up;
+            }
+        }
+        return Boolean.FALSE.equals(p.getActive()) ? "INACTIVE" : "ACTIVE";
+    }
+
+    private static String normalizePartyStatus(String rawStatus, Boolean activeFlag) {
+        if (rawStatus != null && !rawStatus.isBlank()) {
+            String up = rawStatus.trim().toUpperCase(java.util.Locale.ROOT).replace('-', '_').replace(' ', '_');
+            if ("INTERNAL_BRANCH".equals(up) || "INTERNALBRANCH".equals(up) || "BRANCH".equals(up)) {
+                return "INTERNAL_BRANCH";
+            }
+            if ("INACTIVE".equals(up) || "DISABLED".equals(up)) {
+                return "INACTIVE";
+            }
+            if ("ACTIVE".equals(up)) {
+                return "ACTIVE";
+            }
+        }
+        return Boolean.FALSE.equals(activeFlag) ? "INACTIVE" : "ACTIVE";
+    }
+
+    private void assertNoDuplicatePartyGstin(Long companyId, String regType, String cleanGstin, Long excludeId) {
+        if ("UNREGISTERED".equalsIgnoreCase(regType)) return;
+        if (cleanGstin == null || cleanGstin.isEmpty()) return;
+        for (Party existing : partyRepository.findByCompanyIdOrderByCreatedAtDesc(companyId)) {
+            if (excludeId != null && excludeId.equals(existing.getId())) continue;
+            if ("UNREGISTERED".equalsIgnoreCase(existing.getGstRegistrationType())) continue;
+            if (cleanGstin.equals(normalizePartyGstin(existing.getGstin()))) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "Duplicate GST Number: " + cleanGstin + " is already assigned to party \"" + existing.getName() + "\". Two parties cannot share the same GSTIN."
+                );
+            }
+        }
+    }
+
     private PartyDto toPartyDto(Party p) {
+        String st = resolvePartyStatus(p);
         return new PartyDto(
                 p.getId(), p.getPartyCode(), p.getGstRegistrationType(), p.getGstin(), p.getPan(),
                 p.getName(), p.getBillingAddress(), p.getBillingAddressLine2(), p.getPlace(), p.getPincode(),
                 p.getState(), p.getPhone(), p.getEmail(), p.getAddress(), p.getCity(), p.getNotes(), p.getCreatedAt(),
-                p.getActive() == null || Boolean.TRUE.equals(p.getActive())
+                !"INACTIVE".equals(st), st
         );
     }
 

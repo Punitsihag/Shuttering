@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import { MapPin, Plus, Trash2, X } from 'lucide-react';
 import { matchStateDropdown } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
+import { showDataPopup } from './TopToast';
 
 const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
@@ -279,7 +280,17 @@ export function OpenNewSiteModal({ initialSite, parties, agreements, onClose, on
   );
 }
 
-export function AddPartyModal({ initialParty, onClose, onSubmit }) {
+function resolveModalPartyStatus(p) {
+  const raw = String(p?.status || '').trim().toUpperCase();
+  if (raw === 'INTERNAL_BRANCH' || raw === 'INACTIVE' || raw === 'ACTIVE') return raw;
+  return p?.active === false ? 'INACTIVE' : 'ACTIVE';
+}
+
+function normalizeGstinKey(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+}
+
+export function AddPartyModal({ initialParty, parties = [], sites = [], onClose, onSubmit }) {
   const [form, setForm] = useState({
     gstRegistrationType: initialParty?.gstRegistrationType || 'REGISTERED',
     gstin: initialParty?.gstin || '',
@@ -291,37 +302,110 @@ export function AddPartyModal({ initialParty, onClose, onSubmit }) {
     pincode: initialParty?.pincode || '',
     state: initialParty?.state || '',
     phone: initialParty?.phone || '',
+    status: resolveModalPartyStatus(initialParty),
   });
+  const [extraSites, setExtraSites] = useState([]);
   const isRegistered = form.gstRegistrationType === 'REGISTERED';
   const [saving, setSaving] = useState(false);
+
+  const existingLinkedSites = initialParty
+    ? (sites || []).filter((s) => {
+        if (initialParty.id != null && s?.partyId != null && String(s.partyId) === String(initialParty.id)) return true;
+        return initialParty.name && String(s?.partyName || '').trim().toLowerCase() === String(initialParty.name).trim().toLowerCase();
+      })
+    : [];
+
+  const duplicateGstinParty = (() => {
+    if (!isRegistered) return null;
+    const key = normalizeGstinKey(form.gstin);
+    if (!key) return null;
+    return (parties || []).find((p) => {
+      if (initialParty?.id != null && p?.id === initialParty.id) return false;
+      if (String(p?.gstRegistrationType || '').toUpperCase() === 'UNREGISTERED') return false;
+      return normalizeGstinKey(p?.gstin) === key;
+    }) || null;
+  })();
+
+  const addExtraSiteRow = () => {
+    setExtraSites((prev) => [...prev, { siteName: '', addressLine2: '' }]);
+  };
+
+  const updateExtraSiteRow = (idx, field, value) => {
+    setExtraSites((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)));
+  };
+
+  const removeExtraSiteRow = (idx) => {
+    setExtraSites((prev) => prev.filter((_, i) => i !== idx));
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
+
+    if (isRegistered && duplicateGstinParty) {
+      showDataPopup(
+        'error',
+        'DUPLICATE GST NUMBER',
+        `GST Number "${normalizeGstinKey(form.gstin)}" is already assigned to party "${duplicateGstinParty.name}".\n\nTwo parties cannot have the same GST Number. Please enter a unique GSTIN.`
+      );
+      return;
+    }
+
     const url = initialParty ? `/api/company/parties/${initialParty.id}` : '/api/company/parties';
     const method = initialParty ? 'PUT' : 'POST';
+    const cleanSites = extraSites
+      .map((s) => ({
+        siteName: String(s.siteName || '').trim(),
+        addressLine2: String(s.addressLine2 || '').trim(),
+      }))
+      .filter((s) => s.siteName);
+
+    const payload = {
+      ...form,
+      gstin: isRegistered ? normalizeGstinKey(form.gstin) : '',
+      pan: isRegistered ? String(form.pan || '').trim().toUpperCase() : '',
+      active: form.status !== 'INACTIVE',
+      status: form.status,
+      ...(cleanSites.length > 0 ? { extraSites: cleanSites } : {}),
+    };
+
     setSaving(true);
     try {
-      await onSubmit(url, method, form);
+      await onSubmit(url, method, payload);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <NavyModal title={initialParty ? 'Edit Party' : 'Add Party'} onClose={onClose}>
+    <NavyModal title={initialParty ? 'Edit Party' : 'Add Party'} onClose={onClose} maxWidth="max-w-xl">
       <form onSubmit={handleSubmit} className="space-y-3.5 text-sm text-[#223354]">
-        <div>
-          <label className="block text-xs font-semibold mb-1">Select GST Registration Type *</label>
-          <select
-            required
-            value={form.gstRegistrationType}
-            onChange={(e) => setForm({ ...form, gstRegistrationType: e.target.value })}
-            className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white"
-          >
-            <option value="REGISTERED">Registered</option>
-            <option value="UNREGISTERED">Unregistered (URP)</option>
-          </select>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">Select GST Registration Type *</label>
+            <select
+              required
+              value={form.gstRegistrationType}
+              onChange={(e) => setForm({ ...form, gstRegistrationType: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white"
+            >
+              <option value="REGISTERED">Registered</option>
+              <option value="UNREGISTERED">Unregistered (URP)</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Party Status *</label>
+            <select
+              required
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded text-sm bg-white font-semibold"
+            >
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+              <option value="INTERNAL_BRANCH">Internal Branch</option>
+            </select>
+          </div>
         </div>
 
         {/* GSTIN & PAN dynamically hidden when Unregistered (URP) */}
@@ -354,10 +438,14 @@ export function AddPartyModal({ initialParty, onClose, onSubmit }) {
                     place: res.place || prev.place,
                     pincode: res.pincode || prev.pincode,
                     state: matchedState || prev.state,
-                    phone: res.phone || prev.phone,
                   }));
                 }}
               />
+              {duplicateGstinParty && (
+                <div className="mt-1.5 px-2.5 py-1.5 rounded bg-red-50 border border-red-200 text-red-700 text-xs font-bold">
+                  Duplicate GSTIN: Already registered under &ldquo;{duplicateGstinParty.name}&rdquo;. Two parties cannot share the same GST Number.
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-xs font-semibold mb-1">PAN Number</label>
@@ -444,22 +532,77 @@ export function AddPartyModal({ initialParty, onClose, onSubmit }) {
           </select>
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold mb-1">Mobile(Optional)</label>
-          <input
-            type="text"
-            placeholder="10-digit mobile number"
-            value={form.phone}
-            onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            className="w-full px-3 py-2 border border-slate-300 rounded text-sm"
-          />
+        {/* Multiple Site Addresses per Party */}
+        <div className="border border-slate-200 rounded-md p-3 bg-slate-50/70 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold text-[#223354] flex items-center gap-1.5">
+                <MapPin size={13} className="text-blue-600" />
+                Site Addresses (Multiple Sites Allowed)
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Add one or more project/shipping site addresses under this party.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={addExtraSiteRow}
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+            >
+              <Plus size={13} /> Add Site Address
+            </button>
+          </div>
+
+          {existingLinkedSites.length > 0 && (
+            <div className="space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                Already Linked Sites ({existingLinkedSites.length})
+              </div>
+              {existingLinkedSites.map((s, idx) => (
+                <div key={s.id || idx} className="text-xs bg-white border border-slate-200 rounded px-2.5 py-1.5 flex items-start gap-1.5">
+                  <span className="font-bold text-slate-400">{idx + 1}.</span>
+                  <span className="text-slate-700">{[s.siteName || s.address, s.addressLine2].filter(Boolean).join(', ')}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {extraSites.map((row, idx) => (
+            <div key={idx} className="bg-white border border-slate-200 rounded p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-blue-700">New Site #{existingLinkedSites.length + idx + 1}</span>
+                <button
+                  type="button"
+                  onClick={() => removeExtraSiteRow(idx)}
+                  aria-label="Remove site address"
+                  className="text-red-600 hover:text-red-700 p-0.5 cursor-pointer"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder="Site / Shipping Address *"
+                value={row.siteName}
+                onChange={(e) => updateExtraSiteRow(idx, 'siteName', e.target.value)}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Site Address Line 2 / Landmark (optional)"
+                value={row.addressLine2}
+                onChange={(e) => updateExtraSiteRow(idx, 'addressLine2', e.target.value)}
+                className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+              />
+            </div>
+          ))}
         </div>
 
         <div className="pt-2 flex justify-end">
           <button
             type="submit"
-            disabled={saving}
-            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-[14px] px-6 py-2.5 rounded-[4px] cursor-pointer disabled:opacity-60"
+            disabled={saving || Boolean(isRegistered && duplicateGstinParty)}
+            className="bg-[#314d67] hover:bg-[#24394d] text-white font-bold text-[14px] px-6 py-2.5 rounded-[4px] cursor-pointer disabled:opacity-50"
           >
             {saving ? 'SAVING...' : initialParty ? 'UPDATE PARTY' : 'SAVE PARTY'}
           </button>

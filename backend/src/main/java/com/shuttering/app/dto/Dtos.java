@@ -200,7 +200,8 @@ public final class Dtos {
             String address,
             String city,
             String notes,
-            Boolean active
+            Boolean active,
+            String status
     ) {}
     public record PartyDto(
             Long id,
@@ -220,7 +221,8 @@ public final class Dtos {
             String city,
             String notes,
             Instant createdAt,
-            Boolean active
+            Boolean active,
+            String status
     ) {}
 
     // Vendors
@@ -269,7 +271,7 @@ public final class Dtos {
             Boolean active
     ) {}
 
-    public record ActiveStatusRequest(Boolean active) {}
+    public record ActiveStatusRequest(Boolean active, String status) {}
 
     // Quotation Table Configurations
     public record QuotationTableConfigRequest(String tableTypeName, int columnCount, String columnsJson) {}

@@ -47,6 +47,10 @@ public class Party {
     @Builder.Default
     private Boolean active = true;
 
+    @Column(length = 30)
+    @Builder.Default
+    private String status = "ACTIVE"; // ACTIVE, INACTIVE, INTERNAL_BRANCH
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -54,6 +58,21 @@ public class Party {
     void onCreate() {
         if (createdAt == null) createdAt = Instant.now();
         if (gstRegistrationType == null) gstRegistrationType = "REGISTERED";
-        if (active == null) active = true;
+        if (status == null || status.isBlank()) {
+            status = Boolean.FALSE.equals(active) ? "INACTIVE" : "ACTIVE";
+        } else {
+            status = status.trim().toUpperCase();
+        }
+        active = !"INACTIVE".equals(status);
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        if (status == null || status.isBlank()) {
+            status = Boolean.FALSE.equals(active) ? "INACTIVE" : "ACTIVE";
+        } else {
+            status = status.trim().toUpperCase();
+        }
+        active = !"INACTIVE".equals(status);
     }
 }

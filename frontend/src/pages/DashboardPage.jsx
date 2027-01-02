@@ -259,6 +259,14 @@ export default function DashboardPage() {
         }
       };
       const partyOverrides = readActiveOverrides('party');
+      const partyStatusOverrides = (() => {
+        try {
+          const raw = localStorage.getItem(`skywinn_party_status_v1_${user?.companyId || 'default'}`);
+          return raw ? JSON.parse(raw) : {};
+        } catch {
+          return {};
+        }
+      })();
       const vendorOverrides = readActiveOverrides('vendor');
       const applyActive = (row, map) => {
         if (!row || typeof row.active === 'boolean') return row;
@@ -266,8 +274,21 @@ export default function DashboardPage() {
           ? { ...row, active: Boolean(map[String(row.id)]) }
           : { ...row, active: true };
       };
+      const applyPartyStatus = (row) => {
+        if (!row) return row;
+        const serverStatus = String(row.status || '').trim().toUpperCase();
+        if (serverStatus === 'ACTIVE' || serverStatus === 'INACTIVE' || serverStatus === 'INTERNAL_BRANCH') {
+          return { ...row, status: serverStatus, active: serverStatus !== 'INACTIVE' };
+        }
+        const saved = partyStatusOverrides[String(row.id)];
+        if (saved === 'ACTIVE' || saved === 'INACTIVE' || saved === 'INTERNAL_BRANCH') {
+          return { ...row, status: saved, active: saved !== 'INACTIVE' };
+        }
+        const withActive = applyActive(row, partyOverrides);
+        return { ...withActive, status: withActive.active === false ? 'INACTIVE' : 'ACTIVE' };
+      };
       setSites(sitesRes);
-      setParties((partiesRes || []).map((p) => applyActive(p, partyOverrides)));
+      setParties((partiesRes || []).map(applyPartyStatus));
       setVendors((vendorsRes || []).map((v) => applyActive(v, vendorOverrides)));
       setQuotations(quotRes);
       setAgreements(agrRes);
@@ -789,7 +810,26 @@ export default function DashboardPage() {
     };
     if (unique.has('inventory')) run('/api/company/inventory', setInventory, upperRowHelper);
     if (unique.has('categories')) run('/api/company/item-categories', setItemCategories);
-    if (unique.has('parties')) run('/api/company/parties', setParties);
+    if (unique.has('parties')) {
+      let statusMap = {};
+      try {
+        statusMap = JSON.parse(localStorage.getItem(`skywinn_party_status_v1_${user?.companyId || 'default'}`) || '{}');
+      } catch {
+        statusMap = {};
+      }
+      run('/api/company/parties', setParties, (row) => {
+        if (!row) return row;
+        const serverSt = String(row.status || '').trim().toUpperCase();
+        if (serverSt === 'ACTIVE' || serverSt === 'INACTIVE' || serverSt === 'INTERNAL_BRANCH') {
+          return { ...row, status: serverSt, active: serverSt !== 'INACTIVE' };
+        }
+        const saved = statusMap[String(row.id)];
+        if (saved === 'ACTIVE' || saved === 'INACTIVE' || saved === 'INTERNAL_BRANCH') {
+          return { ...row, status: saved, active: saved !== 'INACTIVE' };
+        }
+        return { ...row, status: row.active === false ? 'INACTIVE' : 'ACTIVE' };
+      });
+    }
     if (unique.has('vendors')) run('/api/company/vendors', setVendors);
     if (unique.has('sites')) run('/api/company/sites', setSites);
     if (unique.has('challans')) run('/api/company/challans', setChallans, upperRowHelper);
@@ -810,11 +850,6 @@ export default function DashboardPage() {
 
   const handleModalSubmit = async (url, method, body) => {
     try {
-      const opts = method === 'DELETE'
-        ? { method }
-        : { method, body: JSON.stringify(body) };
-      const res = await apiRequest(url, opts);
-
       const isInvWrite = url.startsWith('/api/company/inventory');
       const isCatWrite = url.startsWith('/api/company/item-categories');
       const isPartyWrite = url.startsWith('/api/company/parties');
@@ -830,6 +865,48 @@ export default function DashboardPage() {
       const isQuotationWrite = url.startsWith('/api/company/quotations');
       const isAgreementWrite = url.startsWith('/api/company/agreements');
       const isTableCfgWrite = url.startsWith('/api/company/table-configurations');
+
+      let extraSitesToCreate = [];
+      let requestBody = body;
+      if (isPartyWrite && (method === 'POST' || method === 'PUT') && body && Array.isArray(body.extraSites)) {
+        extraSitesToCreate = body.extraSites.filter((s) => s && String(s.siteName || '').trim());
+        const { extraSites: _ignored, ...rest } = body;
+        requestBody = rest;
+      }
+
+      const opts = method === 'DELETE'
+        ? { method }
+        : { method, body: JSON.stringify(requestBody) };
+      const res = await apiRequest(url, opts);
+
+      let createdExtraSites = [];
+      if (isPartyWrite && extraSitesToCreate.length > 0 && res?.id) {
+        const siteJobs = extraSitesToCreate.map((s) =>
+          apiRequest('/api/company/sites', {
+            method: 'POST',
+            body: JSON.stringify({
+              partyId: res.id,
+              partyName: res.name || requestBody?.name || '',
+              siteName: String(s.siteName).trim(),
+              addressLine2: String(s.addressLine2 || '').trim(),
+              openingBalance: 0,
+              rentalType: 'Per Pc Only',
+              accountType: 'RENT_OUT',
+              recurringBills: true,
+              gstMode: 'NO_GST',
+              gstin: res.gstin || requestBody?.gstin || 'Non-GST',
+              phone: res.phone || requestBody?.phone || '',
+              address: String(s.siteName).trim(),
+              additionalInfo: '',
+            }),
+          }).catch(() => null)
+        );
+        const results = await Promise.all(siteJobs);
+        createdExtraSites = results.filter((x) => x && x.id);
+        if (createdExtraSites.length > 0) {
+          setSites((prev) => [...createdExtraSites, ...prev]);
+        }
+      }
 
       const idMatch = String(url || '').match(/\/(\d+)(?:\?|$)/);
       const targetId = idMatch ? Number(idMatch[1]) : null;
@@ -847,12 +924,19 @@ export default function DashboardPage() {
           setInventory((prev) => [...prev, upperRowHelper(res)]);
         }
       } else if (isPartyWrite) {
+        const normalizedStatus = (row) => {
+          const st = String(row?.status || requestBody?.status || '').trim().toUpperCase();
+          if (st === 'ACTIVE' || st === 'INACTIVE' || st === 'INTERNAL_BRANCH') return st;
+          return row?.active === false ? 'INACTIVE' : 'ACTIVE';
+        };
         if (method === 'DELETE' && targetId != null) {
           setParties((prev) => prev.filter((p) => p.id !== targetId));
         } else if (method === 'PUT' && res?.id) {
-          setParties((prev) => prev.map((p) => (p.id === res.id ? { ...p, ...res } : p)));
+          const st = normalizedStatus(res);
+          setParties((prev) => prev.map((p) => (p.id === res.id ? { ...p, ...res, status: st, active: st !== 'INACTIVE' } : p)));
         } else if (method === 'POST' && res?.id) {
-          setParties((prev) => [{ ...res, active: res.active !== false }, ...prev]);
+          const st = normalizedStatus(res);
+          setParties((prev) => [{ ...res, status: st, active: st !== 'INACTIVE' }, ...prev]);
         }
       } else if (isVendorWrite) {
         if (method === 'DELETE' && targetId != null) {
@@ -950,7 +1034,7 @@ export default function DashboardPage() {
       if (isInvWrite || isCatWrite) {
         refreshEndpoints(['inventory', 'categories']);
       } else if (isPartyWrite) {
-        refreshEndpoints(['parties']);
+        refreshEndpoints(createdExtraSites.length > 0 ? ['parties', 'sites'] : ['parties']);
       } else if (isVendorWrite) {
         refreshEndpoints(['vendors']);
       } else if (isSiteWrite) {
@@ -1070,22 +1154,54 @@ export default function DashboardPage() {
     }
   };
 
-  const handleTogglePartyStatus = async (party, nextActive) => {
+  const persistPartyStatusFallback = (id, nextStatus) => {
+    try {
+      const key = `skywinn_party_status_v1_${user?.companyId || 'default'}`;
+      const existing = JSON.parse(localStorage.getItem(key) || '{}');
+      existing[String(id)] = nextStatus;
+      localStorage.setItem(key, JSON.stringify(existing));
+    } catch {
+      // ignore storage errors
+    }
+    persistActiveFallback('party', id, nextStatus !== 'INACTIVE');
+  };
+
+  const handleTogglePartyStatus = async (party, nextStatusOrBool) => {
+    const prevStatus = String(party?.status || (party?.active === false ? 'INACTIVE' : 'ACTIVE')).toUpperCase();
     const prevActive = party?.active !== false;
-    setParties((prev) => prev.map((p) => (p.id === party.id ? { ...p, active: nextActive } : p)));
+    const nextStatus =
+      typeof nextStatusOrBool === 'string'
+        ? nextStatusOrBool.trim().toUpperCase()
+        : nextStatusOrBool
+        ? 'ACTIVE'
+        : 'INACTIVE';
+    const nextActive = nextStatus !== 'INACTIVE';
+    const label =
+      nextStatus === 'INTERNAL_BRANCH'
+        ? 'Internal Branch'
+        : nextStatus === 'INACTIVE'
+        ? 'Inactive'
+        : 'Active';
+
+    setParties((prev) =>
+      prev.map((p) => (p.id === party.id ? { ...p, status: nextStatus, active: nextActive } : p))
+    );
     try {
       await apiRequest(`/api/company/parties/${party.id}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ active: nextActive }),
+        body: JSON.stringify({ active: nextActive, status: nextStatus }),
       });
-      showTopToast('success', `${party.name} marked ${nextActive ? 'Active' : 'Inactive'}.`);
+      persistPartyStatusFallback(party.id, nextStatus);
+      showTopToast('success', `${party.name} marked ${label}.`);
     } catch (err) {
       const msg = String(err?.message || '');
       if (err?.status === 404 || err?.status === 405 || /not supported|404|405/i.test(msg)) {
-        persistActiveFallback('party', party.id, nextActive);
-        showTopToast('success', `${party.name} marked ${nextActive ? 'Active' : 'Inactive'}.`);
+        persistPartyStatusFallback(party.id, nextStatus);
+        showTopToast('success', `${party.name} marked ${label}.`);
       } else {
-        setParties((prev) => prev.map((p) => (p.id === party.id ? { ...p, active: prevActive } : p)));
+        setParties((prev) =>
+          prev.map((p) => (p.id === party.id ? { ...p, status: prevStatus, active: prevActive } : p))
+        );
         showTopToast('error', err.message || 'Failed to update party status.');
       }
     }
@@ -1586,8 +1702,13 @@ export default function DashboardPage() {
               {activeView === 'parties' && (
                 <PartiesView
                   parties={parties}
+                  sites={sites}
                   logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
                   onTogglePartyStatus={hasTaskPermission(user, 'PARTIES_EDIT') ? handleTogglePartyStatus : undefined}
+                  onAddSiteForParty={hasTaskPermission(user, 'SITES_ADD') ? (p) => {
+                    setEditingSite({ partyId: p.id, partyName: p.name });
+                    setSpModal('open-site');
+                  } : undefined}
                   onBack={() => setActiveView('sites')}
                   onOpenAddParty={hasTaskPermission(user, 'PARTIES_ADD') ? () => {
                     setEditingParty(null);
@@ -2296,6 +2417,8 @@ export default function DashboardPage() {
         <AddPartyModal
           key={`add-party-${editingParty?.id || 'new'}`}
           initialParty={editingParty}
+          parties={parties}
+          sites={sites}
           onClose={() => {
             setSpModal(null);
             setEditingParty(null);
