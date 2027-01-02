@@ -33,6 +33,10 @@ public class TaskPermissionService {
     public static final String CHALLANS_LOST = "CHALLANS_LOST";
     public static final String KACHA_CHALLAN_VIEW = "KACHA_CHALLAN_VIEW";
     public static final String KACHA_CHALLAN_MANAGE = "KACHA_CHALLAN_MANAGE";
+    public static final String SUPERVISOR_PARCHA_VIEW = "SUPERVISOR_PARCHA_VIEW";
+    public static final String SUPERVISOR_PARCHA_MANAGE = "SUPERVISOR_PARCHA_MANAGE";
+    public static final String SUPERVISOR_PARCHA_SUPERVISORS = "SUPERVISOR_PARCHA_SUPERVISORS";
+    public static final String SUPERVISOR_PARCHA_DOWNLOAD_IMAGE = "SUPERVISOR_PARCHA_DOWNLOAD_IMAGE";
     public static final String SITE_TRANSFER = "SITE_TRANSFER";
     public static final String INVENTORY_VIEW = "INVENTORY_VIEW";
     public static final String INVENTORY_MANAGE = "INVENTORY_MANAGE";
@@ -74,6 +78,10 @@ public class TaskPermissionService {
             new TaskDefinitionDto(CHALLANS_LOST, "Lost / Damaged Items (F6)", "Challans & Transfers", "Record lost or damaged items at sites"),
             new TaskDefinitionDto(KACHA_CHALLAN_VIEW, "View Kacha Challan Tab", "Challans & Transfers", "View isolated Issue & Receive Kacha Challans (excluded from stock)"),
             new TaskDefinitionDto(KACHA_CHALLAN_MANAGE, "Manage Kacha Challans", "Challans & Transfers", "Create, edit, or delete isolated Kacha Challans"),
+            new TaskDefinitionDto(SUPERVISOR_PARCHA_VIEW, "View Supervisor Parcha Tab", "Challans & Transfers", "View isolated Supervisor Parcha loading/unloading slips"),
+            new TaskDefinitionDto(SUPERVISOR_PARCHA_MANAGE, "Fill / Edit / Delete Supervisor Parcha", "Challans & Transfers", "Create, edit, or delete Supervisor Parcha entries"),
+            new TaskDefinitionDto(SUPERVISOR_PARCHA_SUPERVISORS, "Manage Supervisor Names (Owner Default)", "Challans & Transfers", "Add or remove supervisor names in Supervisor Parcha dropdown"),
+            new TaskDefinitionDto(SUPERVISOR_PARCHA_DOWNLOAD_IMAGE, "Download Damage/Short Images (Owner Default)", "Challans & Transfers", "Download uploaded damage/short photos and detail cards"),
             new TaskDefinitionDto(SITE_TRANSFER, "Site-to-Site Transfer", "Challans & Transfers", "Transfer rented stock between sites"),
 
             new TaskDefinitionDto(INVENTORY_VIEW, "View Godown Stock & History", "Inventory & Vendors", "View godown items, daily stock sheet, and stock transactions"),
@@ -107,6 +115,7 @@ public class TaskPermissionService {
     private static final Map<String, String> TASK_LABEL_MAP;
     private static final Set<String> VIEW_TASKS = Set.of(
             SITES_VIEW, PARTIES_VIEW, PARTY_BALANCE_VIEW, QUOTATIONS_VIEW, CHALLANS_VIEW, KACHA_CHALLAN_VIEW,
+            SUPERVISOR_PARCHA_VIEW,
             INVENTORY_VIEW, VENDOR_CHALLANS_VIEW, MASTER_DATA_VIEW,
             INVOICES_VIEW, PAYMENTS_VIEW, REPORTS_VIEW, GST_REPORTS
     );
@@ -266,6 +275,8 @@ public class TaskPermissionService {
                 m.put(USERS_MANAGE, false);
                 m.put(SETTINGS_MANAGE, false);
                 m.put(OWNER_FORCE_DELETE, false);
+                m.put(SUPERVISOR_PARCHA_SUPERVISORS, false);
+                m.put(SUPERVISOR_PARCHA_DOWNLOAD_IMAGE, false);
                 yield m;
             }
             case "RESTRICTED" -> parseRestrictedStaffPermissions(restrictedJson);

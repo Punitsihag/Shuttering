@@ -1,0 +1,327 @@
+package com.shuttering.app.controller;
+
+import com.shuttering.app.entity.AppUser;
+import com.shuttering.app.entity.ShutteringCompany;
+import com.shuttering.app.entity.SupervisorName;
+import com.shuttering.app.entity.SupervisorParcha;
+import com.shuttering.app.exception.ApiException;
+import com.shuttering.app.repository.ShutteringCompanyRepository;
+import com.shuttering.app.repository.SupervisorNameRepository;
+import com.shuttering.app.repository.SupervisorParchaRepository;
+import com.shuttering.app.service.TaskPermissionService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.*;
+import java.util.regex.Pattern;
+
+/**
+ * Fully isolated REST API for Supervisor Parcha (mirrors Skywinn_Supervisor_Parcha.xlsx).
+ * STRICTLY does NOT modify InventoryItem stock, DailyGodownStock, MasterSheet, Challans, or SiteAccount balances.
+ */
+@RestController
+@RequestMapping("/api/company/supervisor-parchas")
+@RequiredArgsConstructor
+public class SupervisorParchaController {
+
+    private static final List<String> DEFAULT_SUPERVISORS = List.of(
+            "OM PARKASH",
+            "VIPIN",
+            "VIJAY",
+            "DEEPAK"
+    );
+
+    private static final Pattern DAMAGE_SHORT_PATTERN = Pattern.compile(
+            "\\b(damage|damaged|dmg|short|shortage|broken|missing|crack|cracked|bent|loss|lost|defective)\\b",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private final SupervisorParchaRepository parchaRepo;
+    private final SupervisorNameRepository supervisorRepo;
+    private final ShutteringCompanyRepository companyRepo;
+    private final TaskPermissionService taskPermissionService;
+    private final ObjectMapper objectMapper;
+
+    public record ParchaItemDto(
+            Integer srNo,
+            String description,
+            Double qty,
+            String unit,
+            String condition,
+            String remarks,
+            String imageDataUrl,
+            String imageName
+    ) {}
+
+    public record SupervisorParchaReq(
+            LocalDate parchaDate,
+            String movementType,
+            String partyName,
+            String challanNo,
+            String driverName,
+            String vehicleNo,
+            String driverMobile,
+            String supervisorName,
+            String timeInOut,
+            List<ParchaItemDto> items
+    ) {}
+
+    public record SupervisorParchaDto(
+            Long id,
+            LocalDate parchaDate,
+            String movementType,
+            String partyName,
+            String challanNo,
+            String driverName,
+            String vehicleNo,
+            String driverMobile,
+            String supervisorName,
+            String timeInOut,
+            double totalQuantity,
+            boolean hasDamageOrShort,
+            List<ParchaItemDto> items,
+            Instant createdAt,
+            Instant updatedAt
+    ) {}
+
+    public record SupervisorNameReq(String name) {}
+    public record SupervisorNameDto(Long id, String name, Instant createdAt) {}
+
+    private ShutteringCompany requireCompany(AppUser user) {
+        if (user == null || user.getCompany() == null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Company workspace required.");
+        }
+        return companyRepo.findById(user.getCompany().getId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Company not found."));
+    }
+
+    private boolean isItemDamageOrShort(ParchaItemDto it) {
+        if (it == null) return false;
+        String cond = it.condition() != null ? it.condition().trim().toUpperCase() : "";
+        if ("DAMAGE".equals(cond) || "SHORT".equals(cond)) return true;
+        String desc = it.description() != null ? it.description() : "";
+        String rem = it.remarks() != null ? it.remarks() : "";
+        return DAMAGE_SHORT_PATTERN.matcher(desc + " " + rem).find();
+    }
+
+    private List<ParchaItemDto> normalizeAndValidateItems(List<ParchaItemDto> rawItems) {
+        List<ParchaItemDto> clean = new ArrayList<>();
+        if (rawItems == null) return clean;
+        int sr = 1;
+        for (ParchaItemDto it : rawItems) {
+            if (it == null) continue;
+            String desc = it.description() != null ? it.description().trim().toUpperCase() : "";
+            double qty = it.qty() != null && Double.isFinite(it.qty()) && it.qty() >= 0 ? it.qty() : 0;
+            String unit = (it.unit() != null && !it.unit().isBlank()) ? it.unit().trim().toUpperCase() : "PCS";
+            String cond = (it.condition() != null && !it.condition().isBlank()) ? it.condition().trim().toUpperCase() : "OK";
+            String remarks = it.remarks() != null ? it.remarks().trim() : "";
+            String img = it.imageDataUrl() != null ? it.imageDataUrl().trim() : "";
+            String imgName = it.imageName() != null ? it.imageName().trim() : "";
+
+            boolean hasContent = !desc.isEmpty() || qty > 0 || !remarks.isEmpty() || !img.isEmpty()
+                    || "DAMAGE".equals(cond) || "SHORT".equals(cond) || "EXTRA".equals(cond);
+            if (!hasContent) continue;
+
+            ParchaItemDto normalized = new ParchaItemDto(sr++, desc, qty, unit, cond, remarks, img, imgName);
+            if (isItemDamageOrShort(normalized) && (img.isEmpty() || !img.startsWith("data:image/"))) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "Image upload is MANDATORY for damaged or short item: " + (desc.isEmpty() ? ("Row " + (sr - 1)) : desc)
+                );
+            }
+            clean.add(normalized);
+        }
+        return clean;
+    }
+
+    private String writeItemsJson(List<ParchaItemDto> items) {
+        try {
+            return objectMapper.writeValueAsString(items);
+        } catch (Exception ex) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to serialize parcha items.");
+        }
+    }
+
+    private List<ParchaItemDto> readItemsJson(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<ParchaItemDto>>() {});
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
+    private SupervisorParchaDto toDto(SupervisorParcha p) {
+        List<ParchaItemDto> items = readItemsJson(p.getItemsJson());
+        return new SupervisorParchaDto(
+                p.getId(),
+                p.getParchaDate(),
+                p.getMovementType(),
+                p.getPartyName(),
+                p.getChallanNo(),
+                p.getDriverName(),
+                p.getVehicleNo(),
+                p.getDriverMobile(),
+                p.getSupervisorName(),
+                p.getTimeInOut(),
+                p.getTotalQuantity(),
+                p.isHasDamageOrShort(),
+                items,
+                p.getCreatedAt(),
+                p.getUpdatedAt()
+        );
+    }
+
+    private List<SupervisorName> ensureDefaultSupervisors(ShutteringCompany company) {
+        Long cid = company.getId();
+        if (supervisorRepo.countByCompanyId(cid) == 0) {
+            for (String def : DEFAULT_SUPERVISORS) {
+                supervisorRepo.save(SupervisorName.builder().company(company).name(def).build());
+            }
+        }
+        return supervisorRepo.findByCompanyIdOrderByNameAsc(cid);
+    }
+
+    @GetMapping("/supervisors")
+    @Transactional
+    public ResponseEntity<List<SupervisorNameDto>> listSupervisors(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_VIEW);
+        ShutteringCompany company = requireCompany(user);
+        List<SupervisorName> list = ensureDefaultSupervisors(company);
+        return ResponseEntity.ok(list.stream().map(s -> new SupervisorNameDto(s.getId(), s.getName(), s.getCreatedAt())).toList());
+    }
+
+    @PostMapping("/supervisors")
+    @Transactional
+    public ResponseEntity<SupervisorNameDto> addSupervisor(
+            @AuthenticationPrincipal AppUser user,
+            @RequestBody SupervisorNameReq req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_SUPERVISORS);
+        ShutteringCompany company = requireCompany(user);
+        ensureDefaultSupervisors(company);
+        String name = req != null && req.name() != null ? req.name().trim().toUpperCase() : "";
+        if (name.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Supervisor name is required.");
+        }
+        if (supervisorRepo.findByCompanyIdAndNameIgnoreCase(company.getId(), name).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Supervisor '" + name + "' already exists.");
+        }
+        SupervisorName saved = supervisorRepo.save(SupervisorName.builder().company(company).name(name).build());
+        return ResponseEntity.status(HttpStatus.CREATED).body(new SupervisorNameDto(saved.getId(), saved.getName(), saved.getCreatedAt()));
+    }
+
+    @DeleteMapping("/supervisors/{id}")
+    @Transactional
+    public ResponseEntity<Map<String, String>> deleteSupervisor(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_SUPERVISORS);
+        Long cid = requireCompany(user).getId();
+        SupervisorName s = supervisorRepo.findByIdAndCompanyId(id, cid)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Supervisor not found."));
+        supervisorRepo.delete(s);
+        return ResponseEntity.ok(Map.of("message", "Supervisor removed."));
+    }
+
+    @GetMapping
+    public ResponseEntity<List<SupervisorParchaDto>> list(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_VIEW);
+        Long cid = requireCompany(user).getId();
+        return ResponseEntity.ok(parchaRepo.findByCompanyIdOrderByParchaDateDescIdDesc(cid).stream().map(this::toDto).toList());
+    }
+
+    @PostMapping
+    @Transactional
+    public ResponseEntity<SupervisorParchaDto> create(
+            @AuthenticationPrincipal AppUser user,
+            @RequestBody SupervisorParchaReq req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_MANAGE);
+        ShutteringCompany company = requireCompany(user);
+        if (req == null) throw new ApiException(HttpStatus.BAD_REQUEST, "Request body required.");
+        List<ParchaItemDto> items = normalizeAndValidateItems(req.items());
+        if (items.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Please add at least one item row.");
+        }
+        double totalQty = items.stream().mapToDouble(i -> i.qty() != null ? i.qty() : 0).sum();
+        boolean hasDmg = items.stream().anyMatch(this::isItemDamageOrShort);
+
+        SupervisorParcha entity = SupervisorParcha.builder()
+                .company(company)
+                .parchaDate(req.parchaDate() != null ? req.parchaDate() : LocalDate.now())
+                .movementType(req.movementType() != null && !req.movementType().isBlank() ? req.movementType().trim().toUpperCase() : "LOADING")
+                .partyName(req.partyName())
+                .challanNo(req.challanNo())
+                .driverName(req.driverName())
+                .vehicleNo(req.vehicleNo())
+                .driverMobile(req.driverMobile())
+                .supervisorName(req.supervisorName())
+                .timeInOut(req.timeInOut())
+                .totalQuantity(totalQty)
+                .hasDamageOrShort(hasDmg)
+                .itemsJson(writeItemsJson(items))
+                .build();
+        return ResponseEntity.status(HttpStatus.CREATED).body(toDto(parchaRepo.save(entity)));
+    }
+
+    @PutMapping("/{id}")
+    @Transactional
+    public ResponseEntity<SupervisorParchaDto> update(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id,
+            @RequestBody SupervisorParchaReq req) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_MANAGE);
+        Long cid = requireCompany(user).getId();
+        SupervisorParcha entity = parchaRepo.findByIdAndCompanyId(id, cid)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Supervisor Parcha not found."));
+        List<ParchaItemDto> items = normalizeAndValidateItems(req.items());
+        if (items.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Please add at least one item row.");
+        }
+        double totalQty = items.stream().mapToDouble(i -> i.qty() != null ? i.qty() : 0).sum();
+        boolean hasDmg = items.stream().anyMatch(this::isItemDamageOrShort);
+
+        if (req.parchaDate() != null) entity.setParchaDate(req.parchaDate());
+        if (req.movementType() != null && !req.movementType().isBlank()) entity.setMovementType(req.movementType().trim().toUpperCase());
+        entity.setPartyName(req.partyName());
+        entity.setChallanNo(req.challanNo());
+        entity.setDriverName(req.driverName());
+        entity.setVehicleNo(req.vehicleNo());
+        entity.setDriverMobile(req.driverMobile());
+        entity.setSupervisorName(req.supervisorName());
+        entity.setTimeInOut(req.timeInOut());
+        entity.setTotalQuantity(totalQty);
+        entity.setHasDamageOrShort(hasDmg);
+        entity.setItemsJson(writeItemsJson(items));
+        return ResponseEntity.ok(toDto(parchaRepo.save(entity)));
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<Map<String, String>> delete(
+            @AuthenticationPrincipal AppUser user,
+            @PathVariable Long id) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_MANAGE);
+        Long cid = requireCompany(user).getId();
+        SupervisorParcha entity = parchaRepo.findByIdAndCompanyId(id, cid)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Supervisor Parcha not found."));
+        parchaRepo.delete(entity);
+        return ResponseEntity.ok(Map.of("message", "Supervisor Parcha deleted."));
+    }
+
+    @DeleteMapping("/clear")
+    @Transactional
+    public ResponseEntity<Map<String, String>> clear(@AuthenticationPrincipal AppUser user) {
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_MANAGE);
+        Long cid = requireCompany(user).getId();
+        parchaRepo.deleteByCompanyId(cid);
+        return ResponseEntity.ok(Map.of("message", "All Supervisor Parcha records cleared."));
+    }
+}

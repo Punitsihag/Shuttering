@@ -460,8 +460,9 @@ function MultiChallanModal({
     if (submitting) return;
     setSubmitting(true);
     try {
+      let ok = true;
       if (isTransfer) {
-        await onSubmit('/api/company/site-transfer/batch', 'POST', {
+        ok = await onSubmit('/api/company/site-transfer/batch', 'POST', {
           fromSiteId: Number(siteId),
           toSiteId: Number(toSiteId),
           items: finalRows.map((r) => ({
@@ -477,7 +478,7 @@ function MultiChallanModal({
           timeSlot,
         });
       } else {
-        await onSubmit('/api/company/challans/batch', 'POST', {
+        ok = await onSubmit('/api/company/challans/batch', 'POST', {
           siteId: Number(siteId),
           type: config.type,
           challanNumber: challanNumber.trim() || undefined,
@@ -504,6 +505,9 @@ function MultiChallanModal({
           placeOfSupplyGstin: placeOfSupplyGstin.trim(),
           timeSlot,
         });
+      }
+      if (ok === false) {
+        return;
       }
       if (vehicleNo && vehicleNo.trim()) {
         saveDriver({ vehicleNo, driverName: transporterName, driverMobile });

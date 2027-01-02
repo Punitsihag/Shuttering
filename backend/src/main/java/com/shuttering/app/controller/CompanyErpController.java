@@ -1521,12 +1521,16 @@ public class CompanyErpController {
         if (advanceOrDeposit.compareTo(BigDecimal.ZERO) > 0) {
             recordAdvancePayment(company, site, advanceOrDeposit, req.challanDate(), sharedChallanNo);
         }
-        vehicleDriverService.upsert(company, req.vehicleNo(), req.transporterName(), driverMobile);
-        masterSheetSyncService.syncChallanEntry(
-                company, baseType, sharedChallanNo, req.challanDate(),
-                site.getPartyName(), req.estimateWeight(), cartage,
-                req.vehicleNo(), req.transporterName(), driverMobile,
-                req.notes(), null, null);
+        try {
+            vehicleDriverService.upsert(company, req.vehicleNo(), req.transporterName(), driverMobile);
+        } catch (Exception ignored) {}
+        try {
+            masterSheetSyncService.syncChallanEntry(
+                    company, baseType, sharedChallanNo, req.challanDate(),
+                    site.getPartyName(), req.estimateWeight(), cartage,
+                    req.vehicleNo(), req.transporterName(), driverMobile,
+                    req.notes(), null, null);
+        } catch (Exception ignored) {}
 
         return ResponseEntity.status(HttpStatus.CREATED).body(saved);
     }

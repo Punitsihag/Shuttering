@@ -28,7 +28,7 @@ import { useBranding } from '../context/BrandingContext';
 import { SIDEBAR_TASK_MAP, hasTaskPermission } from '../constants/taskPermissions';
 import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
 import DashboardHomeView from '../components/dashboard/DashboardHomeView';
-import TopToastHost, { showTopToast } from '../components/dashboard/TopToast';
+import TopToastHost, { showDataPopup, showTopToast } from '../components/dashboard/TopToast';
 import { CoreActionModal } from '../components/dashboard/CoreModals';
 import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
 import { BulkInvoicesView } from '../components/dashboard/BulkInvoicesView';
@@ -44,6 +44,7 @@ const MasterDataView = lazy(() => import('../components/dashboard/MasterDataView
 const PartyBalanceSheetView = lazy(() => import('../components/dashboard/PartyBalanceSheetView'));
 const VendorBalanceSheetView = lazy(() => import('../components/dashboard/VendorBalanceSheetView'));
 const KachaChallanView = lazy(() => import('../components/dashboard/KachaChallanView'));
+const SupervisorParchaView = lazy(() => import('../components/dashboard/SupervisorParchaView'));
 const DailyGodownStockView = lazy(() =>
   import('../components/dashboard/DailyGodownStockView').then((m) => ({ default: m.DailyGodownStockView }))
 );
@@ -526,6 +527,7 @@ export default function DashboardPage() {
       'vendor-balance-sheet',
       'party-balance-sheet',
       'kacha-challan',
+      'supervisor-parcha',
       'master-data',
       'stock-transactions',
       'business-profile',
@@ -940,7 +942,7 @@ export default function DashboardPage() {
         : method === 'DELETE'
         ? 'Deleted successfully!'
         : 'Saved successfully!';
-      showTopToast('success', label);
+      showTopToast('success', method === 'PUT' ? `DATA IS SUCCESSFULLY UPDATED — ${label}` : method === 'DELETE' ? label : `DATA IS SUCCESSFULLY SAVED — ${label}`);
 
       // Targeted background refresh (1–4 calls instead of all 17!)
       if (isInvWrite || isCatWrite) {
@@ -952,7 +954,20 @@ export default function DashboardPage() {
       } else if (isSiteWrite) {
         refreshEndpoints(['sites']);
       } else if (isChallanWrite) {
-        refreshEndpoints(['challans', 'inventory', 'sites']);
+        // Capture saved rows so a stale/empty GET never drops a freshly created challan (e.g. 061)
+        const justSavedRows = method === 'POST'
+          ? (Array.isArray(res) ? res.map(upperRowHelper) : res?.id ? [upperRowHelper(res)] : [])
+          : [];
+        refreshEndpoints(['inventory', 'sites']);
+        apiRequest('/api/company/challans')
+          .then((fresh) => {
+            if (!Array.isArray(fresh)) return;
+            const mapped = fresh.map(upperRowHelper);
+            const seen = new Set(mapped.map((x) => x.id));
+            const keep = justSavedRows.filter((x) => x?.id != null && !seen.has(x.id));
+            setChallans(keep.length > 0 ? [...keep, ...mapped] : mapped);
+          })
+          .catch(() => {});
       } else if (isStockTxWrite) {
         refreshEndpoints(['stock-tx', 'inventory']);
       } else if (isBillingWrite) {
@@ -979,7 +994,9 @@ export default function DashboardPage() {
       }
       return true;
     } catch (err) {
-      showTopToast('error', err.message || 'Request failed.');
+      const code = err?.status ? ` (Error ${err.status})` : '';
+      const msg = err?.message || 'Request failed.';
+      showDataPopup('error', 'DATA IS NOT SAVED', `${msg}${code}\n\nYour entered details are still open — please check and try saving again.`);
       return false;
     }
   };
@@ -1793,10 +1810,14 @@ export default function DashboardPage() {
                   onUpdateChallanLine={
                     hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
                       ? async (id, payload) => {
-                          await apiRequest(`/api/company/challans/${id}`, {
+                          const updated = await apiRequest(`/api/company/challans/${id}`, {
                             method: 'PUT',
                             body: JSON.stringify(payload),
                           });
+                          if (updated?.id) {
+                            const mapped = upperRowHelper(updated);
+                            setChallans((prev) => prev.map((c) => (c.id === mapped.id ? { ...c, ...mapped } : c)));
+                          }
                           refreshEndpoints(['challans', 'inventory', 'sites']);
                         }
                       : undefined
@@ -1804,10 +1825,14 @@ export default function DashboardPage() {
                   onAddChallanLines={
                     hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
                       ? async (payload) => {
-                          await apiRequest('/api/company/challans/batch', {
+                          const added = await apiRequest('/api/company/challans/batch', {
                             method: 'POST',
                             body: JSON.stringify(payload),
                           });
+                          if (Array.isArray(added) && added.length > 0) {
+                            const mapped = added.map(upperRowHelper);
+                            setChallans((prev) => [...mapped, ...prev]);
+                          }
                           refreshEndpoints(['challans', 'inventory', 'sites']);
                         }
                       : undefined
@@ -1913,6 +1938,17 @@ export default function DashboardPage() {
                   onRefreshData={() => refreshEndpoints(['sites', 'parties', 'inventory', 'challans'])}
                   onQuickAddSite={() => setSpModal('open-site')}
                   onQuickAddItem={() => setModalType('stock')}
+                  onBack={() => setActiveView('dashboard')}
+                />
+              )}
+
+              {/* 9C. SUPERVISOR PARCHA (Isolated Loading/Unloading Slip — Skywinn_Supervisor_Parcha.xlsx) */}
+              {activeView === 'supervisor-parcha' && (
+                <SupervisorParchaView
+                  user={user}
+                  inventory={inventory}
+                  challans={challans}
+                  parties={parties}
                   onBack={() => setActiveView('dashboard')}
                 />
               )}

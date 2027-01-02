@@ -42,8 +42,10 @@ export async function apiRequest(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
+  const method = String(options.method || 'GET').toUpperCase();
   const res = await fetch(apiUrl(path), {
     ...options,
+    ...(method === 'GET' ? { cache: 'no-store' } : {}),
     headers,
   });
 

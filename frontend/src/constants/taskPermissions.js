@@ -13,6 +13,10 @@ export const TASK_DEFINITIONS = [
   { key: 'CHALLANS_LOST', label: 'Lost / Damaged Items (F6)', group: 'Challans & Transfers', description: 'Record lost or damaged items at sites' },
   { key: 'KACHA_CHALLAN_VIEW', label: 'View Kacha Challan Tab', group: 'Challans & Transfers', description: 'View isolated Issue & Receive Kacha Challans (excluded from stock)' },
   { key: 'KACHA_CHALLAN_MANAGE', label: 'Manage Kacha Challans', group: 'Challans & Transfers', description: 'Create, edit, or delete isolated Kacha Challans' },
+  { key: 'SUPERVISOR_PARCHA_VIEW', label: 'View Supervisor Parcha Tab', group: 'Challans & Transfers', description: 'View isolated Supervisor Parcha loading/unloading slips' },
+  { key: 'SUPERVISOR_PARCHA_MANAGE', label: 'Fill / Edit / Delete Supervisor Parcha', group: 'Challans & Transfers', description: 'Create, edit, or delete Supervisor Parcha entries' },
+  { key: 'SUPERVISOR_PARCHA_SUPERVISORS', label: 'Manage Supervisor Names (Owner Default)', group: 'Challans & Transfers', description: 'Add or remove supervisor names in Supervisor Parcha dropdown' },
+  { key: 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE', label: 'Download Damage/Short Images (Owner Default)', group: 'Challans & Transfers', description: 'Download uploaded damage/short photos and detail cards' },
   { key: 'SITE_TRANSFER', label: 'Site-to-Site Transfer', group: 'Challans & Transfers', description: 'Transfer rented stock between sites' },
 
   { key: 'INVENTORY_VIEW', label: 'View Godown Stock & History', group: 'Inventory & Vendors', description: 'View godown items, daily stock sheet, and stock transactions' },
@@ -76,6 +80,7 @@ export const SIDEBAR_TASK_MAP = {
   'delivery-challans': 'CHALLANS_VIEW',
   'receiving-challans': 'CHALLANS_VIEW',
   'kacha-challan': 'KACHA_CHALLAN_VIEW',
+  'supervisor-parcha': 'SUPERVISOR_PARCHA_VIEW',
   'invoice-register': 'INVOICES_VIEW',
   'payment-register': 'PAYMENTS_VIEW',
   'party-ledger': 'PAYMENTS_VIEW',
@@ -99,9 +104,14 @@ export function hasTaskPermission(user, taskKey) {
   if (user.role === 'ADMIN') return true;
   // Sub-users can NEVER access USERS_MANAGE (owner-only).
   if (taskKey === 'USERS_MANAGE' && user.isStaffAccount) return false;
-  // Force delete defaults to Owner-only unless explicitly toggled ON for sub-user
-  if (taskKey === 'OWNER_FORCE_DELETE' && user.isStaffAccount) {
-    return Boolean(user.allowedTasks?.OWNER_FORCE_DELETE);
+  // Owner-default permissions (Owner always allowed; sub-users only if explicitly toggled ON)
+  if (
+    (taskKey === 'OWNER_FORCE_DELETE' ||
+      taskKey === 'SUPERVISOR_PARCHA_SUPERVISORS' ||
+      taskKey === 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE') &&
+    user.isStaffAccount
+  ) {
+    return Boolean(user.allowedTasks?.[taskKey]);
   }
   if (!user.allowedTasks || typeof user.allowedTasks !== 'object') return true;
   if (Object.prototype.hasOwnProperty.call(user.allowedTasks, taskKey)) {

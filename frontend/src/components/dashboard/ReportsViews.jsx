@@ -25,7 +25,7 @@ import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
 import FinancialYearDateBar from './FinancialYearDateBar';
-import { showTopToast } from './TopToast';
+import { showDataPopup, showTopToast } from './TopToast';
 import {
   countByFinancialYear,
   getFinancialYearForDate,
@@ -736,10 +736,11 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
         });
       }
       setDupMatch(null);
-      showTopToast('success', `Challan ${header.challanNumber || ''} updated!`);
+      showDataPopup('success', 'DATA IS SUCCESSFULLY UPDATED', `Challan ${header.challanNumber || ''} has been updated successfully.`);
       onClose();
     } catch (err) {
-      showTopToast('error', err.message || 'Failed to update challan.');
+      const code = err?.status ? ` (Error ${err.status})` : '';
+      showDataPopup('error', 'DATA IS NOT SAVED', `${err?.message || 'Failed to update challan.'}${code}`);
     } finally {
       setSaving(false);
     }

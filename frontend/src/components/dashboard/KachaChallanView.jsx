@@ -31,7 +31,7 @@ import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import GstinLookupInput from './GstinLookupInput';
 import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
-import { showTopToast } from './TopToast';
+import { showDataPopup, showTopToast } from './TopToast';
 
 const DEFAULT_HSN = '730890';
 const AUTO_EST_RATE = 82.6;
@@ -442,12 +442,15 @@ function KachaChallanModal({
 
       if (isEdit) {
         await onSaveEdit(payload, deletedIds);
+        showDataPopup('success', 'DATA IS SUCCESSFULLY UPDATED', `Kacha Challan ${payload.challanNumber} updated successfully.`);
       } else {
         await onSaveCreate(payload);
+        showDataPopup('success', 'DATA IS SUCCESSFULLY SAVED', `Kacha Challan ${payload.challanNumber} saved successfully.`);
       }
       onClose();
     } catch (err) {
-      showTopToast('error', err?.message || 'Failed to save kacha challan.');
+      const code = err?.status ? ` (Error ${err.status})` : '';
+      showDataPopup('error', 'DATA IS NOT SAVED', `${err?.message || 'Failed to save kacha challan.'}${code}`);
     } finally {
       setSubmitting(false);
       setPendingAction(false);
