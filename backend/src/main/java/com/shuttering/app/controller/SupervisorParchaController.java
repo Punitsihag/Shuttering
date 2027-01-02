@@ -249,6 +249,7 @@ public class SupervisorParchaController {
     }
 
     @GetMapping
+    @Transactional(readOnly = true)
     public ResponseEntity<List<SupervisorParchaDto>> list(@AuthenticationPrincipal AppUser user) {
         taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_VIEW);
         Long cid = requireCompany(user).getId();

@@ -65,12 +65,10 @@ public class SupervisorParcha {
     private boolean hasDamageOrShort = false;
 
     /** JSON array of item rows including optional base64 compressed damage/short photo per row */
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String itemsJson;
 
     /** Base64 compressed photo of the vehicle's Kata Parchi (weighbridge slip) */
-    @Lob
     @Column(columnDefinition = "TEXT")
     private String kataParchiImageDataUrl;
 
