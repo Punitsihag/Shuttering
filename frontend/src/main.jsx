@@ -3,6 +3,14 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    window.__skywinnDeferredInstallPrompt = e;
+    window.dispatchEvent(new CustomEvent('skywinn:install-available'));
+  });
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronRight, Menu, X } from 'lucide-react';
 import { getStoredUser } from '../api/client';
 import { useBranding } from '../context/BrandingContext';
+import { InstallAppButton } from './InstallAppPrompt';
 
 const NAV_LINKS = [
   { label: 'HOME', path: '/' },
@@ -66,9 +67,15 @@ export default function Navbar() {
             ))}
           </nav>
 
+          <InstallAppButton
+            label="INSTALL APP"
+            iconSize={14}
+            className="ml-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[12px] px-3 py-2 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+          />
+
           <Link
             to={user ? dashboardPath : '/login'}
-            className="ml-6 bg-[#f59e0b] hover:bg-[#d97706] text-[#0f172a] font-extrabold text-[13px] px-4 py-2 rounded-lg transition-colors shadow-sm"
+            className="ml-2.5 bg-[#f59e0b] hover:bg-[#d97706] text-[#0f172a] font-extrabold text-[13px] px-4 py-2 rounded-lg transition-colors shadow-sm"
           >
             {user ? (user.role === 'ADMIN' ? 'ADMIN' : 'DASHBOARD') : 'LOGIN'}
           </Link>
@@ -85,15 +92,22 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Mobile Hamburger */}
-        <button
-          type="button"
-          aria-label="Open menu"
-          onClick={() => setDrawerOpen(true)}
-          className="lg:hidden p-2 rounded hover:bg-white/10 text-white cursor-pointer"
-        >
-          <Menu size={24} />
-        </button>
+        {/* Mobile Actions: Install App + Hamburger */}
+        <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+          <InstallAppButton
+            label="App"
+            iconSize={13}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 cursor-pointer"
+          />
+          <button
+            type="button"
+            aria-label="Open menu"
+            onClick={() => setDrawerOpen(true)}
+            className="p-2 rounded hover:bg-white/10 text-white cursor-pointer"
+          >
+            <Menu size={24} />
+          </button>
+        </div>
       </div>
 
       {/* Mobile Slide-Over Drawer */}
@@ -141,6 +155,12 @@ export default function Navbar() {
               ))}
             </div>
             <div className="p-4 border-t border-slate-200 flex flex-col gap-2.5">
+              <InstallAppButton
+                label="Install SKYWINN App"
+                iconSize={15}
+                onClick={() => setDrawerOpen(false)}
+                className="w-full flex items-center justify-center gap-1.5 bg-[#01276B] hover:bg-[#021e54] text-white font-bold py-2.5 rounded text-sm cursor-pointer"
+              />
               <Link
                 to={user ? dashboardPath : '/login'}
                 onClick={() => setDrawerOpen(false)}

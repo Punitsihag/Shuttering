@@ -29,6 +29,7 @@ import { SIDEBAR_TASK_MAP, hasTaskPermission } from '../constants/taskPermission
 import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
 import DashboardHomeView from '../components/dashboard/DashboardHomeView';
 import TopToastHost, { showDataPopup, showTopToast } from '../components/dashboard/TopToast';
+import { InstallAppButton, openInstallAppGuide } from '../components/InstallAppPrompt';
 import { CoreActionModal } from '../components/dashboard/CoreModals';
 import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
 import { BulkInvoicesView } from '../components/dashboard/BulkInvoicesView';
@@ -1291,7 +1292,12 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <InstallAppButton
+              label="App"
+              iconSize={13}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-[11px] font-bold text-white transition cursor-pointer shrink-0"
+            />
             {whatsappNumber && (
               <a
                 href={whatsappDirectUrl}
@@ -1337,7 +1343,7 @@ export default function DashboardPage() {
               </button>
 
               {companyDropdown && (
-                <div className="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs">
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 text-xs">
                   <button
                     type="button"
                     onClick={() => {
@@ -1357,6 +1363,16 @@ export default function DashboardPage() {
                     className="w-full text-left px-4 py-2 hover:bg-slate-50 font-semibold text-[#0f172a] cursor-pointer"
                   >
                     Software Settings (Alt+S)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompanyDropdown(false);
+                      openInstallAppGuide();
+                    }}
+                    className="w-full text-left px-4 py-2 hover:bg-emerald-50 font-bold text-emerald-700 cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Download size={13} /> Install App (Android / iPhone)
                   </button>
                   <hr className="my-1 border-slate-100" />
                   <button
