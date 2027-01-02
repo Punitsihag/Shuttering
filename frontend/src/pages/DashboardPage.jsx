@@ -29,7 +29,7 @@ import { SIDEBAR_TASK_MAP, hasTaskPermission } from '../constants/taskPermission
 import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
 import DashboardHomeView from '../components/dashboard/DashboardHomeView';
 import TopToastHost, { showDataPopup, showTopToast } from '../components/dashboard/TopToast';
-import { InstallAppButton, openInstallAppGuide } from '../components/InstallAppPrompt';
+import { AndroidApkDownloadLink, InstallAppButton, openInstallAppGuide } from '../components/InstallAppPrompt';
 import { CoreActionModal } from '../components/dashboard/CoreModals';
 import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
 import { BulkInvoicesView } from '../components/dashboard/BulkInvoicesView';
@@ -1232,13 +1232,20 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      {/* Dedicated Install App Button (Desktop Sidebar & Mobile Drawer) */}
-      <div className="px-3 pb-2 shrink-0">
-        <InstallAppButton
-          label="Install App (Android / iPhone)"
-          iconSize={15}
+      {/* Separate Android APK & iOS App Buttons (Desktop Sidebar & Mobile Drawer) */}
+      <div className="px-3 pb-2 shrink-0 grid grid-cols-2 gap-1.5">
+        <AndroidApkDownloadLink
+          label="Android .apk"
+          iconSize={13}
           onClick={() => setMobileMenu(false)}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-bold shadow-sm transition cursor-pointer"
+          className="flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-sm transition whitespace-nowrap"
+        />
+        <InstallAppButton
+          platform="ios"
+          label="iPhone iOS"
+          iconSize={13}
+          onClick={() => setMobileMenu(false)}
+          className="flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
         />
       </div>
 

@@ -1,0 +1,81 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/android/**'
+      - 'frontend/capacitor.config.json'
+      - 'frontend/public/offline.html'
+      - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build & Publish SKYWINN.apk
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build web assets & sync Capacitor Android
+        working-directory: frontend
+        run: |
+          npm run build
+          npx cap sync android
+
+      - name: Make Gradle wrapper executable
+        working-directory: frontend/android
+        run: chmod +x gradlew
+
+      - name: Build Android APK (Debug-signed for direct install)
+        working-directory: frontend/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare SKYWINN.apk
+        run: |
+          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk SKYWINN.apk
+          ls -lh SKYWINN.apk
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SKYWINN-android-apk
+          path: SKYWINN.apk
+          retention-days: 90
+
+      - name: Publish SKYWINN.apk to GitHub Releases (permanent free direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: SKYWINN Android App (Latest)
+          body: |
+            Direct Android install file (**SKYWINN.apk**) — no Play Store required.
+
+            - **Auto-updating:** Connects directly to your live SKYWINN website (`https://shuttering-s1o8.vercel.app`), so every website change appears automatically inside the app!
+            - **How to install on Android:** Download `SKYWINN.apk`, tap it, allow "Install unknown apps" once if asked, and tap **Install**.
+          files: SKYWINN.apk
+          make_latest: "true"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

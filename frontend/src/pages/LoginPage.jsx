@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { apiRequest, getStoredUser, saveAuthSession } from '../api/client';
 import { useBranding } from '../context/BrandingContext';
-import { InstallAppButton } from '../components/InstallAppPrompt';
+import { AndroidApkDownloadLink, InstallAppButton } from '../components/InstallAppPrompt';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -189,11 +189,17 @@ export default function LoginPage() {
           </form>
 
           <div className="mt-6 pt-5 border-t border-slate-200 text-center text-xs text-slate-500 space-y-2.5">
-            <div className="flex justify-center">
+            <div className="grid grid-cols-2 gap-2">
+              <AndroidApkDownloadLink
+                label="Android (.apk)"
+                iconSize={13}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm"
+              />
               <InstallAppButton
-                label="Download / Install App (Android & iPhone)"
-                iconSize={14}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-sm"
+                platform="ios"
+                label="iPhone (iOS)"
+                iconSize={13}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs cursor-pointer shadow-sm"
               />
             </div>
             <p>

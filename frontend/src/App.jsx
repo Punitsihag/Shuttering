@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { App as CapApp } from '@capacitor/app';
 import { BrandingProvider } from './context/BrandingContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -21,7 +22,7 @@ import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import DashboardPage from './pages/DashboardPage';
-import InstallAppPrompt from './components/InstallAppPrompt';
+import InstallAppPrompt, { isNativeApp } from './components/InstallAppPrompt';
 
 function MarketingLayout() {
   return (
@@ -36,6 +37,23 @@ function MarketingLayout() {
 }
 
 export default function App() {
+  useEffect(() => {
+    if (!isNativeApp()) return undefined;
+    let handle;
+    CapApp.addListener('backButton', ({ canGoBack }) => {
+      if (canGoBack) {
+        window.history.back();
+      } else {
+        CapApp.exitApp();
+      }
+    }).then((h) => {
+      handle = h;
+    }).catch(() => {});
+    return () => {
+      handle?.remove?.();
+    };
+  }, []);
+
   return (
     <BrandingProvider>
       <BrowserRouter>

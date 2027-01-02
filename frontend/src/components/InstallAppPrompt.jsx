@@ -11,21 +11,30 @@ import {
   X,
 } from 'lucide-react';
 
-const DISMISS_KEY = 'skywinn_pwa_install_dismissed_v2';
+export const ANDROID_APK_URL =
+  'https://github.com/Punitsihag/Shuttering/releases/latest/download/SKYWINN.apk';
+
+const DISMISS_KEY = 'skywinn_pwa_install_dismissed_v3';
 const OPEN_EVENT = 'skywinn:open-install';
 const AVAILABLE_EVENT = 'skywinn:install-available';
+
+export function isNativeApp() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.Capacitor?.isNativePlatform?.());
+}
 
 export function isStandaloneMode() {
   if (typeof window === 'undefined') return false;
   return (
+    isNativeApp() ||
     window.matchMedia?.('(display-mode: standalone)')?.matches ||
     window.navigator?.standalone === true
   );
 }
 
-export function openInstallAppGuide() {
+export function openInstallAppGuide(focusPlatform = 'all') {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(OPEN_EVENT));
+    window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { platform: focusPlatform } }));
   }
 }
 
@@ -49,10 +58,16 @@ function detectEnvironment() {
 }
 
 /**
- * Reusable always-visible button to open the install modal (or trigger native prompt directly).
- * Automatically hides itself when the site is already running as an installed app.
+ * Reusable always-visible button to open the install/download modal.
+ * Automatically hides itself inside the installed Android APK or PWA standalone app.
  */
-export function InstallAppButton({ className = '', label = 'Install App', iconSize = 14, onClick }) {
+export function InstallAppButton({
+  className = '',
+  label = 'Install App',
+  iconSize = 14,
+  platform = 'all',
+  onClick,
+}) {
   const [installed, setInstalled] = useState(() => isStandaloneMode());
 
   useEffect(() => {
@@ -68,7 +83,7 @@ export function InstallAppButton({ className = '', label = 'Install App', iconSi
       type="button"
       onClick={() => {
         if (onClick) onClick();
-        openInstallAppGuide();
+        openInstallAppGuide(platform);
       }}
       className={className}
     >
@@ -79,10 +94,45 @@ export function InstallAppButton({ className = '', label = 'Install App', iconSi
 }
 
 /**
- * Cross-platform PWA install banner + full step-by-step modal:
- *  - Uses native one-tap `beforeinstallprompt` whenever available (Android Chrome/Edge/Samsung, Desktop Chrome/Edge)
- *  - ALWAYS works on Android & iOS even when `beforeinstallprompt` has not fired (e.g. Safari, Chrome iOS, Firefox, Samsung, WhatsApp WebView)
- *  - Never permanently hides install access: any `InstallAppButton` opens the modal again.
+ * Direct Android APK download button (hosted free on GitHub Releases — no Play Store required).
+ * Auto-hides when already inside the installed Android app or PWA.
+ */
+export function AndroidApkDownloadLink({
+  className = '',
+  label = 'Android App (.apk)',
+  iconSize = 14,
+  onClick,
+}) {
+  const [installed, setInstalled] = useState(() => isStandaloneMode());
+
+  useEffect(() => {
+    const onInstalled = () => setInstalled(true);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => window.removeEventListener('appinstalled', onInstalled);
+  }, []);
+
+  if (installed) return null;
+
+  return (
+    <a
+      href={ANDROID_APK_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={onClick}
+      className={className}
+    >
+      <Download size={iconSize} />
+      <span>{label}</span>
+    </a>
+  );
+}
+
+/**
+ * Cross-platform mobile app banner + download modal:
+ *  - Android: Direct free SKYWINN.apk download (auto-updates live from Vercel, no Play Store!)
+ *    plus optional one-tap PWA install when `beforeinstallprompt` is ready.
+ *  - iPhone / iPad: Free permanent Safari "Add to Home Screen" guide (Apple blocks free web .ipa downloads).
+ *  - In-app browser detection (WhatsApp, Instagram, etc.) with copy-link button.
  */
 export default function InstallAppPrompt() {
   const env = useMemo(() => detectEnvironment(), []);
@@ -91,6 +141,7 @@ export default function InstallAppPrompt() {
   );
   const [installed, setInstalled] = useState(() => isStandaloneMode());
   const [modalOpen, setModalOpen] = useState(false);
+  const [focusPlatform, setFocusPlatform] = useState('all'); // 'all' | 'android' | 'ios'
   const [copied, setCopied] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(() => {
     try {
@@ -119,8 +170,9 @@ export default function InstallAppPrompt() {
       setInstalled(true);
       setModalOpen(false);
     };
-    const handleOpen = () => {
+    const handleOpen = (e) => {
       syncPrompt();
+      setFocusPlatform(e?.detail?.platform || 'all');
       setModalOpen(true);
     };
 
@@ -175,18 +227,16 @@ export default function InstallAppPrompt() {
 
   if (installed) return null;
 
-  // Show the floating banner on ALL mobile browsers (Android & iOS) even before `beforeinstallprompt`,
-  // and on desktop when `beforeinstallprompt` is ready.
   const showFloatingBanner = !bannerDismissed && !modalOpen && (Boolean(deferredPrompt) || env.isMobile);
 
   return (
     <>
       {showFloatingBanner && (
         <div
-          className="fixed left-3 right-3 sm:left-auto sm:right-4 bottom-3 z-[90] sm:max-w-[340px] rounded-xl bg-[#01276B] text-white shadow-2xl border border-blue-300/30 p-3 flex items-center gap-3 print:hidden"
+          className="fixed left-3 right-3 sm:left-auto sm:right-4 bottom-3 z-[90] sm:max-w-[355px] rounded-xl bg-[#01276B] text-white shadow-2xl border border-blue-300/30 p-3 flex items-center gap-3 print:hidden"
           style={{ marginBottom: 'env(safe-area-inset-bottom, 0px)' }}
           role="dialog"
-          aria-label="Install SKYWINN App"
+          aria-label="Download SKYWINN App"
         >
           <img
             src="/icons/icon-192.png"
@@ -194,28 +244,36 @@ export default function InstallAppPrompt() {
             className="w-10 h-10 rounded-lg bg-white p-0.5 shrink-0"
           />
           <div className="flex-1 min-w-0 text-xs">
-            <div className="font-extrabold tracking-wide leading-tight">Install SKYWINN App</div>
+            <div className="font-extrabold tracking-wide leading-tight">Get SKYWINN Mobile App</div>
             <p className="text-blue-100 mt-0.5 text-[11px] leading-snug">
-              {deferredPrompt
-                ? 'One-tap full-screen app for Android & PC.'
-                : env.isInApp
-                  ? 'Open in Chrome / Safari to install app.'
-                  : env.isIos
-                    ? 'Add to iPhone / iPad home screen.'
-                    : 'Install on Android home screen.'}
+              {env.isIos
+                ? 'Free install on iPhone / iPad via Safari.'
+                : 'Download free Android APK or install app.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              if (deferredPrompt) triggerNativeInstall();
-              else setModalOpen(true);
-            }}
-            className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[11px] cursor-pointer"
-          >
-            <Download size={13} />
-            {deferredPrompt ? 'Install' : 'How'}
-          </button>
+          {env.isAndroid ? (
+            <a
+              href={ANDROID_APK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[11px]"
+            >
+              <Download size={13} />
+              APK
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setFocusPlatform(env.isIos ? 'ios' : 'all');
+                setModalOpen(true);
+              }}
+              className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[11px] cursor-pointer"
+            >
+              <Download size={13} />
+              Get App
+            </button>
+          )}
           <button
             type="button"
             onClick={dismissBanner}
@@ -232,14 +290,14 @@ export default function InstallAppPrompt() {
           className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4 print:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Install SKYWINN App Instructions"
+          aria-label="Download SKYWINN App"
           onClick={() => setModalOpen(false)}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200"
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#01276B] text-white px-5 py-4 flex items-center justify-between gap-3">
+            <div className="bg-[#01276B] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <img
                   src="/icons/icon-192.png"
@@ -248,10 +306,10 @@ export default function InstallAppPrompt() {
                 />
                 <div className="min-w-0">
                   <h2 className="text-sm sm:text-base font-extrabold leading-tight">
-                    Install SKYWINN App
+                    Download SKYWINN App
                   </h2>
                   <p className="text-[11px] text-blue-200">
-                    Works on Android &amp; iPhone — Free &amp; instant updates
+                    100% Free — No Play Store / App Store needed
                   </p>
                 </div>
               </div>
@@ -265,23 +323,7 @@ export default function InstallAppPrompt() {
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-xs text-slate-700">
-              {deferredPrompt && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-center space-y-2.5">
-                  <div className="text-emerald-900 font-bold text-xs">
-                    Your browser supports one-tap installation!
-                  </div>
-                  <button
-                    type="button"
-                    onClick={triggerNativeInstall}
-                    className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-                  >
-                    <Download size={16} />
-                    Install App Now
-                  </button>
-                </div>
-              )}
-
+            <div className="p-5 overflow-y-auto space-y-4 text-xs text-slate-700">
               {env.isInApp && (
                 <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 space-y-2 text-amber-950">
                   <div className="font-extrabold flex items-center gap-1.5 text-xs">
@@ -289,10 +331,9 @@ export default function InstallAppPrompt() {
                     Opened inside WhatsApp / In-App Browser
                   </div>
                   <p className="text-[11px] leading-relaxed">
-                    In-app browsers block app installation. Tap the{' '}
-                    <strong>⋮ / ⋯ menu</strong> at the top corner and choose{' '}
-                    <strong>{env.isIos ? 'Open in Safari' : 'Open in Chrome / Browser'}</strong>,
-                    then install.
+                    Tap the <strong>⋮ / ⋯ menu</strong> at the top corner and choose{' '}
+                    <strong>{env.isIos ? 'Open in Safari' : 'Open in Chrome'}</strong> so downloads
+                    and app install work properly.
                   </p>
                   <button
                     type="button"
@@ -305,64 +346,94 @@ export default function InstallAppPrompt() {
                 </div>
               )}
 
-              {/* Android Instructions */}
-              {(!env.isIos || !env.isIosSafari) && (
-                <div className="border border-slate-200 rounded-xl p-3.5 space-y-2 bg-slate-50/70">
+              {/* Option A: Real Android APK Download */}
+              {focusPlatform !== 'ios' && (
+                <div className="border-2 border-emerald-200 rounded-xl p-3.5 space-y-2.5 bg-emerald-50/50">
+                  <div className="font-extrabold text-emerald-900 text-xs flex items-center gap-1.5">
+                    <Smartphone size={14} />
+                    Android App (SKYWINN.apk — Free Direct Download)
+                  </div>
+                  <p className="text-[11px] text-slate-700 leading-snug">
+                    Real Android app that connects live to your website — every website update
+                    shows up inside the app automatically!
+                  </p>
+                  <a
+                    href={ANDROID_APK_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-sm"
+                  >
+                    <Download size={15} />
+                    Download Android App (SKYWINN.apk)
+                  </a>
+                  <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-600">
+                    <li>Tap <strong>Download Android App (SKYWINN.apk)</strong> above.</li>
+                    <li>Open the downloaded file &amp; allow &ldquo;Install unknown apps&rdquo; once if prompted.</li>
+                    <li>Tap <strong>Install</strong> → open <strong>SKYWINN</strong> from your home screen.</li>
+                  </ol>
+                  {deferredPrompt && (
+                    <button
+                      type="button"
+                      onClick={triggerNativeInstall}
+                      className="w-full py-2 rounded-lg bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-[11px] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Download size={13} />
+                      Or Quick Install via Browser (No APK)
+                    </button>
+                  )}
+                  {!deferredPrompt && (
+                    <div className="text-[10.5px] text-slate-500 flex items-center gap-1 flex-wrap">
+                      Browser alternative:
+                      <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-slate-200 font-bold text-slate-800">
+                        <MoreVertical size={10} /> 3 dots
+                      </span>
+                      → <strong>Install app</strong>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Option B: iPhone / iPad Free Permanent Install */}
+              {focusPlatform !== 'android' && (
+                <div className="border-2 border-blue-200 rounded-xl p-3.5 space-y-2 bg-blue-50/50">
                   <div className="font-extrabold text-[#01276B] text-xs flex items-center gap-1.5">
                     <Smartphone size={14} />
-                    Android (Chrome / Samsung / Edge)
+                    iPhone / iPad App (iOS — Free Install via Safari)
                   </div>
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    Apple blocks free website <code>.ipa</code> downloads without a paid $99/yr
+                    developer account. Install permanently &amp; free via Safari:
+                  </p>
                   <ol className="list-decimal list-inside space-y-1.5 text-[11.5px] leading-snug">
                     <li>
-                      Open this site in <strong>Google Chrome</strong>.
+                      Open this website in <strong>Safari</strong> on iPhone / iPad.
                     </li>
                     <li>
                       Tap the{' '}
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-200 font-bold text-slate-900">
-                        <MoreVertical size={11} /> 3 dots menu
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-100 font-bold text-[#01276B]">
+                        <Share size={11} /> Share
                       </span>{' '}
-                      in the top-right corner.
+                      button at the bottom bar.
                     </li>
                     <li>
-                      Tap <strong>Install app</strong> or <strong>Add to Home screen</strong> →{' '}
-                      <strong>Install</strong>.
+                      Scroll down and tap{' '}
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-200 font-bold text-slate-900">
+                        <PlusSquare size={11} /> Add to Home Screen
+                      </span>{' '}
+                      → <strong>Add</strong>.
                     </li>
                   </ol>
                 </div>
               )}
 
-              {/* iPhone / iPad Instructions */}
-              <div className="border border-slate-200 rounded-xl p-3.5 space-y-2 bg-slate-50/70">
-                <div className="font-extrabold text-[#01276B] text-xs flex items-center gap-1.5">
-                  <Smartphone size={14} />
-                  iPhone / iPad (Safari)
-                </div>
-                <ol className="list-decimal list-inside space-y-1.5 text-[11.5px] leading-snug">
-                  <li>
-                    Open this site in <strong>Safari</strong> (iPhone browser).
-                  </li>
-                  <li>
-                    Tap the{' '}
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-blue-100 font-bold text-[#01276B]">
-                      <Share size={11} /> Share
-                    </span>{' '}
-                    button at the bottom bar.
-                  </li>
-                  <li>
-                    Scroll down and tap{' '}
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-200 font-bold text-slate-900">
-                      <PlusSquare size={11} /> Add to Home Screen
-                    </span>{' '}
-                    → <strong>Add</strong>.
-                  </li>
-                </ol>
-              </div>
-
-              {!deferredPrompt && !env.isMobile && (
-                <div className="border border-slate-200 rounded-xl p-3 text-[11px] text-slate-600 bg-white">
-                  <strong>PC / Laptop (Chrome / Edge):</strong> Click the <strong>Install</strong>{' '}
-                  icon inside the right side of the browser address bar.
-                </div>
+              {focusPlatform !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setFocusPlatform('all')}
+                  className="w-full py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[#01276B] font-bold text-[11px] cursor-pointer"
+                >
+                  Show Both Android &amp; iPhone Options
+                </button>
               )}
 
               <button
@@ -370,7 +441,7 @@ export default function InstallAppPrompt() {
                 onClick={() => setModalOpen(false)}
                 className="w-full py-2 rounded-lg bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs cursor-pointer"
               >
-                Got it
+                Close
               </button>
             </div>
           </div>

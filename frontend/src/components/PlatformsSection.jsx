@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Laptop, Smartphone, Tablet } from 'lucide-react';
 import { useBranding } from '../context/BrandingContext';
-import { openInstallAppGuide } from './InstallAppPrompt';
+import { ANDROID_APK_URL, openInstallAppGuide } from './InstallAppPrompt';
 
 export default function PlatformsSection({
   subtitle = "Work seamlessly across all platforms. Manage your business from your computer, mobile app, or tablet - we've got you covered wherever you are.",
@@ -22,25 +22,26 @@ export default function PlatformsSection({
       to: '/dashboard/current-account',
     },
     {
-      title: 'Android App',
+      title: 'Android App (.apk)',
       description:
         variant === 'pricing'
-          ? 'Install mobile app for Android'
-          : 'Install mobile app directly on Android phones',
+          ? 'Direct free APK download (no Play Store)'
+          : 'Direct free SKYWINN.apk download — auto-updates live',
       icon: Smartphone,
       color: '#4CAF50',
       bg: 'rgba(76, 175, 80, 0.12)',
-      href: playStoreUrl || null,
-      installAction: !playStoreUrl,
+      href: playStoreUrl || ANDROID_APK_URL,
+      badge: 'Download .APK (Free)',
     },
     {
-      title: variant === 'pricing' ? 'iOS App' : 'iPhone App',
-      description: 'Install app directly on iPhone and iPad',
+      title: variant === 'pricing' ? 'iOS App' : 'iPhone App (iOS)',
+      description: 'Free permanent install via Safari (iPhone & iPad)',
       icon: Smartphone,
       color: '#2196F3',
       bg: 'rgba(33, 150, 243, 0.12)',
       href: appStoreUrl || null,
-      installAction: !appStoreUrl,
+      installPlatform: !appStoreUrl ? 'ios' : null,
+      badge: !appStoreUrl ? 'Tap for iOS Install' : null,
     },
     {
       title: 'Tablet Support',
@@ -80,20 +81,20 @@ export default function PlatformsSection({
                 </div>
                 <h3 className="text-lg font-bold text-[#0f172a] mb-2">{card.title}</h3>
                 <p className="text-sm text-slate-600 leading-relaxed">{card.description}</p>
-                {card.installAction && (
+                {card.badge && (
                   <span className="mt-3 inline-flex items-center px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
-                    Tap to Install
+                    {card.badge}
                   </span>
                 )}
               </div>
             );
 
-            if (card.installAction) {
+            if (card.installPlatform) {
               return (
                 <button
                   key={card.title}
                   type="button"
-                  onClick={openInstallAppGuide}
+                  onClick={() => openInstallAppGuide(card.installPlatform)}
                   className="block w-full text-left cursor-pointer"
                 >
                   {inner}

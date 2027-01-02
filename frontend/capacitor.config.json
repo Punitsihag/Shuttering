@@ -1,0 +1,24 @@
+{
+  "appId": "com.skywinn.shuttering",
+  "appName": "SKYWINN",
+  "webDir": "dist",
+  "server": {
+    "url": "https://shuttering-s1o8.vercel.app",
+    "cleartext": false,
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "shuttering-s1o8.vercel.app",
+      "*.vercel.app"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#01276B",
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "backgroundColor": "#01276B",
+    "contentInset": "automatic"
+  }
+}

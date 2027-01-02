@@ -159,11 +159,23 @@ export default function HomePage() {
             >
               Start Free Trial
             </Link>
-            {!playStoreUrl && !appStoreUrl && (
+            {!playStoreUrl && (
+              <a
+                href="https://github.com/Punitsihag/Shuttering/releases/latest/download/SKYWINN.apk"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto min-w-[200px] inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[14px] px-7 py-3.5 rounded-xl transition shadow-md"
+              >
+                <PlayStoreIcon size={19} />
+                ANDROID APP (.APK)
+              </a>
+            )}
+            {!appStoreUrl && (
               <InstallAppButton
-                label="INSTALL ANDROID / IPHONE APP"
-                iconSize={18}
-                className="w-full sm:w-auto min-w-[220px] inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[14.5px] px-8 py-3.5 rounded-xl transition shadow-md cursor-pointer"
+                platform="ios"
+                label="IPHONE APP (iOS)"
+                iconSize={17}
+                className="w-full sm:w-auto min-w-[190px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-[#01276B] font-extrabold text-[14px] px-7 py-3.5 rounded-xl transition shadow-md cursor-pointer"
               />
             )}
             {playStoreUrl && (
