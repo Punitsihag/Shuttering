@@ -18,6 +18,7 @@ import {
   PackagePlus,
   Plus,
   Receipt,
+  RefreshCw,
   Search,
   Trash2,
   Truck,
@@ -1390,6 +1391,28 @@ export default function DashboardPage() {
                     className="w-full text-left px-4 py-2 hover:bg-emerald-50 font-bold text-emerald-700 cursor-pointer flex items-center gap-1.5"
                   >
                     <Download size={13} /> Install App (Android / iPhone)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setCompanyDropdown(false);
+                      try {
+                        if ('caches' in window) {
+                          const keys = await window.caches.keys();
+                          await Promise.all(keys.map((k) => window.caches.delete(k)));
+                        }
+                        if ('serviceWorker' in navigator) {
+                          const regs = await navigator.serviceWorker.getRegistrations();
+                          await Promise.all(regs.map((r) => r.update().catch(() => {})));
+                        }
+                      } catch {
+                        // ignore cache API errors
+                      }
+                      window.location.reload();
+                    }}
+                    className="w-full text-left px-4 py-2 hover:bg-blue-50 font-bold text-[#01276B] cursor-pointer flex items-center gap-1.5"
+                  >
+                    <RefreshCw size={13} /> Check for Updates / Refresh App
                   </button>
                   <hr className="my-1 border-slate-100" />
                   <button

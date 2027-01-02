@@ -3,11 +3,11 @@
   "appName": "SKYWINN",
   "webDir": "dist",
   "server": {
-    "url": "https://shuttering-s1o8.vercel.app",
+    "url": "https://shuttering-cyan.vercel.app",
     "cleartext": false,
     "errorPath": "offline.html",
     "allowNavigation": [
-      "shuttering-s1o8.vercel.app",
+      "shuttering-cyan.vercel.app",
       "*.vercel.app"
     ]
   },

@@ -41,6 +41,8 @@ jobs:
 
       - name: Build web assets & sync Capacitor Android
         working-directory: frontend
+        env:
+          VITE_API_BASE_URL: https://shuttering.onrender.com
         run: |
           npm run build
           npx cap sync android
@@ -73,7 +75,7 @@ jobs:
           body: |
             Direct Android install file (**SKYWINN.apk**) — no Play Store required.
 
-            - **Auto-updating:** Connects directly to your live SKYWINN website (`https://shuttering-s1o8.vercel.app`), so every website change appears automatically inside the app!
+            - **Auto-updating:** Connects directly to your live SKYWINN website (`https://shuttering-cyan.vercel.app`), so every website change appears automatically inside the app — no need to download the APK again!
             - **How to install on Android:** Download `SKYWINN.apk`, tap it, allow "Install unknown apps" once if asked, and tap **Install**.
           files: SKYWINN.apk
           make_latest: "true"
