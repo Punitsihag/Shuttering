@@ -165,10 +165,13 @@ public class SupervisorParchaController {
 
     private String requireKataParchiImage(String rawImg) {
         String img = rawImg != null ? rawImg.trim() : "";
-        if (img.isEmpty() || !img.startsWith("data:image/")) {
+        if (img.isEmpty()) {
+            return "";
+        }
+        if (!img.startsWith("data:image/")) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
-                    "Kata Parchi photo of the vehicle is MANDATORY."
+                    "Invalid Kata Parchi image format. Please upload a valid photo."
             );
         }
         return img;

@@ -1126,16 +1126,6 @@ export default function SupervisorParchaView({
       return;
     }
 
-    // MANDATORY CHECK for Vehicle Kata Parchi photo
-    if (!String(kataParchiImageDataUrl || '').startsWith('data:image/')) {
-      showDataPopup(
-        'error',
-        'DATA IS NOT SAVED — KATA PARCHI PHOTO MANDATORY',
-        `Please click or upload a clear photo of the Kata Parchi for vehicle${vehicleNo ? ` (${vehicleNo})` : ''} before saving this Supervisor Parcha.`
-      );
-      return;
-    }
-
     const filledRows = items
       .map((r, idx) => ({ ...r, srNo: idx + 1 }))
       .filter(
@@ -1548,9 +1538,7 @@ export default function SupervisorParchaView({
                             <span className="text-[10px] font-bold text-emerald-800">Attached</span>
                           </button>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-bold text-[10px]">
-                            Missing
-                          </span>
+                          <span className="text-[11px] text-slate-400 font-semibold">—</span>
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-center">
@@ -1771,12 +1759,12 @@ export default function SupervisorParchaView({
                 </div>
               </div>
 
-              {/* Mandatory Vehicle Kata Parchi Photo Column */}
+              {/* Optional Vehicle Kata Parchi Photo Column */}
               <div
-                className={`border-2 rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 ${
+                className={`border rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 ${
                   kataParchiImageDataUrl
                     ? 'bg-emerald-50/60 border-emerald-400'
-                    : 'bg-red-50/60 border-red-300'
+                    : 'bg-blue-50/50 border-blue-200'
                 }`}
               >
                 <div className="flex items-center gap-3">
@@ -1787,14 +1775,14 @@ export default function SupervisorParchaView({
                       className="w-16 h-16 object-cover rounded border-2 border-emerald-500 bg-white"
                     />
                   ) : (
-                    <div className="w-16 h-16 rounded border-2 border-dashed border-red-400 bg-white flex flex-col items-center justify-center text-red-600 text-[9px] font-bold text-center px-1">
+                    <div className="w-16 h-16 rounded border border-dashed border-blue-400 bg-white flex flex-col items-center justify-center text-[#01276B] text-[9px] font-bold text-center px-1">
                       <Camera size={18} />
                       <span>KATA</span>
                     </div>
                   )}
                   <div>
                     <div className="text-xs font-extrabold text-slate-900 uppercase flex items-center gap-1.5">
-                      Kata Parchi Photo of Vehicle *
+                      Kata Parchi Photo of Vehicle
                       {vehicleNo && (
                         <span className="px-1.5 py-0.5 rounded bg-[#01276B] text-white font-mono text-[10px]">
                           {vehicleNo}
@@ -1805,15 +1793,15 @@ export default function SupervisorParchaView({
                           ATTACHED
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[9px] font-bold animate-pulse">
-                          REQUIRED
+                        <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[9px] font-bold">
+                          OPTIONAL
                         </span>
                       )}
                     </div>
                     <p className="text-[11px] text-slate-600 mt-0.5">
                       {kataParchiImageDataUrl
                         ? `Attached${kataParchiImageName ? `: ${kataParchiImageName}` : ''}`
-                        : 'Supervisors must click or upload a clear photo of the Kata Parchi (weighbridge slip) for this vehicle before saving.'}
+                        : 'Optional: supervisors can click or upload a photo of the Kata Parchi (weighbridge slip) for this vehicle.'}
                     </p>
                   </div>
                 </div>
@@ -1821,22 +1809,12 @@ export default function SupervisorParchaView({
                   <button
                     type="button"
                     onClick={() => setCameraTarget({ type: 'kata' })}
-                    className={`px-3 py-2 rounded text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                      kataParchiImageDataUrl
-                        ? 'bg-blue-50 text-[#01276B] hover:bg-blue-100 border border-blue-200'
-                        : 'bg-red-600 text-white hover:bg-red-700'
-                    }`}
+                    className="px-3 py-2 rounded text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer bg-blue-50 text-[#01276B] hover:bg-blue-100 border border-blue-200"
                   >
                     <Camera size={14} />
                     {kataParchiImageDataUrl ? 'Retake Photo' : 'Camera'}
                   </button>
-                  <label
-                    className={`px-3 py-2 rounded text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                      kataParchiImageDataUrl
-                        ? 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-300'
-                        : 'bg-amber-600 text-white hover:bg-amber-700'
-                    }`}
-                  >
+                  <label className="px-3 py-2 rounded text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer bg-white text-slate-700 hover:bg-slate-100 border border-slate-300">
                     <Upload size={14} />
                     {kataParchiImageDataUrl ? 'Replace Upload' : 'Upload Photo'}
                     <input
@@ -1869,7 +1847,7 @@ export default function SupervisorParchaView({
               {/* Mandatory Photo Hint */}
               <div className="bg-red-50 border border-red-200 text-red-800 rounded px-3 py-1.5 text-[11px] font-bold flex items-center gap-1.5">
                 <Camera size={14} />
-                <strong>Vehicle Kata Parchi Photo</strong> is <strong>MANDATORY</strong> for every slip. Also, if any item is marked <strong>DAMAGE</strong> or <strong>SHORT</strong> (or mentions damage/short/broken/missing in name/remarks), uploading an item <strong>PHOTO</strong> is <strong>MANDATORY</strong>.
+                If any item is marked <strong>DAMAGE</strong> or <strong>SHORT</strong> (or mentions damage/short/broken/missing in name/remarks), uploading an item <strong>PHOTO</strong> is <strong>MANDATORY</strong>. (Vehicle Kata Parchi photo is optional.)
               </div>
 
               {/* Exact 20-Row Excel Table + Photo Upload Column */}
