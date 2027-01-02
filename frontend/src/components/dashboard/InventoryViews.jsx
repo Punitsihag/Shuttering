@@ -127,7 +127,10 @@ export function VendorsView({
   onToggleVendorStatus,
   onInventoryChanged,
 }) {
-  const canManageVendors = hasTaskPermission(user, 'VENDORS_MANAGE');
+  const canAddVendor = hasTaskPermission(user, 'VENDORS_ADD');
+  const canEditVendor = hasTaskPermission(user, 'VENDORS_EDIT');
+  const canDeleteVendor = hasTaskPermission(user, 'VENDORS_DELETE');
+  const canManageVendors = canAddVendor || canEditVendor || canDeleteVendor || hasTaskPermission(user, 'VENDORS_MANAGE');
   const canViewVendorChallans = hasTaskPermission(user, 'VENDOR_CHALLANS_VIEW');
   const [tab, setTab] = useState(() => (canManageVendors ? 'directory' : 'PURCHASE'));
   const [search, setSearch] = useState('');
@@ -236,15 +239,17 @@ export function VendorsView({
                 DELETE ALL
               </button>
             )}
-            <button
-              type="button"
-              aria-label="Add Vendor (Ctrl+N)"
-              onClick={onOpenAddVendor}
-              className="h-[40px] px-4 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus size={16} />
-              ADD VENDOR
-            </button>
+            {canAddVendor && onOpenAddVendor && (
+              <button
+                type="button"
+                aria-label="Add Vendor (Ctrl+N)"
+                onClick={onOpenAddVendor}
+                className="h-[40px] px-4 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus size={16} />
+                ADD VENDOR
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -322,15 +327,15 @@ export function VendorsView({
                       <td className="px-4 py-3 text-center whitespace-nowrap">
                         <button
                           type="button"
-                          disabled={!onToggleVendorStatus || !canManageVendors}
+                          disabled={!onToggleVendorStatus || !canEditVendor}
                           onClick={() => onToggleVendorStatus && onToggleVendorStatus(v, !isActive)}
-                          title={onToggleVendorStatus && canManageVendors ? (isActive ? 'Click to mark Inactive' : 'Click to mark Active') : (isActive ? 'Active' : 'Inactive')}
+                          title={onToggleVendorStatus && canEditVendor ? (isActive ? 'Click to mark Inactive' : 'Click to mark Active') : (isActive ? 'Active' : 'Inactive')}
                           aria-label={`Toggle ${v.name} ${isActive ? 'Inactive' : 'Active'}`}
                           className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
                             isActive
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
                               : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-                          } ${onToggleVendorStatus && canManageVendors ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
+                          } ${onToggleVendorStatus && canEditVendor ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
                         >
                           <span
                             className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
@@ -360,20 +365,24 @@ export function VendorsView({
                         )}
                       </td>
                       <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => onEditVendor(v)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer hover:bg-blue-100"
-                        >
-                          <Edit2 size={13} /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteVendor(v.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
-                        >
-                          <Trash2 size={13} /> Delete
-                        </button>
+                        {canEditVendor && onEditVendor && (
+                          <button
+                            type="button"
+                            onClick={() => onEditVendor(v)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer hover:bg-blue-100"
+                          >
+                            <Edit2 size={13} /> Edit
+                          </button>
+                        )}
+                        {canDeleteVendor && onDeleteVendor && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteVendor(v.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
+                          >
+                            <Trash2 size={13} /> Delete
+                          </button>
+                        )}
                       </td>
                     </tr>
                     );
@@ -701,7 +710,8 @@ export function GodownStockView({
   const [search, setSearch] = useState('');
   const [expandAll, setExpandAll] = useState(true);
   const [collapsedCats, setCollapsedCats] = useState({});
-  const canEditItems = hasTaskPermission(user, 'INVENTORY_MANAGE');
+  const canAddItems = hasTaskPermission(user, 'INVENTORY_ADD');
+  const canEditItems = hasTaskPermission(user, 'INVENTORY_EDIT');
 
   const groups = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -850,27 +860,27 @@ export function GodownStockView({
                 </button>
               )}
 
-              {canEditItems && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onOpenAddStock('')}
-                    className="h-[40px] px-4 bg-[#1976d2] hover:bg-[#1565c0] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus size={15} />
-                    QUANTITY
-                  </button>
+              {canAddItems && onOpenAddStock && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAddStock('')}
+                  className="h-[40px] px-4 bg-[#1976d2] hover:bg-[#1565c0] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus size={15} />
+                  QUANTITY
+                </button>
+              )}
 
-                  <button
-                    type="button"
-                    aria-label="Add category (Ctrl+N)"
-                    onClick={onOpenAddCategory}
-                    className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus size={15} />
-                    ADD
-                  </button>
-                </>
+              {canAddItems && onOpenAddCategory && (
+                <button
+                  type="button"
+                  aria-label="Add category (Ctrl+N)"
+                  onClick={onOpenAddCategory}
+                  className="h-[40px] px-5 bg-[#2ea043] hover:bg-[#27893a] text-white font-bold text-xs uppercase rounded-[4px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus size={15} />
+                  ADD
+                </button>
               )}
             </>
           )}
@@ -978,7 +988,7 @@ export function GodownStockView({
                           </span>
                         </td>
                         <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1.5">
-                          {category.id && canEditItems && (
+                          {category.id && canEditItems && onEditCategory && (
                             <button
                               type="button"
                               title="Edit Category"
@@ -989,7 +999,7 @@ export function GodownStockView({
                               <Edit2 size={13} />
                             </button>
                           )}
-                          {canEditItems && (
+                          {canAddItems && onOpenAddSizes && (
                             <button
                               type="button"
                               title={`Add a new size under ${category.name}`}
@@ -1050,27 +1060,27 @@ export function GodownStockView({
                                 >
                                   <Clock size={13} />
                                 </button>
-                                {canEditItems && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      title="Add Stock (Purchase / Opening / Adjustment)"
-                                      aria-label="Add Stock (Purchase / Opening / Adjustment)"
-                                      onClick={() => onOpenAddStock(item.id)}
-                                      className="w-7 h-7 rounded border border-green-300 text-[#2ea043] inline-flex items-center justify-center cursor-pointer hover:bg-green-50"
-                                    >
-                                      <Plus size={14} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      title="Edit Item"
-                                      aria-label="Edit Item"
-                                      onClick={() => onEditItem(item)}
-                                      className="w-7 h-7 rounded border border-slate-300 text-[#2c4762] inline-flex items-center justify-center cursor-pointer hover:bg-slate-100"
-                                    >
-                                      <Edit2 size={13} />
-                                    </button>
-                                  </>
+                                {canAddItems && onOpenAddStock && (
+                                  <button
+                                    type="button"
+                                    title="Add Stock (Purchase / Opening / Adjustment)"
+                                    aria-label="Add Stock (Purchase / Opening / Adjustment)"
+                                    onClick={() => onOpenAddStock(item.id)}
+                                    className="w-7 h-7 rounded border border-green-300 text-[#2ea043] inline-flex items-center justify-center cursor-pointer hover:bg-green-50"
+                                  >
+                                    <Plus size={14} />
+                                  </button>
+                                )}
+                                {canEditItems && onEditItem && (
+                                  <button
+                                    type="button"
+                                    title="Edit Item"
+                                    aria-label="Edit Item"
+                                    onClick={() => onEditItem(item)}
+                                    className="w-7 h-7 rounded border border-slate-300 text-[#2c4762] inline-flex items-center justify-center cursor-pointer hover:bg-slate-100"
+                                  >
+                                    <Edit2 size={13} />
+                                  </button>
                                 )}
                                 {onDeleteItem && (
                                   <button

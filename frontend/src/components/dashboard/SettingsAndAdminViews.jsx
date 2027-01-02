@@ -17,7 +17,14 @@ import {
   X,
 } from 'lucide-react';
 import { useBranding } from '../../context/BrandingContext';
-import { TASK_DEFINITIONS } from '../../constants/taskPermissions';
+import {
+  MATRIX_CONTROLLED_KEYS,
+  PERMISSION_MATRIX_ROWS,
+  TASK_DEFINITIONS,
+  VIEW_TASK_KEYS,
+  expandLegacyPermissions,
+  syncLegacyParents,
+} from '../../constants/taskPermissions';
 
 const INDIAN_STATE_CODES = [
   'ANDHRA PRADESH (37)', 'ASSAM (18)', 'BIHAR (10)', 'CHHATTISGARH (22)', 'DELHI (07)',
@@ -1040,14 +1047,20 @@ export function ImportDataView({ result, onImport, onClearAll, onBack, onGoToSit
  * 4. USER MANAGEMENT (/staff/my-staff)
  * ==========================================================================*/
 
-const SUB_USER_TASKS = TASK_DEFINITIONS.filter((t) => t.key !== 'USERS_MANAGE');
-const VIEW_TASK_KEYS = new Set([
-  'SITES_VIEW', 'PARTIES_VIEW', 'PARTY_BALANCE_VIEW', 'QUOTATIONS_VIEW', 'CHALLANS_VIEW',
-  'INVENTORY_VIEW', 'VENDOR_CHALLANS_VIEW', 'MASTER_DATA_VIEW',
-  'INVOICES_VIEW', 'PAYMENTS_VIEW', 'REPORTS_VIEW', 'GST_REPORTS',
-]);
+const SUB_USER_TASKS = TASK_DEFINITIONS.filter((t) => t.key !== 'USERS_MANAGE' && !t.legacyParent);
+const SPECIAL_TASKS = SUB_USER_TASKS.filter(
+  (t) => !MATRIX_CONTROLLED_KEYS.has(t.key) && !VIEW_TASK_KEYS.has(t.key)
+);
 
-function ToggleSwitch({ checked, onChange, label, disabled = false }) {
+function ToggleSwitch({ checked, onChange, label, disabled = false, color = 'green' }) {
+  const activeBg =
+    color === 'blue'
+      ? 'bg-[#1261d4]'
+      : color === 'amber'
+        ? 'bg-amber-500'
+        : color === 'red'
+          ? 'bg-red-600'
+          : 'bg-[#2ea043]';
   return (
     <button
       type="button"
@@ -1056,13 +1069,13 @@ function ToggleSwitch({ checked, onChange, label, disabled = false }) {
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`w-10 h-5 rounded-full transition relative shrink-0 cursor-pointer disabled:opacity-50 ${
-        checked ? 'bg-[#2ea043]' : 'bg-slate-300'
+      className={`w-9 h-5 rounded-full transition relative shrink-0 cursor-pointer disabled:opacity-50 ${
+        checked ? activeBg : 'bg-slate-300'
       }`}
     >
       <span
         className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
-          checked ? 'translate-x-5' : 'translate-x-0'
+          checked ? 'translate-x-4' : 'translate-x-0'
         }`}
       />
     </button>
@@ -1070,7 +1083,7 @@ function ToggleSwitch({ checked, onChange, label, disabled = false }) {
 }
 
 const USER_LEVELS = [
-  { value: 'RESTRICTED', label: 'CUSTOM (TOGGLES)', desc: 'Enable or disable specific sections using toggle switches below' },
+  { value: 'RESTRICTED', label: 'CUSTOM (TOGGLES)', desc: 'Enable or disable specific View, Fill/Add, Edit, and Delete switches below' },
   { value: 'EDITOR', label: 'EDITOR', desc: 'Create and edit records (no user management, import, or settings)' },
   { value: 'VIEWER', label: 'VIEW ONLY (ALL EXCEPT SETTINGS & ADMIN)', desc: 'Read-only view of all sections, reports, balance sheets, vendors & invoices (no edit/delete, no settings/admin)' },
   { value: 'ADMIN', label: 'MANAGER (ALL EXCEPT USERS)', desc: 'Full workspace access except creating users or changing permissions' },
@@ -1089,17 +1102,22 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
     email: '',
     password: '',
     permissionRole: 'RESTRICTED',
-    permissions: ['INVENTORY_VIEW', 'PRODUCTION_MANAGE'],
+    permissions: ['INVENTORY_VIEW', 'PRODUCTION_ADD'],
     active: true,
   });
 
-  const taskGroups = useMemo(() => {
+  const specialTaskGroups = useMemo(() => {
     const map = new Map();
-    for (const t of SUB_USER_TASKS) {
+    for (const t of SPECIAL_TASKS) {
       if (!map.has(t.group)) map.set(t.group, []);
       map.get(t.group).push(t);
     }
     return Array.from(map.entries());
+  }, []);
+
+  const extraViewTasks = useMemo(() => {
+    const matrixViews = new Set(PERMISSION_MATRIX_ROWS.map((r) => r.view).filter(Boolean));
+    return SUB_USER_TASKS.filter((t) => VIEW_TASK_KEYS.has(t.key) && !matrixViews.has(t.key));
   }, []);
 
   const paginated = useMemo(
@@ -1128,7 +1146,7 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
       email: '',
       password: '',
       permissionRole: 'RESTRICTED',
-      permissions: ['INVENTORY_VIEW', 'INVENTORY_MANAGE', 'PRODUCTION_MANAGE'],
+      permissions: ['INVENTORY_VIEW', 'INVENTORY_ADD', 'PRODUCTION_ADD'],
       active: true,
     });
     setModalOpen(true);
@@ -1145,10 +1163,19 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
     if (u.permissionRole === 'VIEWER' && perms.length === 0) {
       perms = Array.from(VIEW_TASK_KEYS);
     } else if (u.permissionRole === 'EDITOR' && perms.length === 0) {
-      perms = SUB_USER_TASKS.filter((t) => t.key !== 'IMPORT_DATA' && t.key !== 'SETTINGS_MANAGE').map((t) => t.key);
+      perms = SUB_USER_TASKS.filter(
+        (t) =>
+          t.key !== 'IMPORT_DATA' &&
+          t.key !== 'SETTINGS_MANAGE' &&
+          t.key !== 'OWNER_FORCE_DELETE' &&
+          t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
+          t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+      ).map((t) => t.key);
     } else if (u.permissionRole === 'ADMIN' && perms.length === 0) {
       perms = SUB_USER_TASKS.map((t) => t.key);
     }
+    // Automatically expand legacy combined keys into separate Fill/Edit/Delete toggles
+    perms = expandLegacyPermissions(perms);
     setEditingUser(u);
     setShowPwd(false);
     setForm({
@@ -1163,23 +1190,81 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
     setModalOpen(true);
   };
 
+  const getIsChecked = (key) => {
+    if (!key) return false;
+    if (form.permissionRole === 'ADMIN') return true;
+    if (form.permissionRole === 'VIEWER') return VIEW_TASK_KEYS.has(key);
+    if (form.permissionRole === 'EDITOR') {
+      return (
+        key !== 'IMPORT_DATA' &&
+        key !== 'SETTINGS_MANAGE' &&
+        key !== 'OWNER_FORCE_DELETE' &&
+        key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
+        key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+      );
+    }
+    return form.permissions.includes(key);
+  };
+
   const togglePerm = (key, nextVal) => {
     setForm((f) => {
-      const set = new Set(f.permissions);
+      // If switching from preset (ADMIN/EDITOR/VIEWER) to RESTRICTED, materialize preset first
+      let base = f.permissions;
+      if (f.permissionRole === 'ADMIN') {
+        base = SUB_USER_TASKS.map((t) => t.key);
+      } else if (f.permissionRole === 'VIEWER') {
+        base = Array.from(VIEW_TASK_KEYS);
+      } else if (f.permissionRole === 'EDITOR') {
+        base = SUB_USER_TASKS.filter(
+          (t) =>
+            t.key !== 'IMPORT_DATA' &&
+            t.key !== 'SETTINGS_MANAGE' &&
+            t.key !== 'OWNER_FORCE_DELETE' &&
+            t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
+            t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+        ).map((t) => t.key);
+      }
+      const set = new Set(base);
       if (nextVal) set.add(key);
       else set.delete(key);
-      return { ...f, permissionRole: 'RESTRICTED', permissions: Array.from(set) };
+      return { ...f, permissionRole: 'RESTRICTED', permissions: syncLegacyParents(Array.from(set)) };
     });
   };
 
   const applyPreset = (preset) => {
     if (preset === 'ALL') {
-      setForm((f) => ({ ...f, permissionRole: 'RESTRICTED', permissions: SUB_USER_TASKS.map((t) => t.key) }));
+      setForm((f) => ({
+        ...f,
+        permissionRole: 'RESTRICTED',
+        permissions: syncLegacyParents(SUB_USER_TASKS.map((t) => t.key)),
+      }));
+    } else if (preset === 'FILL_EDIT') {
+      const noDel = SUB_USER_TASKS.filter(
+        (t) =>
+          !t.key.endsWith('_DELETE') &&
+          t.key !== 'GODOWN_ITEM_DELETE' &&
+          t.key !== 'GODOWN_QTY_DELETE' &&
+          t.key !== 'OWNER_FORCE_DELETE' &&
+          t.key !== 'IMPORT_DATA' &&
+          t.key !== 'SETTINGS_MANAGE' &&
+          t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
+          t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+      ).map((t) => t.key);
+      setForm((f) => ({ ...f, permissionRole: 'RESTRICTED', permissions: syncLegacyParents(noDel) }));
     } else if (preset === 'EDITOR') {
       setForm((f) => ({
         ...f,
         permissionRole: 'RESTRICTED',
-        permissions: SUB_USER_TASKS.filter((t) => t.key !== 'IMPORT_DATA' && t.key !== 'SETTINGS_MANAGE').map((t) => t.key),
+        permissions: syncLegacyParents(
+          SUB_USER_TASKS.filter(
+            (t) =>
+              t.key !== 'IMPORT_DATA' &&
+              t.key !== 'SETTINGS_MANAGE' &&
+              t.key !== 'OWNER_FORCE_DELETE' &&
+              t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
+              t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+          ).map((t) => t.key)
+        ),
       }));
     } else if (preset === 'VIEW') {
       setForm((f) => ({ ...f, permissionRole: 'RESTRICTED', permissions: Array.from(VIEW_TASK_KEYS) }));
@@ -1210,13 +1295,14 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
       alert('Please enter a password of at least 6 characters for login.');
       return;
     }
+    const syncedPerms = syncLegacyParents(form.permissions);
     const payload = {
       fullName: form.fullName,
       phone: form.phone,
       email: form.email || '',
       password: form.password || '',
       permissionRole: form.permissionRole,
-      restrictedPermissionsJson: form.permissionRole === 'RESTRICTED' ? JSON.stringify(form.permissions) : '[]',
+      restrictedPermissionsJson: form.permissionRole === 'RESTRICTED' ? JSON.stringify(syncedPerms) : '[]',
       active: form.active,
     };
     try {
@@ -1492,21 +1578,22 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
                 </select>
               </div>
 
-              {/* Permission Toggle Switches */}
+              {/* Permission Toggle Switches — Separate View / Fill (Add) / Edit / Delete */}
               <div className="space-y-3 border border-slate-200 rounded-[6px] p-3.5 bg-slate-50/70">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-extrabold uppercase text-[#01276B]">
-                      Section &amp; Action Permission Toggles
+                      Separate Permissions: View / Fill (Add) / Edit / Delete
                     </div>
                     <div className="text-[11px] text-slate-500">
-                      Turn ON only the parts of the website this sub-user should view, add, or edit.
+                      Turn ON or OFF <strong>View</strong>, <strong>Fill/Add</strong>, <strong>Edit</strong>, and <strong>Delete</strong> separately for every tab.
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 text-[10px] font-bold">
                     <button type="button" onClick={() => applyPreset('ALL')} className="px-2 py-1 rounded bg-emerald-100 text-emerald-800 cursor-pointer hover:bg-emerald-200">All ON</button>
+                    <button type="button" onClick={() => applyPreset('FILL_EDIT')} className="px-2 py-1 rounded bg-amber-100 text-amber-900 cursor-pointer hover:bg-amber-200">Fill + Edit (No Delete)</button>
                     <button type="button" onClick={() => applyPreset('EDITOR')} className="px-2 py-1 rounded bg-blue-100 text-blue-800 cursor-pointer hover:bg-blue-200">Editor Preset</button>
-                    <button type="button" onClick={() => applyPreset('VIEW')} className="px-2 py-1 rounded bg-amber-100 text-amber-800 cursor-pointer hover:bg-amber-200">View Only</button>
+                    <button type="button" onClick={() => applyPreset('VIEW')} className="px-2 py-1 rounded bg-slate-200 text-slate-800 cursor-pointer hover:bg-slate-300">View Only</button>
                     <button type="button" onClick={() => applyPreset('CLEAR')} className="px-2 py-1 rounded bg-red-100 text-red-700 cursor-pointer hover:bg-red-200">All OFF</button>
                   </div>
                 </div>
@@ -1517,36 +1604,139 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[340px] overflow-y-auto pr-1">
-                  {taskGroups.map(([groupName, groupTasks]) => (
-                    <div key={groupName} className="bg-white border border-slate-200 rounded-[4px] p-2.5 space-y-2">
+                <div className="max-h-[420px] overflow-y-auto space-y-3 pr-1">
+                  {/* Main Separate Fill / Edit / Delete Matrix */}
+                  <div className="bg-white border border-slate-200 rounded-[6px] overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs border-collapse">
+                        <thead className="bg-[#01276B] text-white uppercase text-[10.5px]">
+                          <tr>
+                            <th className="px-3 py-2 text-left">Section / Tab</th>
+                            <th className="px-2 py-2 text-center w-20">View</th>
+                            <th className="px-2 py-2 text-center w-24">Fill / Add</th>
+                            <th className="px-2 py-2 text-center w-20">Edit</th>
+                            <th className="px-2 py-2 text-center w-20">Delete</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {PERMISSION_MATRIX_ROWS.map((row) => (
+                            <tr key={row.label} className="hover:bg-slate-50">
+                              <td className="px-3 py-2">
+                                <div className="font-bold text-slate-800">{row.label}</div>
+                                <div className="text-[10px] text-slate-500">{row.group}</div>
+                              </td>
+                              <td className="px-2 py-2 text-center">
+                                {row.view ? (
+                                  <div className="inline-flex justify-center">
+                                    <ToggleSwitch
+                                      color="blue"
+                                      checked={getIsChecked(row.view)}
+                                      label={`${row.label} — View`}
+                                      onChange={(val) => togglePerm(row.view, val)}
+                                    />
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                              <td className="px-2 py-2 text-center">
+                                {row.add ? (
+                                  <div className="inline-flex justify-center">
+                                    <ToggleSwitch
+                                      color="green"
+                                      checked={getIsChecked(row.add)}
+                                      label={`${row.label} — Fill / Add`}
+                                      onChange={(val) => togglePerm(row.add, val)}
+                                    />
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                              <td className="px-2 py-2 text-center">
+                                {row.edit ? (
+                                  <div className="inline-flex justify-center">
+                                    <ToggleSwitch
+                                      color="amber"
+                                      checked={getIsChecked(row.edit)}
+                                      label={`${row.label} — Edit`}
+                                      onChange={(val) => togglePerm(row.edit, val)}
+                                    />
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                              <td className="px-2 py-2 text-center">
+                                {row.del ? (
+                                  <div className="inline-flex justify-center">
+                                    <ToggleSwitch
+                                      color="red"
+                                      checked={getIsChecked(row.del)}
+                                      label={`${row.label} — Delete`}
+                                      onChange={(val) => togglePerm(row.del, val)}
+                                    />
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Additional View-Only Reports */}
+                  {extraViewTasks.length > 0 && (
+                    <div className="bg-white border border-slate-200 rounded-[4px] p-2.5 space-y-2">
                       <div className="text-[11px] font-extrabold uppercase text-[#01276B] border-b border-slate-100 pb-1">
-                        {groupName}
+                        Reports &amp; Extra View Tabs
                       </div>
-                      {groupTasks.map((t) => {
-                        const checked = form.permissionRole === 'ADMIN'
-                          ? true
-                          : form.permissionRole === 'VIEWER'
-                            ? VIEW_TASK_KEYS.has(t.key)
-                            : form.permissionRole === 'EDITOR'
-                              ? (t.key !== 'IMPORT_DATA' && t.key !== 'SETTINGS_MANAGE')
-                              : form.permissions.includes(t.key);
-                        return (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {extraViewTasks.map((t) => (
                           <div key={t.key} className="flex items-center justify-between gap-2 text-xs">
                             <div className="min-w-0">
                               <div className="font-semibold text-slate-800 leading-tight">{t.label}</div>
                               <div className="text-[10px] text-slate-500 truncate">{t.description}</div>
                             </div>
                             <ToggleSwitch
-                              checked={checked}
+                              color="blue"
+                              checked={getIsChecked(t.key)}
                               label={t.label}
                               onChange={(val) => togglePerm(t.key, val)}
                             />
                           </div>
-                        );
-                      })}
+                        ))}
+                      </div>
                     </div>
-                  ))}
+                  )}
+
+                  {/* Special & Owner-Default Controls */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {specialTaskGroups.map(([groupName, groupTasks]) => (
+                      <div key={groupName} className="bg-white border border-slate-200 rounded-[4px] p-2.5 space-y-2">
+                        <div className="text-[11px] font-extrabold uppercase text-[#01276B] border-b border-slate-100 pb-1">
+                          {groupName} (Special Actions)
+                        </div>
+                        {groupTasks.map((t) => (
+                          <div key={t.key} className="flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-slate-800 leading-tight">{t.label}</div>
+                              <div className="text-[10px] text-slate-500 truncate">{t.description}</div>
+                            </div>
+                            <ToggleSwitch
+                              color={t.key.includes('DELETE') ? 'red' : t.key.includes('EDIT') ? 'amber' : 'green'}
+                              checked={getIsChecked(t.key)}
+                              label={t.label}
+                              onChange={(val) => togglePerm(t.key, val)}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 

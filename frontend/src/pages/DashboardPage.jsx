@@ -1489,18 +1489,18 @@ export default function DashboardPage() {
                   siteSearch={siteSearch}
                   setSiteSearch={setSiteSearch}
                   siteSearchRef={siteSearchRef}
-                  onOpenNewSite={() => {
+                  onOpenNewSite={hasTaskPermission(user, 'SITES_ADD') ? () => {
                     setEditingSite(null);
                     setSpModal('open-site');
-                  }}
-                  onEditSite={hasTaskPermission(user, 'SITES_MANAGE') ? (s) => {
+                  } : undefined}
+                  onEditSite={hasTaskPermission(user, 'SITES_EDIT') ? (s) => {
                     setEditingSite(s);
                     setSpModal('open-site');
                   } : undefined}
-                  onDeleteSite={hasTaskPermission(user, 'SITES_MANAGE') ? (s) => {
+                  onDeleteSite={hasTaskPermission(user, 'SITES_DELETE') ? (s) => {
                     handleDeleteWithForce(`/api/company/sites/${s.id}`, `Delete site "${s.siteName}" (${s.partyName})?`);
                   } : undefined}
-                  onDeleteAllSites={hasTaskPermission(user, 'SITES_MANAGE') ? async () => {
+                  onDeleteAllSites={hasTaskPermission(user, 'SITES_DELETE') ? async () => {
                     if (!window.confirm('Delete ALL unlinked sites? Sites with challans, invoices, or payments will be skipped safely.')) return;
                     try {
                       const res = await apiRequest('/api/company/sites/clear', { method: 'DELETE' });
@@ -1512,8 +1512,8 @@ export default function DashboardPage() {
                     }
                   } : undefined}
                   onQuickAction={
-                    (hasTaskPermission(user, 'CHALLANS_ISSUE')
-                      || hasTaskPermission(user, 'CHALLANS_RECEIVE')
+                    (hasTaskPermission(user, 'CHALLANS_ISSUE_ADD')
+                      || hasTaskPermission(user, 'CHALLANS_RECEIVE_ADD')
                       || hasTaskPermission(user, 'INVOICES_CREATE')
                       || hasTaskPermission(user, 'PAYMENTS_RECEIVE'))
                       ? (siteId, type) => {
@@ -1522,7 +1522,7 @@ export default function DashboardPage() {
                         }
                       : undefined
                   }
-                  onChangeStatus={hasTaskPermission(user, 'SITES_MANAGE') ? handleSiteStatus : undefined}
+                  onChangeStatus={hasTaskPermission(user, 'SITES_EDIT') ? handleSiteStatus : undefined}
                 />
               )}
 
@@ -1531,22 +1531,22 @@ export default function DashboardPage() {
                 <PartiesView
                   parties={parties}
                   logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
-                  onTogglePartyStatus={hasTaskPermission(user, 'PARTIES_MANAGE') ? handleTogglePartyStatus : undefined}
+                  onTogglePartyStatus={hasTaskPermission(user, 'PARTIES_EDIT') ? handleTogglePartyStatus : undefined}
                   onBack={() => setActiveView('sites')}
-                  onOpenAddParty={hasTaskPermission(user, 'PARTIES_MANAGE') ? () => {
+                  onOpenAddParty={hasTaskPermission(user, 'PARTIES_ADD') ? () => {
                     setEditingParty(null);
                     setSpModal('add-party');
                   } : undefined}
-                  onEditParty={hasTaskPermission(user, 'PARTIES_MANAGE') ? (p) => {
+                  onEditParty={hasTaskPermission(user, 'PARTIES_EDIT') ? (p) => {
                     setEditingParty(p);
                     setSpModal('add-party');
                   } : undefined}
-                  onDeleteParty={hasTaskPermission(user, 'PARTIES_MANAGE') ? (id) => {
+                  onDeleteParty={hasTaskPermission(user, 'PARTIES_DELETE') ? (id) => {
                     if (window.confirm('Delete this party?')) {
                       handleModalSubmit(`/api/company/parties/${id}`, 'DELETE', {});
                     }
                   } : undefined}
-                  onDeleteAllParties={hasTaskPermission(user, 'PARTIES_MANAGE') ? async () => {
+                  onDeleteAllParties={hasTaskPermission(user, 'PARTIES_DELETE') ? async () => {
                     if (!window.confirm('Delete ALL parties? This cannot be undone.')) return;
                     try {
                       const res = await apiRequest('/api/company/parties/clear', { method: 'DELETE' });
@@ -1567,12 +1567,12 @@ export default function DashboardPage() {
                   subMode={quotationSubMode}
                   setSubMode={setQuotationSubMode}
                   onBackToSites={() => setActiveView('sites')}
-                  onOpenCreateConfig={() => setSpModal('table-config')}
-                  onDeleteConfig={(id) => handleModalSubmit(`/api/company/table-configurations/${id}`, 'DELETE', {})}
-                  onSaveQuotation={(payload) => handleModalSubmit('/api/company/quotations', 'POST', payload)}
-                  onCloneQuotation={(id) => handleModalSubmit(`/api/company/quotations/${id}/clone`, 'POST', {})}
-                  onConvertAgreement={(id) => handleModalSubmit(`/api/company/quotations/${id}/convert-agreement`, 'POST', {})}
-                  onDeleteQuotation={(id) => handleModalSubmit(`/api/company/quotations/${id}`, 'DELETE', {})}
+                  onOpenCreateConfig={hasTaskPermission(user, 'QUOTATIONS_ADD') ? () => setSpModal('table-config') : undefined}
+                  onDeleteConfig={hasTaskPermission(user, 'QUOTATIONS_DELETE') ? (id) => handleModalSubmit(`/api/company/table-configurations/${id}`, 'DELETE', {}) : undefined}
+                  onSaveQuotation={hasTaskPermission(user, 'QUOTATIONS_ADD') ? (payload) => handleModalSubmit('/api/company/quotations', 'POST', payload) : undefined}
+                  onCloneQuotation={hasTaskPermission(user, 'QUOTATIONS_ADD') ? (id) => handleModalSubmit(`/api/company/quotations/${id}/clone`, 'POST', {}) : undefined}
+                  onConvertAgreement={hasTaskPermission(user, 'QUOTATIONS_EDIT') ? (id) => handleModalSubmit(`/api/company/quotations/${id}/convert-agreement`, 'POST', {}) : undefined}
+                  onDeleteQuotation={hasTaskPermission(user, 'QUOTATIONS_DELETE') ? (id) => handleModalSubmit(`/api/company/quotations/${id}`, 'DELETE', {}) : undefined}
                 />
               )}
 
@@ -1581,8 +1581,8 @@ export default function DashboardPage() {
                 <AgreementsView
                   agreements={agreements}
                   onBack={() => setActiveView('sites')}
-                  onOpenNewAgreement={() => setSpModal('new-agreement')}
-                  onDeleteAgreement={(id) => handleModalSubmit(`/api/company/agreements/${id}`, 'DELETE', {})}
+                  onOpenNewAgreement={hasTaskPermission(user, 'QUOTATIONS_ADD') ? () => setSpModal('new-agreement') : undefined}
+                  onDeleteAgreement={hasTaskPermission(user, 'QUOTATIONS_DELETE') ? (id) => handleModalSubmit(`/api/company/agreements/${id}`, 'DELETE', {}) : undefined}
                 />
               )}
 
@@ -1620,22 +1620,22 @@ export default function DashboardPage() {
                   inventory={inventory}
                   settings={settings}
                   logoUrl={settings?.logoDataUrl || effectiveLogoUrl}
-                  onToggleVendorStatus={hasTaskPermission(user, 'VENDORS_MANAGE') ? handleToggleVendorStatus : undefined}
+                  onToggleVendorStatus={hasTaskPermission(user, 'VENDORS_EDIT') ? handleToggleVendorStatus : undefined}
                   onBack={() => setActiveView('sites')}
-                  onOpenAddVendor={() => {
+                  onOpenAddVendor={hasTaskPermission(user, 'VENDORS_ADD') ? () => {
                     setEditingVendor(null);
                     setInvModal('vendor');
-                  }}
-                  onEditVendor={(v) => {
+                  } : undefined}
+                  onEditVendor={hasTaskPermission(user, 'VENDORS_EDIT') ? (v) => {
                     setEditingVendor(v);
                     setInvModal('vendor');
-                  }}
-                  onDeleteVendor={(id) => {
+                  } : undefined}
+                  onDeleteVendor={hasTaskPermission(user, 'VENDORS_DELETE') ? (id) => {
                     if (window.confirm('Delete this vendor?')) {
                       handleModalSubmit(`/api/company/vendors/${id}`, 'DELETE', {});
                     }
-                  }}
-                  onDeleteAllVendors={hasTaskPermission(user, 'VENDORS_MANAGE') ? async () => {
+                  } : undefined}
+                  onDeleteAllVendors={hasTaskPermission(user, 'VENDORS_DELETE') ? async () => {
                     if (!window.confirm('Delete ALL vendors? Linked stock transactions will be kept safely.')) return;
                     try {
                       const res = await apiRequest('/api/company/vendors/clear', { method: 'DELETE' });
@@ -1659,29 +1659,29 @@ export default function DashboardPage() {
                   onOpenDailySheet={() => setActiveView('daily-godown-stock')}
                   onOpenProduction={() => setActiveView('production-log')}
                   onInventoryChanged={() => refreshEndpoints(['inventory', 'vendors'])}
-                  onOpenAddStock={(itemId = '') => {
+                  onOpenAddStock={hasTaskPermission(user, 'INVENTORY_ADD') ? (itemId = '') => {
                     setPreselectedItemId(itemId);
                     setInvModal('stock-qty');
-                  }}
-                  onOpenAddCategory={() => {
+                  } : undefined}
+                  onOpenAddCategory={hasTaskPermission(user, 'INVENTORY_ADD') ? () => {
                     setEditingCategory(null);
                     setInvModal('category');
-                  }}
-                  onEditCategory={(cat) => {
+                  } : undefined}
+                  onEditCategory={hasTaskPermission(user, 'INVENTORY_EDIT') ? (cat) => {
                     setEditingCategory(cat);
                     setInvModal('category');
-                  }}
+                  } : undefined}
                   onDeleteCategory={hasTaskPermission(user, 'GODOWN_ITEM_DELETE')
                     ? (id) => handleDeleteWithForce(`/api/company/item-categories/${id}`, 'Delete this category and its items?')
                     : undefined}
-                  onOpenAddSizes={(cat) => {
+                  onOpenAddSizes={hasTaskPermission(user, 'INVENTORY_ADD') ? (cat) => {
                     setSizingCategory(cat);
                     setInvModal('add-sizes');
-                  }}
-                  onEditItem={(item) => {
+                  } : undefined}
+                  onEditItem={hasTaskPermission(user, 'INVENTORY_EDIT') ? (item) => {
                     setEditingItem(item);
                     setInvModal('edit-item');
-                  }}
+                  } : undefined}
                   onDeleteItem={hasTaskPermission(user, 'GODOWN_ITEM_DELETE')
                     ? (id) => handleDeleteWithForce(`/api/company/inventory/${id}`, 'Delete this inventory item?')
                     : undefined}
@@ -1785,9 +1785,9 @@ export default function DashboardPage() {
                 <SaleInvoiceRegisterView
                   saleInvoices={saleInvoices}
                   onBack={() => setActiveView('sites')}
-                  onOpenCreateSaleInvoice={hasTaskPermission(user, 'SALE_INVOICES') ? () => setModalType('sale-invoice') : undefined}
-                  onMarkPaid={hasTaskPermission(user, 'SALE_INVOICES') ? (id) => handleModalSubmit(`/api/company/sale-invoices/${id}/mark-paid`, 'POST', {}) : undefined}
-                  onDeleteSaleInvoice={hasTaskPermission(user, 'SALE_INVOICES') ? (id) => handleModalSubmit(`/api/company/sale-invoices/${id}`, 'DELETE', {}) : undefined}
+                  onOpenCreateSaleInvoice={hasTaskPermission(user, 'SALE_INVOICES_ADD') ? () => setModalType('sale-invoice') : undefined}
+                  onMarkPaid={hasTaskPermission(user, 'SALE_INVOICES_EDIT') ? (id) => handleModalSubmit(`/api/company/sale-invoices/${id}/mark-paid`, 'POST', {}) : undefined}
+                  onDeleteSaleInvoice={hasTaskPermission(user, 'SALE_INVOICES_DELETE') ? (id) => handleModalSubmit(`/api/company/sale-invoices/${id}`, 'DELETE', {}) : undefined}
                 />
               )}
 
@@ -1803,12 +1803,12 @@ export default function DashboardPage() {
                   user={user}
                   onBack={() => setActiveView('sites')}
                   onAddChallan={
-                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE_ADD' : 'CHALLANS_RECEIVE_ADD')
                       ? () => setModalType(activeView === 'delivery-challans' ? 'challan-issue' : 'challan-receive')
                       : undefined
                   }
                   onUpdateChallanLine={
-                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE_EDIT' : 'CHALLANS_RECEIVE_EDIT')
                       ? async (id, payload) => {
                           const updated = await apiRequest(`/api/company/challans/${id}`, {
                             method: 'PUT',
@@ -1823,7 +1823,7 @@ export default function DashboardPage() {
                       : undefined
                   }
                   onAddChallanLines={
-                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE_EDIT' : 'CHALLANS_RECEIVE_EDIT')
                       ? async (payload) => {
                           const added = await apiRequest('/api/company/challans/batch', {
                             method: 'POST',
@@ -1838,7 +1838,7 @@ export default function DashboardPage() {
                       : undefined
                   }
                   onDeleteChallanLine={
-                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE_DELETE' : 'CHALLANS_RECEIVE_DELETE')
                       ? async (id) => {
                           await apiRequest(`/api/company/challans/${id}`, { method: 'DELETE' });
                           setChallans((prev) => prev.filter((c) => c.id !== id));
@@ -1848,7 +1848,7 @@ export default function DashboardPage() {
                       : undefined
                   }
                   onDeleteChallanGroup={
-                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE_DELETE' : 'CHALLANS_RECEIVE_DELETE')
                       ? async (challanNumber, siteId) => {
                           if (!window.confirm(`Delete challan ${challanNumber} and restore its stock?`)) return;
                           try {
@@ -1866,7 +1866,7 @@ export default function DashboardPage() {
                       : undefined
                   }
                   onTransferChallanType={
-                    hasTaskPermission(user, 'CHALLANS_ISSUE') && hasTaskPermission(user, 'CHALLANS_RECEIVE')
+                    hasTaskPermission(user, 'CHALLANS_ISSUE_EDIT') && hasTaskPermission(user, 'CHALLANS_RECEIVE_EDIT')
                       ? async ({ sourceChallanNumber, siteId, sourceType, targetType, newChallanNumber }) => {
                           try {
                             const res = await apiRequest('/api/company/challans/transfer-type', {
@@ -1908,7 +1908,7 @@ export default function DashboardPage() {
                       : undefined
                   }
                   onDeleteAllChallans={
-                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE' : 'CHALLANS_RECEIVE')
+                    hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE_DELETE' : 'CHALLANS_RECEIVE_DELETE')
                       ? async () => {
                           const mode = activeView === 'delivery-challans' ? 'OUT' : 'IN';
                           const label = mode === 'OUT' ? 'Delivery (Issue)' : 'Receiving';
@@ -1987,8 +1987,8 @@ export default function DashboardPage() {
                   sites={sites}
                   inventory={inventory}
                   onBack={() => setActiveView('sites')}
-                  onOpenIssue={hasTaskPermission(user, 'CHALLANS_ISSUE') ? () => setModalType('challan-issue') : undefined}
-                  onOpenReceive={hasTaskPermission(user, 'CHALLANS_RECEIVE') ? () => setModalType('challan-receive') : undefined}
+                  onOpenIssue={hasTaskPermission(user, 'CHALLANS_ISSUE_ADD') ? () => setModalType('challan-issue') : undefined}
+                  onOpenReceive={hasTaskPermission(user, 'CHALLANS_RECEIVE_ADD') ? () => setModalType('challan-receive') : undefined}
                   onOpenPayment={hasTaskPermission(user, 'PAYMENTS_RECEIVE') ? () => setModalType('payment') : undefined}
                 />
               )}

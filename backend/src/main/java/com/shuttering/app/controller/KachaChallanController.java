@@ -192,7 +192,7 @@ public class KachaChallanController {
     public ResponseEntity<List<KachaChallanDto>> createBatch(
             @AuthenticationPrincipal AppUser user,
             @RequestBody KachaBatchReq req) {
-        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_ADD);
         ShutteringCompany company = requireCompany(user);
         Long cid = company.getId();
         if (req == null || req.items() == null || req.items().isEmpty()) {
@@ -259,7 +259,7 @@ public class KachaChallanController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody KachaUpdateReq req) {
-        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_EDIT);
         Long cid = requireCompany(user).getId();
         KachaChallan c = kachaRepo.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Kacha challan row not found."));
@@ -295,7 +295,7 @@ public class KachaChallanController {
     public ResponseEntity<Map<String, String>> deleteOne(
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id) {
-        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_DELETE);
         Long cid = requireCompany(user).getId();
         KachaChallan c = kachaRepo.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Kacha challan row not found."));
@@ -309,7 +309,7 @@ public class KachaChallanController {
             @AuthenticationPrincipal AppUser user,
             @RequestParam String challanNumber,
             @RequestParam(defaultValue = "ISSUE") String type) {
-        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_DELETE);
         Long cid = requireCompany(user).getId();
         kachaRepo.deleteByCompanyIdAndChallanNumberAndType(cid, challanNumber.trim(), type.trim().toUpperCase());
         return ResponseEntity.ok(Map.of("message", "Kacha challan " + challanNumber + " deleted."));
@@ -320,7 +320,7 @@ public class KachaChallanController {
     public ResponseEntity<Map<String, String>> clear(
             @AuthenticationPrincipal AppUser user,
             @RequestParam(defaultValue = "ALL") String type) {
-        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.KACHA_CHALLAN_DELETE);
         Long cid = requireCompany(user).getId();
         String norm = type.trim().toUpperCase();
         if ("ISSUE".equals(norm) || "RECEIVE".equals(norm)) {

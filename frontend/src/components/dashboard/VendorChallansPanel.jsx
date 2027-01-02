@@ -1193,7 +1193,9 @@ export default function VendorChallansPanel({
       return next;
     });
   };
-  const canManage = hasTaskPermission(user, 'VENDOR_CHALLANS_MANAGE');
+  const canAdd = hasTaskPermission(user, 'VENDOR_CHALLANS_ADD');
+  const canEdit = hasTaskPermission(user, 'VENDOR_CHALLANS_EDIT');
+  const canDelete = hasTaskPermission(user, 'VENDOR_CHALLANS_DELETE');
   const meta = TYPE_META[type];
 
   const toggleChallan = (key) => {
@@ -1317,15 +1319,15 @@ export default function VendorChallansPanel({
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          {canManage && (
-            <>
-              <button type="button" disabled={list.length === 0} onClick={handleClearAll} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 text-xs font-bold cursor-pointer">
-                <Trash2 size={13} /> Delete All
-              </button>
-              <button type="button" onClick={() => setShowAdd(true)} className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#2ea043] hover:bg-[#27893a] text-white text-xs font-bold cursor-pointer">
-                <Plus size={14} /> Add {meta.label}
-              </button>
-            </>
+          {canDelete && (
+            <button type="button" disabled={list.length === 0} onClick={handleClearAll} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 border border-red-200 text-xs font-bold cursor-pointer">
+              <Trash2 size={13} /> Delete All
+            </button>
+          )}
+          {canAdd && (
+            <button type="button" onClick={() => setShowAdd(true)} className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#2ea043] hover:bg-[#27893a] text-white text-xs font-bold cursor-pointer">
+              <Plus size={14} /> Add {meta.label}
+            </button>
           )}
         </div>
       </div>
@@ -1456,12 +1458,12 @@ export default function VendorChallansPanel({
                         <td className="px-4 py-2.5 text-right text-xs align-top whitespace-nowrap">{estVal ? `₹${Number(estVal).toLocaleString('en-IN')}` : '—'}</td>
                         <td className="px-4 py-2.5 text-right text-xs align-top whitespace-nowrap">{estWt ? `${estWt} KG` : '—'}</td>
                         <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap align-top" onClick={(e) => e.stopPropagation()}>
-                          {canManage && (
+                          {canEdit && (
                             <button type="button" onClick={() => setEditingLines(lines)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[#0d2c54] border border-slate-300 text-xs font-bold cursor-pointer"><Edit2 size={12} /> Edit</button>
                           )}
                           <button type="button" onClick={() => exportChallanExcel(stdLines, exportCtx)} className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer">Excel</button>
                           <button type="button" onClick={() => exportChallanPdf(stdLines, exportCtx)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-[#0d2c54] border border-blue-200 text-xs font-bold cursor-pointer"><Printer size={12} /> PDF</button>
-                          {canManage && (
+                          {canDelete && (
                             <button type="button" onClick={() => handleDeleteGroup(f.challanNumber)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold cursor-pointer"><Trash2 size={12} /> Delete</button>
                           )}
                         </td>

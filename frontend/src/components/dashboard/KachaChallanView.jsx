@@ -1087,7 +1087,9 @@ export default function KachaChallanView({
   const [modalMode, setModalMode] = useState(null); // null | 'create' | 'edit'
   const [editingLines, setEditingLines] = useState([]);
 
-  const canManage = hasTaskPermission(user, 'KACHA_CHALLAN_MANAGE');
+  const canAdd = hasTaskPermission(user, 'KACHA_CHALLAN_ADD');
+  const canEdit = hasTaskPermission(user, 'KACHA_CHALLAN_EDIT');
+  const canDelete = hasTaskPermission(user, 'KACHA_CHALLAN_DELETE');
   // Read-only suggestion merge from original challans + kacha challans (never writes back to global tables)
   const { drivers: savedDrivers } = useDriverDirectory([rows, challans]);
 
@@ -1462,7 +1464,7 @@ export default function KachaChallanView({
             PDF
           </button>
 
-          {canManage && filteredGroups.length > 0 && (
+          {canDelete && filteredGroups.length > 0 && (
             <button
               type="button"
               onClick={handleDeleteAll}
@@ -1472,7 +1474,7 @@ export default function KachaChallanView({
             </button>
           )}
 
-          {canManage && (
+          {canAdd && (
             <button
               type="button"
               onClick={() => {
@@ -1647,28 +1649,28 @@ export default function KachaChallanView({
                                 >
                                   PDF
                                 </button>
-                                {canManage && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      title="Edit"
-                                      onClick={() => {
-                                        setEditingLines(lines);
-                                        setModalMode('edit');
-                                      }}
-                                      className="p-1.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
-                                    >
-                                      <Edit3 size={13} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      title="Delete"
-                                      onClick={() => handleDeleteGroup(lines)}
-                                      className="p-1.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
-                                    >
-                                      <Trash2 size={13} />
-                                    </button>
-                                  </>
+                                {canEdit && (
+                                  <button
+                                    type="button"
+                                    title="Edit"
+                                    onClick={() => {
+                                      setEditingLines(lines);
+                                      setModalMode('edit');
+                                    }}
+                                    className="p-1.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
+                                  >
+                                    <Edit3 size={13} />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    type="button"
+                                    title="Delete"
+                                    onClick={() => handleDeleteGroup(lines)}
+                                    className="p-1.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
                                 )}
                               </div>
                             </td>

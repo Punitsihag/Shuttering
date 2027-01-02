@@ -323,7 +323,7 @@ export function DeleteAllQtyTab({ user, inventory = [], onInventoryChanged }) {
  * ADD ITEMS MANUALLY TAB (Inline form matching Production Entries UX)
  * ==========================================================================*/
 export function AddItemsManuallyTab({ user, categories = [], inventory = [], onInventoryChanged }) {
-  const canManage = hasTaskPermission(user, 'INVENTORY_MANAGE');
+  const canManage = hasTaskPermission(user, 'INVENTORY_ADD');
   const [useNewCategory, setUseNewCategory] = useState(categories.length === 0);
   const [form, setForm] = useState({
     category: categories[0]?.name || '',

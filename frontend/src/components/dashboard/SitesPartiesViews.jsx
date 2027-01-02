@@ -235,15 +235,17 @@ export function SitesView({
             </button>
           )}
 
-          <button
-            type="button"
-            aria-label="Add Site (Ctrl+N)"
-            onClick={onOpenNewSite}
-            className="w-[180px] h-[41.5px] bg-[#37a239] hover:bg-[#2e8b30] text-white font-bold text-[14px] px-[20px] py-[8px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
-          >
-            <Plus size={16} />
-            ADD NEW SITE
-          </button>
+          {onOpenNewSite && (
+            <button
+              type="button"
+              aria-label="Add Site (Ctrl+N)"
+              onClick={onOpenNewSite}
+              className="w-[180px] h-[41.5px] bg-[#37a239] hover:bg-[#2e8b30] text-white font-bold text-[14px] px-[20px] py-[8px] rounded-[4px] inline-flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Plus size={16} />
+              ADD NEW SITE
+            </button>
+          )}
 
           {/* Filter Popover */}
           {filterOpen && (

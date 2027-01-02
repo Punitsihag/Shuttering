@@ -243,7 +243,7 @@ public class SupervisorParchaController {
     public ResponseEntity<SupervisorParchaDto> create(
             @AuthenticationPrincipal AppUser user,
             @RequestBody SupervisorParchaReq req) {
-        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_ADD);
         ShutteringCompany company = requireCompany(user);
         if (req == null) throw new ApiException(HttpStatus.BAD_REQUEST, "Request body required.");
         List<ParchaItemDto> items = normalizeAndValidateItems(req.items());
@@ -277,7 +277,7 @@ public class SupervisorParchaController {
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id,
             @RequestBody SupervisorParchaReq req) {
-        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_EDIT);
         Long cid = requireCompany(user).getId();
         SupervisorParcha entity = parchaRepo.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Supervisor Parcha not found."));
@@ -308,7 +308,7 @@ public class SupervisorParchaController {
     public ResponseEntity<Map<String, String>> delete(
             @AuthenticationPrincipal AppUser user,
             @PathVariable Long id) {
-        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_DELETE);
         Long cid = requireCompany(user).getId();
         SupervisorParcha entity = parchaRepo.findByIdAndCompanyId(id, cid)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Supervisor Parcha not found."));
@@ -319,7 +319,7 @@ public class SupervisorParchaController {
     @DeleteMapping("/clear")
     @Transactional
     public ResponseEntity<Map<String, String>> clear(@AuthenticationPrincipal AppUser user) {
-        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_MANAGE);
+        taskPermissionService.requireTask(user, TaskPermissionService.SUPERVISOR_PARCHA_DELETE);
         Long cid = requireCompany(user).getId();
         parchaRepo.deleteByCompanyId(cid);
         return ResponseEntity.ok(Map.of("message", "All Supervisor Parcha records cleared."));

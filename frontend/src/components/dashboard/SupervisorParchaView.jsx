@@ -808,7 +808,9 @@ export default function SupervisorParchaView({
   const pKey = useMemo(() => parchaStorageKey(user), [user]);
   const sKey = useMemo(() => supervisorsStorageKey(user), [user]);
 
-  const canManage = hasTaskPermission(user, 'SUPERVISOR_PARCHA_MANAGE');
+  const canAdd = hasTaskPermission(user, 'SUPERVISOR_PARCHA_ADD');
+  const canEdit = hasTaskPermission(user, 'SUPERVISOR_PARCHA_EDIT');
+  const canDelete = hasTaskPermission(user, 'SUPERVISOR_PARCHA_DELETE');
   const canManageSupervisors = hasTaskPermission(user, 'SUPERVISOR_PARCHA_SUPERVISORS');
   const canDownloadImage = hasTaskPermission(user, 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE');
 
@@ -911,6 +913,7 @@ export default function SupervisorParchaView({
   );
 
   const openNewSlip = () => {
+    if (!canAdd) return;
     setEditingId(null);
     setParchaDate(todayIso());
     setMovementType('LOADING');
@@ -926,6 +929,7 @@ export default function SupervisorParchaView({
   };
 
   const openEditSlip = (p) => {
+    if (!canEdit) return;
     setEditingId(p.id);
     setParchaDate(p.parchaDate || todayIso());
     setMovementType(p.movementType || 'LOADING');
@@ -958,6 +962,10 @@ export default function SupervisorParchaView({
   const handleSaveSlip = async (e) => {
     e.preventDefault();
     if (saving) return;
+    if (editingId != null ? !canEdit : !canAdd) {
+      showDataPopup('error', 'PERMISSION DENIED', 'You do not have permission to save this Supervisor Parcha.');
+      return;
+    }
 
     const filledRows = items
       .map((r, idx) => ({ ...r, srNo: idx + 1 }))
@@ -1074,6 +1082,7 @@ export default function SupervisorParchaView({
   };
 
   const handleDeleteParcha = async (p) => {
+    if (!canDelete) return;
     if (!window.confirm(`Delete Supervisor Parcha (Challan: ${p.challanNo || '—'}, Date: ${p.parchaDate})?`)) return;
     try {
       if (!localMode) {
@@ -1189,7 +1198,7 @@ export default function SupervisorParchaView({
               Manage Supervisors ({supervisors.length})
             </button>
           )}
-          {canManage && (
+          {canAdd && (
             <button
               type="button"
               onClick={openNewSlip}
@@ -1388,25 +1397,25 @@ export default function SupervisorParchaView({
                           >
                             <Printer size={11} /> PDF
                           </button>
-                          {canManage && (
-                            <>
-                              <button
-                                type="button"
-                                title="Edit Slip"
-                                onClick={() => openEditSlip(p)}
-                                className="p-1.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
-                              >
-                                <Edit3 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                title="Delete Slip"
-                                onClick={() => handleDeleteParcha(p)}
-                                className="p-1.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              title="Edit Slip"
+                              onClick={() => openEditSlip(p)}
+                              className="p-1.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
+                            >
+                              <Edit3 size={13} />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              title="Delete Slip"
+                              onClick={() => handleDeleteParcha(p)}
+                              className="p-1.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
+                            >
+                              <Trash2 size={13} />
+                            </button>
                           )}
                         </div>
                       </td>
