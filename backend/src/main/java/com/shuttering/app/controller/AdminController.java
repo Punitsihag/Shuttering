@@ -249,7 +249,9 @@ public class AdminController {
                     p.getAgreementSigned() != null ? p.getAgreementSigned() : "NO",
                     p.getSecurityAmount() != null ? p.getSecurityAmount() : 0.0,
                     p.getSecurityCheque() != null ? p.getSecurityCheque() : "NO",
-                    p.getSecurityChequeBlank() != null ? p.getSecurityChequeBlank() : "NO",
+                    p.getSecurityChequeBlank() != null && !p.getSecurityChequeBlank().isBlank()
+                            ? p.getSecurityChequeBlank()
+                            : ("YES".equalsIgnoreCase(p.getSecurityCheque()) ? "NO" : "NOT_GIVEN"),
                     p.getSecurityChequeExpiryDate() != null ? p.getSecurityChequeExpiryDate() : ""
             );
         }).toList();

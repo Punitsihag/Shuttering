@@ -28,6 +28,7 @@ import {
   formatTons,
   getDaysUntilIsoDate,
   getTotalWorkOrderTons,
+  normalizeChequeBlankStatus,
   normalizeYesNoFlag,
   parsePartyWorkOrders,
 } from '../../utils/partyDetailsHelper';
@@ -1034,8 +1035,10 @@ export function PartiesView({
                 const totalTons = getTotalWorkOrderTons(p);
                 const agreementYes = normalizeYesNoFlag(p.agreementSigned) === 'YES';
                 const chequeYes = normalizeYesNoFlag(p.securityCheque) === 'YES';
-                const chequeBlank = normalizeYesNoFlag(p.securityChequeBlank) === 'YES';
-                const chequeExpDays = chequeYes && p.securityChequeExpiryDate ? getDaysUntilIsoDate(p.securityChequeExpiryDate) : null;
+                const chequeBlankStatus = normalizeChequeBlankStatus(p.securityChequeBlank, p.securityCheque);
+                const chequeBlank = chequeBlankStatus === 'YES';
+                const hasGivenCheque = chequeYes && chequeBlankStatus !== 'NOT_GIVEN';
+                const chequeExpDays = hasGivenCheque && p.securityChequeExpiryDate ? getDaysUntilIsoDate(p.securityChequeExpiryDate) : null;
                 const selectCls =
                   status === 'INTERNAL_BRANCH'
                     ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
@@ -1155,7 +1158,7 @@ export function PartiesView({
                     {formatInrAmount(p.securityAmount)}
                   </td>
                   <td className="px-2.5 py-3 text-center whitespace-nowrap">
-                    {!chequeYes ? (
+                    {!hasGivenCheque ? (
                       <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200">
                         NO
                       </span>

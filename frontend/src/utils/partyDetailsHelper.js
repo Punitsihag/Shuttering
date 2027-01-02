@@ -86,6 +86,26 @@ export function normalizeYesNoFlag(val) {
   return up === 'YES' || up === 'TRUE' || up === 'Y' || up === '1' ? 'YES' : 'NO';
 }
 
+export function normalizeChequeBlankStatus(val, securityChequeVal) {
+  const hasCheque = securityChequeVal === undefined ? true : normalizeYesNoFlag(securityChequeVal) === 'YES';
+  if (!hasCheque) return 'NOT_GIVEN';
+  const up = String(val || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (up === 'NOT_GIVEN' || up === 'NONE' || up === 'NA' || up === 'N/A' || up === 'NO_CHEQUE') {
+    return 'NOT_GIVEN';
+  }
+  if (up === 'YES' || up === 'TRUE' || up === 'Y' || up === '1' || up === 'BLANK') {
+    return 'YES';
+  }
+  return 'NO';
+}
+
+export function formatChequeBlankLabel(val, securityChequeVal) {
+  const st = normalizeChequeBlankStatus(val, securityChequeVal);
+  if (st === 'YES') return 'Blank';
+  if (st === 'NOT_GIVEN') return 'No';
+  return 'Filled';
+}
+
 /**
  * Collects all expired and expiring-soon (within soonDays) Work Orders and Security Cheques across parties.
  * Sorted with most overdue (expired longest) first, then soonest expiring.
@@ -116,11 +136,12 @@ export function buildPartyExpiryAlerts(parties = [], soonDays = 30) {
     });
 
     const hasCheque = normalizeYesNoFlag(party.securityCheque) === 'YES';
+    const blankStatus = normalizeChequeBlankStatus(party.securityChequeBlank, party.securityCheque);
     const chequeExp = String(party.securityChequeExpiryDate || '').trim();
-    if (hasCheque && chequeExp) {
+    if (hasCheque && blankStatus !== 'NOT_GIVEN' && chequeExp) {
       const daysDiff = getDaysUntilIsoDate(chequeExp);
       if (daysDiff != null && daysDiff <= soonDays) {
-        const isBlank = normalizeYesNoFlag(party.securityChequeBlank) === 'YES';
+        const isBlank = blankStatus === 'YES';
         alerts.push({
           id: `chq-${party.id}-${chequeExp}`,
           kind: 'SECURITY_CHEQUE',

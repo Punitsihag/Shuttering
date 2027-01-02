@@ -66,9 +66,9 @@ public class Party {
     @Builder.Default
     private String securityCheque = "NO"; // YES, NO
 
-    @Column(length = 10)
+    @Column(length = 20)
     @Builder.Default
-    private String securityChequeBlank = "NO"; // YES (Blank), NO (Filled)
+    private String securityChequeBlank = "NOT_GIVEN"; // YES (Blank), NO (Filled), NOT_GIVEN (No Cheque)
 
     @Column(length = 20)
     private String securityChequeExpiryDate; // YYYY-MM-DD
@@ -82,7 +82,9 @@ public class Party {
         if (gstRegistrationType == null) gstRegistrationType = "REGISTERED";
         if (agreementSigned == null || agreementSigned.isBlank()) agreementSigned = "NO";
         if (securityCheque == null || securityCheque.isBlank()) securityCheque = "NO";
-        if (securityChequeBlank == null || securityChequeBlank.isBlank()) securityChequeBlank = "NO";
+        if (securityChequeBlank == null || securityChequeBlank.isBlank()) {
+            securityChequeBlank = "YES".equalsIgnoreCase(securityCheque) ? "NO" : "NOT_GIVEN";
+        }
         if (status == null || status.isBlank()) {
             status = Boolean.FALSE.equals(active) ? "INACTIVE" : "ACTIVE";
         } else {
@@ -95,7 +97,9 @@ public class Party {
     void onUpdate() {
         if (agreementSigned == null || agreementSigned.isBlank()) agreementSigned = "NO";
         if (securityCheque == null || securityCheque.isBlank()) securityCheque = "NO";
-        if (securityChequeBlank == null || securityChequeBlank.isBlank()) securityChequeBlank = "NO";
+        if (securityChequeBlank == null || securityChequeBlank.isBlank()) {
+            securityChequeBlank = "YES".equalsIgnoreCase(securityCheque) ? "NO" : "NOT_GIVEN";
+        }
         if (status == null || status.isBlank()) {
             status = Boolean.FALSE.equals(active) ? "INACTIVE" : "ACTIVE";
         } else {

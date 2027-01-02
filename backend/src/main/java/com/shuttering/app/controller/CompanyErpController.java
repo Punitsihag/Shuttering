@@ -110,7 +110,8 @@ public class CompanyErpController {
         double totalWoTons = computeTotalWorkOrderTons(woJson, req.totalWorkOrderTons());
         String agreement = normalizeYesNo(req.agreementSigned());
         String cheque = normalizeYesNo(req.securityCheque());
-        String chequeBlank = "YES".equals(cheque) ? normalizeYesNo(req.securityChequeBlank()) : "NO";
+        String chequeBlank = normalizeChequeBlank(req.securityChequeBlank(), cheque);
+        if ("NOT_GIVEN".equals(chequeBlank)) cheque = "NO";
         String chequeExp = "YES".equals(cheque) ? nvl(req.securityChequeExpiryDate()) : "";
         double secAmt = req.securityAmount() != null && Double.isFinite(req.securityAmount()) ? Math.max(0.0, req.securityAmount()) : 0.0;
         Party party = Party.builder()
@@ -194,17 +195,20 @@ public class CompanyErpController {
             String cheque = normalizeYesNo(req.securityCheque());
             p.setSecurityCheque(cheque);
             if (!"YES".equals(cheque)) {
-                p.setSecurityChequeBlank("NO");
+                p.setSecurityChequeBlank("NOT_GIVEN");
                 p.setSecurityChequeExpiryDate("");
             }
         }
-        if ("YES".equals(normalizeYesNo(p.getSecurityCheque()))) {
-            if (req.securityChequeBlank() != null) {
-                p.setSecurityChequeBlank(normalizeYesNo(req.securityChequeBlank()));
+        if (req.securityChequeBlank() != null) {
+            String blankStatus = normalizeChequeBlank(req.securityChequeBlank(), p.getSecurityCheque());
+            p.setSecurityChequeBlank(blankStatus);
+            if ("NOT_GIVEN".equals(blankStatus)) {
+                p.setSecurityCheque("NO");
+                p.setSecurityChequeExpiryDate("");
             }
-            if (req.securityChequeExpiryDate() != null) {
-                p.setSecurityChequeExpiryDate(req.securityChequeExpiryDate().trim());
-            }
+        }
+        if ("YES".equals(normalizeYesNo(p.getSecurityCheque())) && req.securityChequeExpiryDate() != null) {
+            p.setSecurityChequeExpiryDate(req.securityChequeExpiryDate().trim());
         }
         return ResponseEntity.ok(toPartyDto(partyRepository.save(p)));
     }
@@ -2811,6 +2815,23 @@ public class CompanyErpController {
         return ("YES".equals(up) || "TRUE".equals(up) || "Y".equals(up) || "1".equals(up)) ? "YES" : "NO";
     }
 
+    private static String normalizeChequeBlank(String raw, String chequeFlag) {
+        if (!"YES".equals(normalizeYesNo(chequeFlag))) {
+            return "NOT_GIVEN";
+        }
+        if (raw == null || raw.isBlank()) {
+            return "NO";
+        }
+        String up = raw.trim().toUpperCase(java.util.Locale.ROOT).replace('-', '_').replace(' ', '_');
+        if ("NOT_GIVEN".equals(up) || "NONE".equals(up) || "NA".equals(up) || "N/A".equals(up) || "NO_CHEQUE".equals(up)) {
+            return "NOT_GIVEN";
+        }
+        if ("YES".equals(up) || "TRUE".equals(up) || "Y".equals(up) || "1".equals(up) || "BLANK".equals(up)) {
+            return "YES";
+        }
+        return "NO";
+    }
+
     private static String normalizeWorkOrdersJson(String rawJson) {
         if (rawJson == null || rawJson.isBlank()) return "[]";
         try {
@@ -2874,6 +2895,8 @@ public class CompanyErpController {
         double totalTons = p.getTotalWorkOrderTons() != null
                 ? p.getTotalWorkOrderTons()
                 : computeTotalWorkOrderTons(woJson, 0.0);
+        String chq = p.getSecurityCheque() != null ? p.getSecurityCheque() : "NO";
+        String chqBlank = normalizeChequeBlank(p.getSecurityChequeBlank(), chq);
         return new PartyDto(
                 p.getId(), p.getPartyCode(), p.getGstRegistrationType(), p.getGstin(), p.getPan(),
                 p.getName(), p.getBillingAddress(), p.getBillingAddressLine2(), p.getPlace(), p.getPincode(),
@@ -2883,8 +2906,8 @@ public class CompanyErpController {
                 totalTons,
                 p.getAgreementSigned() != null ? p.getAgreementSigned() : "NO",
                 p.getSecurityAmount() != null ? p.getSecurityAmount() : 0.0,
-                p.getSecurityCheque() != null ? p.getSecurityCheque() : "NO",
-                p.getSecurityChequeBlank() != null ? p.getSecurityChequeBlank() : "NO",
+                chq,
+                chqBlank,
                 p.getSecurityChequeExpiryDate() != null ? p.getSecurityChequeExpiryDate() : ""
         );
     }

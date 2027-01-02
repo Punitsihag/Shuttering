@@ -5,6 +5,7 @@ import GstinLookupInput from './GstinLookupInput';
 import { showDataPopup } from './TopToast';
 import {
   formatTons,
+  normalizeChequeBlankStatus,
   normalizeYesNoFlag,
   parsePartyWorkOrders,
 } from '../../utils/partyDetailsHelper';
@@ -314,7 +315,7 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
         ? String(initialParty.securityAmount)
         : '',
     securityCheque: normalizeYesNoFlag(initialParty?.securityCheque),
-    securityChequeBlank: normalizeYesNoFlag(initialParty?.securityChequeBlank),
+    securityChequeBlank: normalizeChequeBlankStatus(initialParty?.securityChequeBlank, initialParty?.securityCheque),
     securityChequeExpiryDate: initialParty?.securityChequeExpiryDate || '',
   });
   const [workOrders, setWorkOrders] = useState(() => {
@@ -418,7 +419,10 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
     ) / 1000;
 
     const secAmountNum = parseFloat(form.securityAmount);
-    const hasCheque = form.securityCheque === 'YES';
+    const hasCheque = form.securityCheque === 'YES' && form.securityChequeBlank !== 'NOT_GIVEN';
+    const chequeBlankVal = hasCheque
+      ? (form.securityChequeBlank === 'YES' ? 'YES' : 'NO')
+      : 'NOT_GIVEN';
 
     const payload = {
       ...form,
@@ -431,7 +435,7 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
       agreementSigned: form.agreementSigned === 'YES' ? 'YES' : 'NO',
       securityAmount: Number.isFinite(secAmountNum) && secAmountNum > 0 ? secAmountNum : 0,
       securityCheque: hasCheque ? 'YES' : 'NO',
-      securityChequeBlank: hasCheque && form.securityChequeBlank === 'YES' ? 'YES' : 'NO',
+      securityChequeBlank: chequeBlankVal,
       securityChequeExpiryDate: hasCheque ? String(form.securityChequeExpiryDate || '').trim() : '',
       ...(cleanSites.length > 0 ? { extraSites: cleanSites } : {}),
     };
@@ -633,11 +637,18 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
               <label className="block text-[11px] font-semibold mb-1">Security Cheque?</label>
               <select
                 value={form.securityCheque}
-                onChange={(e) => setForm({
-                  ...form,
-                  securityCheque: e.target.value,
-                  ...(e.target.value !== 'YES' ? { securityChequeBlank: 'NO', securityChequeExpiryDate: '' } : {}),
-                })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setForm({
+                    ...form,
+                    securityCheque: val,
+                    securityChequeBlank:
+                      val === 'YES'
+                        ? (form.securityChequeBlank === 'NOT_GIVEN' ? 'NO' : form.securityChequeBlank)
+                        : 'NOT_GIVEN',
+                    ...(val !== 'YES' ? { securityChequeExpiryDate: '' } : {}),
+                  });
+                }}
                 className="w-full px-2.5 py-2 border border-slate-300 rounded text-xs bg-white font-semibold"
               >
                 <option value="NO">No</option>
@@ -646,19 +657,36 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
             </div>
           </div>
 
-          {form.securityCheque === 'YES' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-blue-100">
-              <div>
-                <label className="block text-[11px] font-semibold mb-1">Is Cheque Blank?</label>
-                <select
-                  value={form.securityChequeBlank}
-                  onChange={(e) => setForm({ ...form, securityChequeBlank: e.target.value })}
-                  className="w-full px-2.5 py-2 border border-slate-300 rounded text-xs bg-white font-semibold"
-                >
-                  <option value="YES">Yes — Blank Cheque</option>
-                  <option value="NO">No — Filled Cheque</option>
-                </select>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-blue-100">
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">Is Cheque Blank?</label>
+              <select
+                value={form.securityChequeBlank}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === 'NOT_GIVEN') {
+                    setForm({
+                      ...form,
+                      securityCheque: 'NO',
+                      securityChequeBlank: 'NOT_GIVEN',
+                      securityChequeExpiryDate: '',
+                    });
+                  } else {
+                    setForm({
+                      ...form,
+                      securityCheque: 'YES',
+                      securityChequeBlank: val,
+                    });
+                  }
+                }}
+                className="w-full px-2.5 py-2 border border-slate-300 rounded text-xs bg-white font-semibold"
+              >
+                <option value="NOT_GIVEN">No — Cheque Not Given</option>
+                <option value="YES">Yes — Blank Cheque</option>
+                <option value="NO">No — Filled Cheque</option>
+              </select>
+            </div>
+            {form.securityCheque === 'YES' && form.securityChequeBlank !== 'NOT_GIVEN' && (
               <div>
                 <label className="block text-[11px] font-semibold mb-1">Cheque Expiry Date</label>
                 <input
@@ -668,8 +696,8 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
                   className="w-full px-2.5 py-2 border border-slate-300 rounded text-xs bg-white"
                 />
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Work Orders (Multiple Allowed) */}

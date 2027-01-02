@@ -6,6 +6,7 @@ import {
   formatTons,
   getDaysUntilIsoDate,
   getTotalWorkOrderTons,
+  normalizeChequeBlankStatus,
   normalizeYesNoFlag,
   parsePartyWorkOrders,
 } from './partyDetailsHelper.js';
@@ -1287,10 +1288,11 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', site
     const totalTons = getTotalWorkOrderTons(p);
     const agreementYes = normalizeYesNoFlag(p.agreementSigned) === 'YES';
     const chequeYes = normalizeYesNoFlag(p.securityCheque) === 'YES';
-    const chequeBlank = normalizeYesNoFlag(p.securityChequeBlank) === 'YES';
-    const chequeDetail = chequeYes
-      ? `${chequeBlank ? 'Blank Cheque' : 'Filled Cheque'}${p.securityChequeExpiryDate ? ` | Exp: ${formatIsoDateDisplay(p.securityChequeExpiryDate)}` : ''}`
-      : '—';
+    const chequeBlankStatus = normalizeChequeBlankStatus(p.securityChequeBlank, p.securityCheque);
+    const hasGivenCheque = chequeYes && chequeBlankStatus !== 'NOT_GIVEN';
+    const chequeDetail = hasGivenCheque
+      ? `${chequeBlankStatus === 'YES' ? 'Blank Cheque' : 'Filled Cheque'}${p.securityChequeExpiryDate ? ` | Exp: ${formatIsoDateDisplay(p.securityChequeExpiryDate)}` : ''}`
+      : 'No';
     const secAmt = Number(p?.securityAmount) > 0 ? Number(p.securityAmount) : 0;
 
     const r = ws.getRow(firstDataRow + idx);
@@ -1454,11 +1456,12 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
         const woTotal = getTotalWorkOrderTons(p);
         const agreementYes = normalizeYesNoFlag(p.agreementSigned) === 'YES';
         const chequeYes = normalizeYesNoFlag(p.securityCheque) === 'YES';
-        const chequeBlank = normalizeYesNoFlag(p.securityChequeBlank) === 'YES';
-        const chequeDays = chequeYes && p.securityChequeExpiryDate ? getDaysUntilIsoDate(p.securityChequeExpiryDate) : null;
-        const chequeHtml = !chequeYes
+        const chequeBlankStatus = normalizeChequeBlankStatus(p.securityChequeBlank, p.securityCheque);
+        const hasGivenCheque = chequeYes && chequeBlankStatus !== 'NOT_GIVEN';
+        const chequeDays = hasGivenCheque && p.securityChequeExpiryDate ? getDaysUntilIsoDate(p.securityChequeExpiryDate) : null;
+        const chequeHtml = !hasGivenCheque
           ? '<span class="badge-no">NO</span>'
-          : `<div><strong>YES</strong> (${chequeBlank ? 'Blank' : 'Filled'})${p.securityChequeExpiryDate ? `<br/>Exp: ${escapeHtml(formatIsoDateDisplay(p.securityChequeExpiryDate))}${chequeDays != null && chequeDays <= 0 ? ' <span class="badge-inactive">EXPIRED</span>' : ''}` : ''}</div>`;
+          : `<div><strong>YES</strong> (${chequeBlankStatus === 'YES' ? 'Blank' : 'Filled'})${p.securityChequeExpiryDate ? `<br/>Exp: ${escapeHtml(formatIsoDateDisplay(p.securityChequeExpiryDate))}${chequeDays != null && chequeDays <= 0 ? ' <span class="badge-inactive">EXPIRED</span>' : ''}` : ''}</div>`;
 
         return `<tr>
           <td class="num">${idx + 1}</td>
