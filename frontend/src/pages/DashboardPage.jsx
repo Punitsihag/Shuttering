@@ -29,7 +29,7 @@ import { useBranding } from '../context/BrandingContext';
 import { SIDEBAR_TASK_MAP, hasTaskPermission } from '../constants/taskPermissions';
 import { SIDEBAR_GROUPS } from '../components/dashboard/sidebarConfig';
 import DashboardHomeView from '../components/dashboard/DashboardHomeView';
-import TopToastHost, { showDataPopup, showTopToast } from '../components/dashboard/TopToast';
+import TopToastHost, { showConfirmPopup, showDataPopup, showTopToast } from '../components/dashboard/TopToast';
 import { AndroidApkDownloadLink, InstallAppButton, openInstallAppGuide } from '../components/InstallAppPrompt';
 import { CoreActionModal } from '../components/dashboard/CoreModals';
 import { CoreActionDispatchModal } from '../components/dashboard/CoreActionsModals';
@@ -1090,7 +1090,7 @@ export default function DashboardPage() {
   const canForceDelete = !user?.isStaffAccount || hasTaskPermission(user, 'OWNER_FORCE_DELETE');
 
   const handleDeleteWithForce = async (baseUrl, confirmText) => {
-    if (confirmText && !window.confirm(confirmText)) return;
+    if (confirmText && !await showConfirmPopup(confirmText)) return;
     const invMatch = String(baseUrl || '').match(/^\/api\/company\/inventory\/(\d+)(?:\?|$)/);
     const invId = invMatch ? Number(invMatch[1]) : null;
     try {
@@ -1107,7 +1107,7 @@ export default function DashboardPage() {
     } catch (err) {
       const msg = String(err?.message || 'Delete failed.');
       if (canForceDelete && /force\s*delete|linked|cannot delete/i.test(msg)) {
-        const proceed = window.confirm(
+        const proceed = await showConfirmPopup(
           `${msg}\n\nFORCE DELETE (Owner): Permanently delete this record AND all its linked challans/bills/entries? This cannot be undone.`
         );
         if (!proceed) return;
@@ -1673,7 +1673,7 @@ export default function DashboardPage() {
                     handleDeleteWithForce(`/api/company/sites/${s.id}`, `Delete site "${s.siteName}" (${s.partyName})?`);
                   } : undefined}
                   onDeleteAllSites={hasTaskPermission(user, 'SITES_DELETE') ? async () => {
-                    if (!window.confirm('Delete ALL unlinked sites? Sites with challans, invoices, or payments will be skipped safely.')) return;
+                    if (!await showConfirmPopup('Delete ALL unlinked sites? Sites with challans, invoices, or payments will be skipped safely.')) return;
                     try {
                       const res = await apiRequest('/api/company/sites/clear', { method: 'DELETE' });
                       if (res?.message) alert(res.message);
@@ -1718,13 +1718,13 @@ export default function DashboardPage() {
                     setEditingParty(p);
                     setSpModal('add-party');
                   } : undefined}
-                  onDeleteParty={hasTaskPermission(user, 'PARTIES_DELETE') ? (id) => {
-                    if (window.confirm('Delete this party?')) {
+                  onDeleteParty={hasTaskPermission(user, 'PARTIES_DELETE') ? async (id) => {
+                    if (await showConfirmPopup('Are you sure you want to delete this party?')) {
                       handleModalSubmit(`/api/company/parties/${id}`, 'DELETE', {});
                     }
                   } : undefined}
                   onDeleteAllParties={hasTaskPermission(user, 'PARTIES_DELETE') ? async () => {
-                    if (!window.confirm('Delete ALL parties? This cannot be undone.')) return;
+                    if (!await showConfirmPopup('Delete ALL parties? This cannot be undone.')) return;
                     try {
                       const res = await apiRequest('/api/company/parties/clear', { method: 'DELETE' });
                       if (res?.message) alert(res.message);
@@ -1745,11 +1745,11 @@ export default function DashboardPage() {
                   setSubMode={setQuotationSubMode}
                   onBackToSites={() => setActiveView('sites')}
                   onOpenCreateConfig={hasTaskPermission(user, 'QUOTATIONS_ADD') ? () => setSpModal('table-config') : undefined}
-                  onDeleteConfig={hasTaskPermission(user, 'QUOTATIONS_DELETE') ? (id) => handleModalSubmit(`/api/company/table-configurations/${id}`, 'DELETE', {}) : undefined}
+                  onDeleteConfig={hasTaskPermission(user, 'QUOTATIONS_DELETE') ? async (id) => { if (await showConfirmPopup('Are you sure you want to delete this table configuration?')) handleModalSubmit(`/api/company/table-configurations/${id}`, 'DELETE', {}); } : undefined}
                   onSaveQuotation={hasTaskPermission(user, 'QUOTATIONS_ADD') ? (payload) => handleModalSubmit('/api/company/quotations', 'POST', payload) : undefined}
                   onCloneQuotation={hasTaskPermission(user, 'QUOTATIONS_ADD') ? (id) => handleModalSubmit(`/api/company/quotations/${id}/clone`, 'POST', {}) : undefined}
                   onConvertAgreement={hasTaskPermission(user, 'QUOTATIONS_EDIT') ? (id) => handleModalSubmit(`/api/company/quotations/${id}/convert-agreement`, 'POST', {}) : undefined}
-                  onDeleteQuotation={hasTaskPermission(user, 'QUOTATIONS_DELETE') ? (id) => handleModalSubmit(`/api/company/quotations/${id}`, 'DELETE', {}) : undefined}
+                  onDeleteQuotation={hasTaskPermission(user, 'QUOTATIONS_DELETE') ? async (id) => { if (await showConfirmPopup('Are you sure you want to delete this quotation?')) handleModalSubmit(`/api/company/quotations/${id}`, 'DELETE', {}); } : undefined}
                 />
               )}
 
@@ -1759,7 +1759,7 @@ export default function DashboardPage() {
                   agreements={agreements}
                   onBack={() => setActiveView('sites')}
                   onOpenNewAgreement={hasTaskPermission(user, 'QUOTATIONS_ADD') ? () => setSpModal('new-agreement') : undefined}
-                  onDeleteAgreement={hasTaskPermission(user, 'QUOTATIONS_DELETE') ? (id) => handleModalSubmit(`/api/company/agreements/${id}`, 'DELETE', {}) : undefined}
+                  onDeleteAgreement={hasTaskPermission(user, 'QUOTATIONS_DELETE') ? async (id) => { if (await showConfirmPopup('Are you sure you want to delete this agreement?')) handleModalSubmit(`/api/company/agreements/${id}`, 'DELETE', {}); } : undefined}
                 />
               )}
 
@@ -1807,13 +1807,13 @@ export default function DashboardPage() {
                     setEditingVendor(v);
                     setInvModal('vendor');
                   } : undefined}
-                  onDeleteVendor={hasTaskPermission(user, 'VENDORS_DELETE') ? (id) => {
-                    if (window.confirm('Delete this vendor?')) {
+                  onDeleteVendor={hasTaskPermission(user, 'VENDORS_DELETE') ? async (id) => {
+                    if (await showConfirmPopup('Are you sure you want to delete this vendor?')) {
                       handleModalSubmit(`/api/company/vendors/${id}`, 'DELETE', {});
                     }
                   } : undefined}
                   onDeleteAllVendors={hasTaskPermission(user, 'VENDORS_DELETE') ? async () => {
-                    if (!window.confirm('Delete ALL vendors? Linked stock transactions will be kept safely.')) return;
+                    if (!await showConfirmPopup('Delete ALL vendors? Linked stock transactions will be kept safely.')) return;
                     try {
                       const res = await apiRequest('/api/company/vendors/clear', { method: 'DELETE' });
                       if (res?.message) alert(res.message);
@@ -1863,12 +1863,12 @@ export default function DashboardPage() {
                     ? (id) => handleDeleteWithForce(`/api/company/inventory/${id}`, 'Delete this inventory item?')
                     : undefined}
                   onDeleteAllItems={hasTaskPermission(user, 'GODOWN_ITEM_DELETE') ? async () => {
-                    if (!window.confirm('Delete ALL inventory items? Items linked to challans or currently issued will be skipped safely unless you confirm Force Delete.')) return;
+                    if (!await showConfirmPopup('Delete ALL inventory items? Items linked to challans or currently issued will be skipped safely unless you confirm Force Delete.')) return;
                     try {
                       const res = await apiRequest('/api/company/inventory/clear', { method: 'DELETE' });
                       const skipped = Number(res?.skipped || 0);
                       if (skipped > 0 && canForceDelete) {
-                        const proceedForce = window.confirm(
+                        const proceedForce = await showConfirmPopup(
                           `${res.message}\n\nFORCE DELETE ALL (Owner): Permanently delete the remaining ${skipped} linked item(s) AND all their challans, vendor challans, stock logs & production records? This cannot be undone.`
                         );
                         if (proceedForce) {
@@ -1930,7 +1930,7 @@ export default function DashboardPage() {
                     setPreselectedItemId(itemId);
                     setInvModal('stock-qty');
                   }}
-                  onDeleteStockTx={(id) => handleModalSubmit(`/api/company/stock-transactions/${id}`, 'DELETE', {})}
+                  onDeleteStockTx={async (id) => { if (await showConfirmPopup('Are you sure you want to delete this stock transaction?')) handleModalSubmit(`/api/company/stock-transactions/${id}`, 'DELETE', {}); }}
                 />
               )}
 
@@ -1943,9 +1943,9 @@ export default function DashboardPage() {
                     setPreselectedItemId('');
                     setInvModal('stock-qty');
                   }}
-                  onDeleteStockTransaction={(id) => handleModalSubmit(`/api/company/stock-transactions/${id}`, 'DELETE', {})}
+                  onDeleteStockTransaction={async (id) => { if (await showConfirmPopup('Are you sure you want to delete this stock transaction?')) handleModalSubmit(`/api/company/stock-transactions/${id}`, 'DELETE', {}); }}
                   onDeleteAllStockTransactions={hasTaskPermission(user, 'INVENTORY_MANAGE') ? async () => {
-                    if (!window.confirm('Delete ALL stock transactions? This cannot be undone.')) return;
+                    if (!await showConfirmPopup('Delete ALL stock transactions? This cannot be undone.')) return;
                     try {
                       const res = await apiRequest('/api/company/stock-transactions/clear', { method: 'DELETE' });
                       if (res?.message) alert(res.message);
@@ -1964,7 +1964,7 @@ export default function DashboardPage() {
                   onBack={() => setActiveView('sites')}
                   onOpenCreateSaleInvoice={hasTaskPermission(user, 'SALE_INVOICES_ADD') ? () => setModalType('sale-invoice') : undefined}
                   onMarkPaid={hasTaskPermission(user, 'SALE_INVOICES_EDIT') ? (id) => handleModalSubmit(`/api/company/sale-invoices/${id}/mark-paid`, 'POST', {}) : undefined}
-                  onDeleteSaleInvoice={hasTaskPermission(user, 'SALE_INVOICES_DELETE') ? (id) => handleModalSubmit(`/api/company/sale-invoices/${id}`, 'DELETE', {}) : undefined}
+                  onDeleteSaleInvoice={hasTaskPermission(user, 'SALE_INVOICES_DELETE') ? async (id) => { if (await showConfirmPopup('Are you sure you want to delete this sale invoice?')) handleModalSubmit(`/api/company/sale-invoices/${id}`, 'DELETE', {}); } : undefined}
                 />
               )}
 
@@ -2027,7 +2027,7 @@ export default function DashboardPage() {
                   onDeleteChallanGroup={
                     hasTaskPermission(user, activeView === 'delivery-challans' ? 'CHALLANS_ISSUE_DELETE' : 'CHALLANS_RECEIVE_DELETE')
                       ? async (challanNumber, siteId) => {
-                          if (!window.confirm(`Delete challan ${challanNumber} and restore its stock?`)) return;
+                          if (!await showConfirmPopup(`Delete challan ${challanNumber} and restore its stock?`)) return;
                           try {
                             await apiRequest(
                               `/api/company/challans/group?challanNumber=${encodeURIComponent(challanNumber)}&siteId=${siteId}`,
@@ -2089,7 +2089,7 @@ export default function DashboardPage() {
                       ? async () => {
                           const mode = activeView === 'delivery-challans' ? 'OUT' : 'IN';
                           const label = mode === 'OUT' ? 'Delivery (Issue)' : 'Receiving';
-                          if (!window.confirm(`Delete ALL ${label} challans and restore their stock? This cannot be undone.`)) return;
+                          if (!await showConfirmPopup(`Delete ALL ${label} challans and restore their stock? This cannot be undone.`)) return;
                           try {
                             const res = await apiRequest(`/api/company/challans/clear?mode=${mode}`, { method: 'DELETE' });
                             showTopToast('success', res?.message || `Cleared all ${label} challans.`);

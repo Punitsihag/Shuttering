@@ -58,9 +58,21 @@ function fallbackAnchorDownload(blob, filename) {
   a.style.display = 'none';
   a.href = url;
   a.download = filename;
-  a.rel = 'noopener';
+  a.rel = 'noopener noreferrer';
   document.body.appendChild(a);
-  a.click();
+  try {
+    a.click();
+  } catch {
+    try {
+      a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+    } catch {
+      try {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } catch {
+        // ignore
+      }
+    }
+  }
 
   setTimeout(() => {
     try {
@@ -68,16 +80,16 @@ function fallbackAnchorDownload(blob, filename) {
     } catch {
       // ignore if already detached
     }
-  }, 500);
+  }, 1500);
 
-  // Keep Blob URL alive long enough for slow downloads / antivirus scanning
+  // Keep Blob URL alive long enough for slow PCs, mobile browsers & antivirus scanning
   setTimeout(() => {
     try {
       URL.revokeObjectURL(url);
     } catch {
       // ignore
     }
-  }, 60000);
+  }, 120000);
 }
 
 /**

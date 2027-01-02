@@ -1,5 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { exportBrandedPdf, exportPartiesExcel, exportPartiesPdf } from '../../utils/exportUtils';
+import {
+  exportBrandedPdf,
+  exportPartiesExcel,
+  exportPartiesPdf,
+  exportPartyExpiryAlertsExcel,
+  exportPartyExpiryAlertsPdf,
+} from '../../utils/exportUtils';
+import { showTopToast } from './TopToast';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -762,23 +769,45 @@ export function PartiesView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            title="Download Parties Excel (.xlsx)"
-            aria-label="Download Parties Excel"
-            onClick={() => exportPartiesExcel(filtered, statusFilter, sites)}
+            title={viewTab === 'EXPIRY_ALERTS' ? 'Download Expiry Alerts Excel (.xlsx)' : 'Download Parties Excel (.xlsx)'}
+            aria-label={viewTab === 'EXPIRY_ALERTS' ? 'Download Expiry Alerts Excel' : 'Download Parties Excel'}
+            onClick={async () => {
+              try {
+                if (viewTab === 'EXPIRY_ALERTS') {
+                  await exportPartyExpiryAlertsExcel(filteredAlerts, alertFilter);
+                  showTopToast('success', 'Expiry Alerts Excel downloaded!');
+                } else {
+                  await exportPartiesExcel(filtered, statusFilter, sites);
+                  showTopToast('success', 'Parties Excel downloaded!');
+                }
+              } catch (err) {
+                showTopToast('error', err?.message || 'Excel download failed. Please try again.');
+              }
+            }}
             className="h-[40px] px-3.5 bg-[#15803d] hover:bg-[#166534] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <FileSpreadsheet size={15} />
-            Excel
+            {viewTab === 'EXPIRY_ALERTS' ? 'Alerts Excel' : 'Excel'}
           </button>
           <button
             type="button"
-            title="Download Parties PDF"
-            aria-label="Download Parties PDF"
-            onClick={() => exportPartiesPdf(filtered, statusFilter, logoUrl, sites)}
+            title={viewTab === 'EXPIRY_ALERTS' ? 'Download Expiry Alerts PDF' : 'Download Parties PDF'}
+            aria-label={viewTab === 'EXPIRY_ALERTS' ? 'Download Expiry Alerts PDF' : 'Download Parties PDF'}
+            onClick={() => {
+              try {
+                if (viewTab === 'EXPIRY_ALERTS') {
+                  exportPartyExpiryAlertsPdf(filteredAlerts, alertFilter, logoUrl);
+                } else {
+                  exportPartiesPdf(filtered, statusFilter, logoUrl, sites);
+                }
+              } catch (err) {
+                showTopToast('error', err?.message || 'PDF export failed. Please try again.');
+              }
+            }}
             className="h-[40px] px-3.5 bg-[#01276B] hover:bg-[#021e54] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <FileText size={15} />
-            PDF
+            {viewTab === 'EXPIRY_ALERTS' ? 'Alerts PDF' : 'PDF'}
           </button>
           <input
             type="text"
@@ -883,27 +912,58 @@ export function PartiesView({
       {/* ============================ TAB: EXPIRY ALERTS BOX ============================ */}
       {viewTab === 'EXPIRY_ALERTS' ? (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { id: 'ALL', label: `All Alerts (${expiryAlerts.length})`, activeCls: 'bg-[#0b2c59] text-white' },
-              { id: 'EXPIRED', label: `Expired (${expiredCount})`, activeCls: 'bg-red-600 text-white' },
-              { id: 'EXPIRING_SOON', label: `Expiring Soon ≤30d (${soonCount})`, activeCls: 'bg-amber-600 text-white' },
-              { id: 'WORK_ORDER', label: 'Work Orders', activeCls: 'bg-indigo-600 text-white' },
-              { id: 'SECURITY_CHEQUE', label: 'Security Cheques', activeCls: 'bg-teal-600 text-white' },
-            ].map((chip) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'ALL', label: `All Alerts (${expiryAlerts.length})`, activeCls: 'bg-[#0b2c59] text-white' },
+                { id: 'EXPIRED', label: `Expired (${expiredCount})`, activeCls: 'bg-red-600 text-white' },
+                { id: 'EXPIRING_SOON', label: `Expiring Soon ≤30d (${soonCount})`, activeCls: 'bg-amber-600 text-white' },
+                { id: 'WORK_ORDER', label: 'Work Orders', activeCls: 'bg-indigo-600 text-white' },
+                { id: 'SECURITY_CHEQUE', label: 'Security Cheques', activeCls: 'bg-teal-600 text-white' },
+              ].map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setAlertFilter(chip.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                    alertFilter === chip.id
+                      ? chip.activeCls
+                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2">
               <button
-                key={chip.id}
                 type="button"
-                onClick={() => setAlertFilter(chip.id)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
-                  alertFilter === chip.id
-                    ? chip.activeCls
-                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
+                onClick={async () => {
+                  try {
+                    await exportPartyExpiryAlertsExcel(filteredAlerts, alertFilter);
+                    showTopToast('success', 'Expiry Alerts Excel downloaded!');
+                  } catch (err) {
+                    showTopToast('error', err?.message || 'Excel download failed. Please try again.');
+                  }
+                }}
+                className="h-[34px] px-3 bg-[#15803d] hover:bg-[#166534] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                {chip.label}
+                <FileSpreadsheet size={14} /> Download Alerts Excel
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    exportPartyExpiryAlertsPdf(filteredAlerts, alertFilter, logoUrl);
+                  } catch (err) {
+                    showTopToast('error', err?.message || 'PDF export failed. Please try again.');
+                  }
+                }}
+                className="h-[34px] px-3 bg-[#991b1b] hover:bg-[#7f1d1d] text-white font-bold text-xs rounded-[4px] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileText size={14} /> Download Alerts PDF
+              </button>
+            </div>
           </div>
 
           <div className="bg-white rounded-[4px] border border-black/8 overflow-hidden shadow-xs">
