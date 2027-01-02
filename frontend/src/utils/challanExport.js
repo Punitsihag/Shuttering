@@ -489,7 +489,7 @@ const CHALLAN_PRINT_CSS = `
   .ih-badge { font-size: 13px; font-weight: 800; color: #111; }
   .hdr-mid { padding: 6px 4px; text-align: center; }
   .doc-type { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-decoration: underline; margin-bottom: 4px; }
-  .comp-name { font-size: 19px; font-weight: 900; letter-spacing: 0.2px; color: #0f172a; line-height: 1.12; }
+  .comp-name { font-size: 19px; font-weight: 900; letter-spacing: 0.2px; color: #01276B; line-height: 1.12; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .comp-addr { font-size: 10.5px; font-weight: 600; color: #222; margin-top: 4px; line-height: 1.3; }
   .hdr-right { padding: 6px 8px; text-align: right; font-size: 11px; font-weight: 700; line-height: 1.28; }
   .issue-chno-top { margin-top: 6px; text-align: center; }
@@ -552,11 +552,11 @@ const CHALLAN_PRINT_CSS = `
   .terms-title { font-size: 10px; font-weight: 800; margin-bottom: 3px; }
   .basis-mid { padding: 8px 10px; font-size: 9.5px; font-weight: 800; display: flex; align-items: flex-end; justify-content: center; border-right: 1.2px solid #111; line-height: 1.6; }
   .sig-box { padding: 6px 10px; display: flex; flex-direction: column; justify-content: space-between; text-align: center; }
-  .sig-for { font-size: 9.5px; font-weight: 800; white-space: nowrap; }
+  .sig-for { font-size: 9.5px; font-weight: 800; color: #01276B; white-space: nowrap; }
   .sig-space { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 55px; }
   .sig-img { max-height: 52px; max-width: 140px; object-fit: contain; }
   .sig-auth { font-size: 10.5px; font-weight: 800; }
-  @media print { body { padding: 0; } .challan-sheet { margin: 0 auto; border: 1.8px solid #111; } .items-tbl th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  @media print { body { padding: 0; } .challan-sheet { margin: 0 auto; border: 1.8px solid #111; } .items-tbl th, .comp-name, .sig-for { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 `;
 
 export function exportChallanPdf(challanGroups, ctx = {}) {

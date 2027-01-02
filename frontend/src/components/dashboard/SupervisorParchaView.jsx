@@ -699,7 +699,10 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
       .photo-card { border: 1px solid #cbd5e1; padding: 6px; border-radius: 4px; page-break-inside: avoid; }
       .photo-card img { width: 100%; max-height: 220px; object-fit: contain; display: block; margin-bottom: 4px; }
       .photo-cap { font-size: 10px; }
-      @media print { body { padding: 0; } }
+      @media print {
+        body { padding: 0; }
+        .title, .sub, .items th, .total td, .dmg-row { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      }
     </style></head><body>
     <div class="sheet">
       <div class="title">${escapeHtml(COMPANY_TITLE)}</div>

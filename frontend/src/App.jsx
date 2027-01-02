@@ -21,6 +21,7 @@ import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import DashboardPage from './pages/DashboardPage';
+import InstallAppPrompt from './components/InstallAppPrompt';
 
 function MarketingLayout() {
   return (
@@ -61,6 +62,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      <InstallAppPrompt />
     </BrandingProvider>
   );
 }

@@ -837,7 +837,7 @@ export function exportBrandedPdf(title, headers, rows, options = {}) {
     tr:nth-child(even) td { background: #f8fafc; }
     td.num { text-align: right; font-variant-numeric: tabular-nums; }
     .footer-note { margin-top: 12px; font-size: 10px; color: #64748b; display: flex; justify-content: space-between; }
-    @media print { body { padding: 0; } }
+    @media print { body { padding: 0; } .brand, .brand-name, th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   </style>
 </head>
 <body>
@@ -953,7 +953,7 @@ export function exportDailyStockPdf(sheet, reportDate, logoUrl, inventory = [], 
     tr.grand-mt td { background: #01276B; color: #fff; font-weight: 800; font-size: 12px; }
     tr.grand-run td { background: #e2e8f0; color: #0f172a; font-weight: 700; font-size: 11px; }
     tr.grand-combined td { background: #065f46; color: #fff; font-weight: 800; font-size: 12px; }
-    @media print { body { padding: 0; } }
+    @media print { body { padding: 0; } .brand, .brand-name, th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   </style>
 </head>
 <body>
@@ -1306,7 +1306,7 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
   .status { text-align: center; white-space: nowrap; }
   .badge-active { background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
   .badge-inactive { background: #fee2e2; color: #991b1b; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 0; } .brand, .brand-name, th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style></head>
 <body>
   <div class="header">
@@ -1521,7 +1521,7 @@ export function exportVendorsPdf(vendors = [], filterLabel = 'ALL', logoUrl = ''
   .status { text-align: center; white-space: nowrap; }
   .badge-active { background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
   .badge-inactive { background: #fee2e2; color: #991b1b; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
-  @media print { body { padding: 0; } }
+  @media print { body { padding: 0; } .brand, .brand-name, th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style></head>
 <body>
   <div class="header">
