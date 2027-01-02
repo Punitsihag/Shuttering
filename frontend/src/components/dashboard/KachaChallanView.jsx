@@ -31,7 +31,7 @@ import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import GstinLookupInput from './GstinLookupInput';
 import DuplicateChallanNoticeModal, { isDuplicateChallanEntry } from './DuplicateChallanNoticeModal';
-import { showDataPopup, showTopToast } from './TopToast';
+import { showConfirmPopup, showDataPopup, showTopToast } from './TopToast';
 
 const DEFAULT_HSN = '730890';
 const AUTO_EST_RATE = 82.6;
@@ -1359,7 +1359,7 @@ export default function KachaChallanView({
 
   const handleDeleteGroup = async (lines) => {
     const chNo = lines[0]?.challanNumber;
-    if (!window.confirm(`Delete Kacha Challan ${chNo}? (Does not affect Godown Stock.)`)) return;
+    if (!await showConfirmPopup(`Delete Kacha Challan ${chNo}? (Does not affect Godown Stock.)`)) return;
     try {
       if (localMode) {
         const ids = new Set(lines.map((l) => l.id));
@@ -1382,7 +1382,7 @@ export default function KachaChallanView({
 
   const handleDeleteAll = async () => {
     const label = subTab === 'ISSUE' ? 'Issue' : 'Receive';
-    if (!window.confirm(`Delete ALL Kacha ${label} Challans? This cannot be undone.`)) return;
+    if (!await showConfirmPopup(`Delete ALL Kacha ${label} Challans? This cannot be undone.`)) return;
     try {
       if (localMode) {
         const next = rows.filter((r) => String(r.type || 'ISSUE').toUpperCase() !== subTab);

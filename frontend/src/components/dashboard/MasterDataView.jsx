@@ -18,7 +18,7 @@ import { downloadBlobSafely } from '../../utils/printDownloadHelper';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
 import { getCurrentFinancialYear, getFinancialYearForMonth, getFinancialYearRange } from '../../utils/financialYear';
-import { showTopToast } from './TopToast';
+import { showConfirmPopup, showTopToast } from './TopToast';
 
 const SECTIONS = [
   { id: 'ISSUE_MASTER', label: 'Issue Master', fullTitle: 'ISSUE MASTER TRACKING' },
@@ -1157,7 +1157,7 @@ export default function MasterDataView({ user, onBack }) {
   }, [entries, activeSection, search]);
 
   const handleDeleteRow = async (row) => {
-    if (!window.confirm('Delete this master data entry?')) return;
+    if (!await showConfirmPopup('Delete this master data entry?')) return;
     try {
       await apiRequest(`/api/company/master-sheet/${row.id}`, { method: 'DELETE' });
       showTopToast('success', 'Master data entry deleted!');
@@ -1176,7 +1176,7 @@ export default function MasterDataView({ user, onBack }) {
   };
 
   const handleImportNov = async () => {
-    if (!window.confirm(`Import/reset November 2026 Master Sheet data into ${formatMonthLabel(month)}? Existing rows for this month will be replaced.`)) return;
+    if (!await showConfirmPopup(`Import/reset November 2026 Master Sheet data into ${formatMonthLabel(month)}? Existing rows for this month will be replaced.`)) return;
     try {
       const res = await apiRequest(`/api/company/master-sheet/import-november?month=${encodeURIComponent(month)}&replace=true`, { method: 'POST' });
       showTopToast('success', res?.message || `Imported November sheet into ${formatMonthLabel(month)}.`);
@@ -1188,7 +1188,7 @@ export default function MasterDataView({ user, onBack }) {
 
   const handleClearSection = async () => {
     const secMeta = SECTIONS.find((s) => s.id === activeSection);
-    if (!window.confirm(`Delete ALL entries in "${secMeta?.label}" for ${formatMonthLabel(month)}? This cannot be undone.`)) return;
+    if (!await showConfirmPopup(`Delete ALL entries in "${secMeta?.label}" for ${formatMonthLabel(month)}? This cannot be undone.`)) return;
     try {
       await apiRequest(`/api/company/master-sheet/section?month=${encodeURIComponent(month)}&section=${encodeURIComponent(activeSection)}`, { method: 'DELETE' });
       showTopToast('success', `Cleared "${secMeta?.label}" for ${formatMonthLabel(month)}.`);
@@ -1199,7 +1199,7 @@ export default function MasterDataView({ user, onBack }) {
   };
 
   const handleDeleteMonth = async () => {
-    if (!window.confirm(`Delete ALL master data across EVERY section for ${formatMonthLabel(month)}? This cannot be undone.`)) return;
+    if (!await showConfirmPopup(`Delete ALL master data across EVERY section for ${formatMonthLabel(month)}? This cannot be undone.`)) return;
     try {
       await apiRequest(`/api/company/master-sheet/month?month=${encodeURIComponent(month)}`, { method: 'DELETE' });
       showTopToast('success', `Cleared all entries for ${formatMonthLabel(month)}.`);

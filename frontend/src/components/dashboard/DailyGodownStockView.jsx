@@ -29,7 +29,7 @@ import {
   parseDailyStockExcelFile,
 } from '../../utils/exportUtils';
 import { apiRequest } from '../../api/client';
-import { showTopToast } from './TopToast';
+import { showConfirmPopup, showTopToast } from './TopToast';
 import { hasTaskPermission } from '../../constants/taskPermissions';
 
 function localIsoDate(d = new Date()) {
@@ -269,7 +269,7 @@ export function DailyGodownStockView({
   };
 
   const handleImportChandigarhTemplate = async () => {
-    if (!window.confirm('Import all 155 Chandigarh Branch items & closing stocks (as on 27/12/2026) into your Godown Stock? Existing matching items will be updated safely without duplicates.')) {
+    if (!await showConfirmPopup('Import all 155 Chandigarh Branch items & closing stocks (as on 27/12/2026) into your Godown Stock? Existing matching items will be updated safely without duplicates.')) {
       return;
     }
     setImporting(true);
@@ -318,7 +318,7 @@ export function DailyGodownStockView({
 
   const handleDeleteItem = async (item) => {
     if (!canDeleteItems) return;
-    if (!window.confirm(`Delete "${item.itemName}" from the Stock Sheet & Godown?`)) return;
+    if (!await showConfirmPopup(`Delete "${item.itemName}" from the Stock Sheet & Godown?`)) return;
     setDeleting(true);
     const removeLocally = (id) => {
       setSheet((prev) => {
@@ -343,7 +343,7 @@ export function DailyGodownStockView({
     } catch (err) {
       const msg = String(err?.message || 'Failed to delete item.');
       if (canForceDelete && /force\s*delete|linked|cannot delete/i.test(msg)) {
-        const proceed = window.confirm(
+        const proceed = await showConfirmPopup(
           `${msg}\n\nFORCE DELETE (Owner): Permanently delete "${item.itemName}" AND all its linked challans/vendor challans/stock logs? This cannot be undone.`
         );
         if (!proceed) {
@@ -369,7 +369,7 @@ export function DailyGodownStockView({
 
   const handleClearToday = async () => {
     if (!canManageStock) return;
-    if (!window.confirm(`Reset all daily entries for ${formatReportDate(stockDate)}? Items will stay in Godown and roll over cleanly from the previous day.`)) return;
+    if (!await showConfirmPopup(`Reset all daily entries for ${formatReportDate(stockDate)}? Items will stay in Godown and roll over cleanly from the previous day.`)) return;
     setDeleting(true);
     try {
       const updated = await apiRequest(`/api/company/godown-daily/clear?date=${encodeURIComponent(stockDate)}`, {
@@ -388,13 +388,13 @@ export function DailyGodownStockView({
   const handleDeleteAllItems = async () => {
     if (!canDeleteItems) return;
     const totalCount = computed?.itemCount ?? sheet?.itemCount ?? 0;
-    if (!window.confirm(`Delete ALL ${totalCount} item(s) from the Stock Sheet & Godown? Items linked to challans or currently issued will be skipped safely unless you confirm Force Delete.`)) return;
+    if (!await showConfirmPopup(`Delete ALL ${totalCount} item(s) from the Stock Sheet & Godown? Items linked to challans or currently issued will be skipped safely unless you confirm Force Delete.`)) return;
     setDeleting(true);
     try {
       const res = await apiRequest('/api/company/inventory/clear', { method: 'DELETE' });
       const skipped = Number(res?.skipped || 0);
       if (skipped > 0 && canForceDelete) {
-        const proceedForce = window.confirm(
+        const proceedForce = await showConfirmPopup(
           `${res.message}\n\nFORCE DELETE ALL (Owner): Permanently delete the remaining ${skipped} linked item(s) AND all their challans, vendor challans, stock logs & production records? This cannot be undone.`
         );
         if (proceedForce) {
@@ -418,7 +418,7 @@ export function DailyGodownStockView({
   const handleDeleteAllQtyOnly = async () => {
     if (!canDeleteQty) return;
     const totalCount = computed?.itemCount ?? sheet?.itemCount ?? 0;
-    if (!window.confirm(`Reset ALL quantities to 0 for all ${totalCount} item(s)?\n\nEvery item name, category, weight, and rate will be KEPT safely (Qty Only).`)) return;
+    if (!await showConfirmPopup(`Reset ALL quantities to 0 for all ${totalCount} item(s)?\n\nEvery item name, category, weight, and rate will be KEPT safely (Qty Only).`)) return;
     setDeleting(true);
     try {
       const res = await apiRequest('/api/company/inventory/reset-all-qty?includeIssued=false', { method: 'DELETE' });
@@ -1017,7 +1017,7 @@ export function ProductionLogView({
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this production record? Its quantity will be deducted back from Godown Stock.')) return;
+    if (!await showConfirmPopup('Delete this production record? Its quantity will be deducted back from Godown Stock.')) return;
     try {
       await apiRequest(`/api/company/production/${id}`, { method: 'DELETE' });
       showMsg('success', 'Production record deleted and stock rolled back.');
@@ -1029,7 +1029,7 @@ export function ProductionLogView({
   };
 
   const handleDeleteAll = async () => {
-    if (!window.confirm(`Delete ALL ${records.length} production record(s)? Their quantities will be deducted back from Godown Stock.`)) return;
+    if (!await showConfirmPopup(`Delete ALL ${records.length} production record(s)? Their quantities will be deducted back from Godown Stock.`)) return;
     try {
       const res = await apiRequest('/api/company/production/clear', { method: 'DELETE' });
       showMsg('success', res?.message || 'Deleted all production records.');

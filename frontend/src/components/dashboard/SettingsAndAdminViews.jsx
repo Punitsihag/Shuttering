@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { showConfirmPopup } from './TopToast';
 import {
   ArrowLeft,
   Camera,
@@ -1029,7 +1030,7 @@ export function ImportDataView({ result, onImport, onClearAll, onBack, onGoToSit
         <button
           type="button"
           onClick={async () => {
-            if (window.confirm('Clear all workspace sites, parties, inventory, challans, and invoices?')) {
+            if (await showConfirmPopup('Clear all workspace sites, parties, inventory, challans, and invoices?')) {
               await onClearAll();
             }
           }}

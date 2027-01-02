@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, RotateCcw, Search, Trash2, ShieldAlert } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { hasTaskPermission } from '../../constants/taskPermissions';
+import { showConfirmPopup } from './TopToast';
 
 /* ============================================================================
  * DELETE ALL QTY TAB (Delete Qty Only — Keeps ALL Items Intact)
@@ -61,7 +62,7 @@ export function DeleteAllQtyTab({ user, inventory = [], onInventoryChanged }) {
     const msg = includeIssued
       ? `Reset ALL quantities (Available, Hired, Lost, Scrap, Sold, AND Issued) to 0 for all ${inventory.length} items?\n\nAll item names, categories, weights & rates will be KEPT safely.`
       : `Reset ALL Godown quantities (Available, Hired, Lost, Scrap, Sold) to 0 for all ${inventory.length} items?\n\nAll item names, categories, weights & rates will be KEPT safely. (Issued qty stays untouched.)`;
-    if (!window.confirm(msg)) return;
+    if (!await showConfirmPopup(msg)) return;
     setBusyId('ALL');
     try {
       const res = await apiRequest(
@@ -86,7 +87,7 @@ export function DeleteAllQtyTab({ user, inventory = [], onInventoryChanged }) {
       showMsg('error', `Enter a positive quantity to delete for "${item.itemName}".`);
       return;
     }
-    if (!window.confirm(`Delete ${numQty} from ${field} qty of "${item.itemName}"? The item itself will stay in Godown.`)) {
+    if (!await showConfirmPopup(`Delete ${numQty} from ${field} qty of "${item.itemName}"? The item itself will stay in Godown.`)) {
       return;
     }
     setBusyId(item.id);
@@ -107,7 +108,7 @@ export function DeleteAllQtyTab({ user, inventory = [], onInventoryChanged }) {
 
   const handleZeroSingleItem = async (item) => {
     if (!canDeleteQty) return;
-    if (!window.confirm(`Reset ALL quantities${includeIssued ? ' (including Issued)' : ''} to 0 for "${item.itemName}"?\n\nThe item itself will stay intact.`)) {
+    if (!await showConfirmPopup(`Reset ALL quantities${includeIssued ? ' (including Issued)' : ''} to 0 for "${item.itemName}"?\n\nThe item itself will stay intact.`)) {
       return;
     }
     setBusyId(item.id);

@@ -25,7 +25,7 @@ import { useDriverDirectory } from '../../utils/driverDirectory';
 import { downloadBlobSafely, loadExcelJs, printHtmlCrossBrowser } from '../../utils/printDownloadHelper';
 import { getFinancialYearForDate } from '../../utils/financialYear';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
-import { showDataPopup, showTopToast } from './TopToast';
+import { showConfirmPopup, showDataPopup, showTopToast } from './TopToast';
 
 const COMPANY_TITLE = 'SKYWINN SCAFFOLDING AND SHUTTERING';
 const SUBTITLE = 'SUPERVISOR PARCHA — MATERIAL LOADING / UNLOADING SLIP';
@@ -1246,7 +1246,7 @@ export default function SupervisorParchaView({
 
   const handleDeleteParcha = async (p) => {
     if (!canDelete) return;
-    if (!window.confirm(`Delete Supervisor Parcha (Challan: ${p.challanNo || '—'}, Date: ${p.parchaDate})?`)) return;
+    if (!await showConfirmPopup(`Delete Supervisor Parcha (Challan: ${p.challanNo || '—'}, Date: ${p.parchaDate})?`)) return;
     try {
       if (!localMode && !String(p.id || '').startsWith('local-')) {
         await apiRequest(`/api/company/supervisor-parchas/${p.id}`, { method: 'DELETE' });
@@ -1296,7 +1296,7 @@ export default function SupervisorParchaView({
   };
 
   const handleRemoveSupervisor = async (sup) => {
-    if (!window.confirm(`Remove supervisor "${sup.name}" from dropdown?`)) return;
+    if (!await showConfirmPopup(`Remove supervisor "${sup.name}" from dropdown?`)) return;
     try {
       if (!localMode) {
         await apiRequest(`/api/company/supervisor-parchas/supervisors/${sup.id}`, { method: 'DELETE' });

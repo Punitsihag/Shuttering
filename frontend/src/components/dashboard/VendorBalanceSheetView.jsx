@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { showConfirmPopup } from './TopToast';
 import {
   ArrowLeft,
   ChevronDown,
@@ -318,7 +319,7 @@ export default function VendorBalanceSheetView({
 
   const handleDeleteRow = async (c) => {
     if (!canManage) return;
-    if (!window.confirm(`Delete line "${c.itemName}" (${c.quantity} pcs) from vendor challan ${c.challanNumber} and restore godown stock?`)) return;
+    if (!await showConfirmPopup(`Delete line "${c.itemName}" (${c.quantity} pcs) from vendor challan ${c.challanNumber} and restore godown stock?`)) return;
     try {
       await apiRequest(`/api/company/vendor-challans/${c.id}`, { method: 'DELETE' });
       showMsg('success', `Deleted line from ${c.challanNumber} and updated godown stock.`);

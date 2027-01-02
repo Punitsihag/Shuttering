@@ -25,7 +25,7 @@ import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
 import FinancialYearDateBar from './FinancialYearDateBar';
-import { showDataPopup, showTopToast } from './TopToast';
+import { showConfirmPopup, showDataPopup, showTopToast } from './TopToast';
 import {
   countByFinancialYear,
   getFinancialYearForDate,
@@ -761,7 +761,7 @@ function EditChallanModal({ lines, allChallans = [], inventory = [], onClose, on
       setItemRows((prev) => prev.filter((r) => r.id !== row.id));
       return;
     }
-    if (!window.confirm('Delete this item line from the challan and restore its stock?')) return;
+    if (!await showConfirmPopup('Delete this item line from the challan and restore its stock?')) return;
     try {
       await onDeleteLine(row.id);
       const next = itemRows.filter((r) => r.id !== row.id);

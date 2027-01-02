@@ -20,7 +20,7 @@ import SearchableItemSelect from './SearchableItemSelect';
 import VehicleNoAutocomplete from './VehicleNoAutocomplete';
 import { useDriverDirectory } from '../../utils/driverDirectory';
 import FinancialYearDateBar from './FinancialYearDateBar';
-import { showTopToast } from './TopToast';
+import { showConfirmPopup, showTopToast } from './TopToast';
 import {
   countByFinancialYear,
   getFinancialYearForDate,
@@ -912,7 +912,7 @@ function EditVendorChallanModal({ lines, type, vendors = [], parties = [], inven
       setItemRows((prev) => prev.filter((r) => r.id !== row.id));
       return;
     }
-    if (!window.confirm('Delete this line item from the vendor challan and restore godown stock?')) return;
+    if (!await showConfirmPopup('Delete this line item from the vendor challan and restore godown stock?')) return;
     try {
       await apiRequest(`/api/company/vendor-challans/${row.id}`, { method: 'DELETE' });
       const next = itemRows.filter((r) => r.id !== row.id);
@@ -1266,7 +1266,7 @@ export default function VendorChallansPanel({
   const invMap = useMemo(() => new Map(inventory.map((i) => [i.id, i])), [inventory]);
 
   const handleDeleteGroup = async (challanNumber) => {
-    if (!window.confirm(`Delete ${meta.label} challan ${challanNumber} and restore godown stock?`)) return;
+    if (!await showConfirmPopup(`Delete ${meta.label} challan ${challanNumber} and restore godown stock?`)) return;
     try {
       await apiRequest(`/api/company/vendor-challans/group?challanNumber=${encodeURIComponent(challanNumber)}&type=${type}`, { method: 'DELETE' });
       await loadList();
@@ -1277,7 +1277,7 @@ export default function VendorChallansPanel({
   };
 
   const handleClearAll = async () => {
-    if (!window.confirm(`Delete ALL ${meta.label} challans and restore godown stock?`)) return;
+    if (!await showConfirmPopup(`Delete ALL ${meta.label} challans and restore godown stock?`)) return;
     try {
       const res = await apiRequest(`/api/company/vendor-challans/clear?type=${type}`, { method: 'DELETE' });
       if (res?.message) alert(res.message);
