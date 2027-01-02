@@ -302,7 +302,9 @@ public class AdminController {
 
         List<StaffUserDto> staffUsers = staffEntities.stream().map(s -> new StaffUserDto(
                 s.getId(), s.getFullName(), s.getPhone(), s.getEmail(), s.getPermissionRole(),
-                s.getRestrictedPermissionsJson(), s.isActive(),
+                s.getRestrictedPermissionsJson(),
+                s.getAssignedSupervisorName() != null ? s.getAssignedSupervisorName() : "",
+                s.isActive(),
                 userRepository.findByStaffUserId(s.getId()).isPresent(), s.getCreatedAt()
         )).toList();
 

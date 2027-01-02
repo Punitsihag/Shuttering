@@ -46,7 +46,8 @@ public final class Dtos {
             String companyStatus,
             Map<String, Boolean> allowedTasks,
             boolean isStaffAccount,
-            String staffPermissionRole
+            String staffPermissionRole,
+            String assignedSupervisorName
     ) {}
 
     public record AuthResponse(String token, UserProfileDto user) {}
@@ -596,8 +597,8 @@ public final class Dtos {
             Boolean clearGstApiKey
     ) {}
 
-    public record StaffUserRequest(String fullName, String phone, String email, String password, String permissionRole, String restrictedPermissionsJson, Boolean active) {}
-    public record StaffUserDto(Long id, String fullName, String phone, String email, String permissionRole, String restrictedPermissionsJson, boolean active, boolean hasLogin, Instant createdAt) {}
+    public record StaffUserRequest(String fullName, String phone, String email, String password, String permissionRole, String restrictedPermissionsJson, String assignedSupervisorName, Boolean active) {}
+    public record StaffUserDto(Long id, String fullName, String phone, String email, String permissionRole, String restrictedPermissionsJson, String assignedSupervisorName, boolean active, boolean hasLogin, Instant createdAt) {}
 
     public record ImportDataRequest(String targetType, String financialYear, String csvText) {}
     public record ImportDataResultDto(int importedCount, String message) {}

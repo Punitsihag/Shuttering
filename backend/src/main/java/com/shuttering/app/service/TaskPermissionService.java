@@ -58,6 +58,7 @@ public class TaskPermissionService {
     public static final String SUPERVISOR_PARCHA_MANAGE = "SUPERVISOR_PARCHA_MANAGE";
     public static final String SUPERVISOR_PARCHA_SUPERVISORS = "SUPERVISOR_PARCHA_SUPERVISORS";
     public static final String SUPERVISOR_PARCHA_DOWNLOAD_IMAGE = "SUPERVISOR_PARCHA_DOWNLOAD_IMAGE";
+    public static final String SUPERVISOR_PARCHA_ALL_ACCESS = "SUPERVISOR_PARCHA_ALL_ACCESS";
     public static final String SITE_TRANSFER = "SITE_TRANSFER";
     public static final String INVENTORY_VIEW = "INVENTORY_VIEW";
     public static final String INVENTORY_ADD = "INVENTORY_ADD";
@@ -141,6 +142,7 @@ public class TaskPermissionService {
             new TaskDefinitionDto(SUPERVISOR_PARCHA_MANAGE, "Fill / Edit / Delete Supervisor Parcha", "Challans & Transfers", "Legacy combined manage Supervisor Parcha"),
             new TaskDefinitionDto(SUPERVISOR_PARCHA_SUPERVISORS, "Manage Supervisor Names (Owner Default)", "Challans & Transfers", "Add or remove supervisor names in Supervisor Parcha dropdown"),
             new TaskDefinitionDto(SUPERVISOR_PARCHA_DOWNLOAD_IMAGE, "Download Damage/Short Images (Owner Default)", "Challans & Transfers", "Download uploaded damage/short photos and detail cards"),
+            new TaskDefinitionDto(SUPERVISOR_PARCHA_ALL_ACCESS, "Edit/Delete All Supervisors' Parchas & Switch Name (Owner Default)", "Challans & Transfers", "Allow editing/deleting other supervisors' records and changing Supervisor Name"),
             new TaskDefinitionDto(SITE_TRANSFER, "Site-to-Site Transfer", "Challans & Transfers", "Transfer rented stock between sites"),
 
             new TaskDefinitionDto(INVENTORY_VIEW, "View Godown Stock & History", "Inventory & Vendors", "View godown items, daily stock sheet, and stock transactions"),
@@ -353,6 +355,7 @@ public class TaskPermissionService {
                 m.put(OWNER_FORCE_DELETE, false);
                 m.put(SUPERVISOR_PARCHA_SUPERVISORS, false);
                 m.put(SUPERVISOR_PARCHA_DOWNLOAD_IMAGE, false);
+                m.put(SUPERVISOR_PARCHA_ALL_ACCESS, false);
                 yield m;
             }
             case "RESTRICTED" -> parseRestrictedStaffPermissions(restrictedJson);

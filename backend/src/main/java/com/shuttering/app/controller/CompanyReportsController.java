@@ -785,6 +785,7 @@ public class CompanyReportsController {
                 .email(email)
                 .permissionRole(req.permissionRole() != null ? req.permissionRole().trim().toUpperCase() : "EDITOR")
                 .restrictedPermissionsJson(req.restrictedPermissionsJson())
+                .assignedSupervisorName(req.assignedSupervisorName() != null ? req.assignedSupervisorName().trim().toUpperCase() : "")
                 .active(req.active() == null || req.active())
                 .build();
         staff = staffUserRepository.save(staff);
@@ -824,6 +825,9 @@ public class CompanyReportsController {
             s.setPermissionRole(req.permissionRole().trim().toUpperCase());
         }
         if (req.restrictedPermissionsJson() != null) s.setRestrictedPermissionsJson(req.restrictedPermissionsJson());
+        if (req.assignedSupervisorName() != null) {
+            s.setAssignedSupervisorName(req.assignedSupervisorName().trim().toUpperCase());
+        }
         if (req.active() != null) s.setActive(req.active());
         s = staffUserRepository.save(s);
 
@@ -1111,7 +1115,12 @@ public class CompanyReportsController {
 
     private StaffUserDto toStaffDto(StaffUser s) {
         boolean hasLogin = userRepository.findByStaffUserId(s.getId()).isPresent();
-        return new StaffUserDto(s.getId(), s.getFullName(), s.getPhone(), s.getEmail(), s.getPermissionRole(), s.getRestrictedPermissionsJson(), s.isActive(), hasLogin, s.getCreatedAt());
+        return new StaffUserDto(
+                s.getId(), s.getFullName(), s.getPhone(), s.getEmail(), s.getPermissionRole(),
+                s.getRestrictedPermissionsJson(),
+                s.getAssignedSupervisorName() != null ? s.getAssignedSupervisorName() : "",
+                s.isActive(), hasLogin, s.getCreatedAt()
+        );
     }
 
     private static int parseIntSafe(String s, int def) {

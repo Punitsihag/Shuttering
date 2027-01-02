@@ -8,6 +8,8 @@ import java.util.Optional;
 
 public interface SupervisorParchaRepository extends JpaRepository<SupervisorParcha, Long> {
     List<SupervisorParcha> findByCompanyIdOrderByParchaDateDescIdDesc(Long companyId);
+    List<SupervisorParcha> findByCompanyIdAndDeletedFalseOrderByParchaDateDescIdDesc(Long companyId);
+    List<SupervisorParcha> findByCompanyIdAndDeletedTrueOrderByDeletedAtDescIdDesc(Long companyId);
     Optional<SupervisorParcha> findByIdAndCompanyId(Long id, Long companyId);
     void deleteByCompanyId(Long companyId);
 }

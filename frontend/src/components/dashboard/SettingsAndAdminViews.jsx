@@ -1103,6 +1103,7 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
     password: '',
     permissionRole: 'RESTRICTED',
     permissions: ['INVENTORY_VIEW', 'PRODUCTION_ADD'],
+    assignedSupervisorName: '',
     active: true,
   });
 
@@ -1147,6 +1148,7 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
       password: '',
       permissionRole: 'RESTRICTED',
       permissions: ['INVENTORY_VIEW', 'INVENTORY_ADD', 'PRODUCTION_ADD'],
+      assignedSupervisorName: '',
       active: true,
     });
     setModalOpen(true);
@@ -1169,7 +1171,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
           t.key !== 'SETTINGS_MANAGE' &&
           t.key !== 'OWNER_FORCE_DELETE' &&
           t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
-          t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+          t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
+          t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
       ).map((t) => t.key);
     } else if (u.permissionRole === 'ADMIN' && perms.length === 0) {
       perms = SUB_USER_TASKS.map((t) => t.key);
@@ -1185,6 +1188,7 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
       password: '',
       permissionRole: u.permissionRole || 'RESTRICTED',
       permissions: perms,
+      assignedSupervisorName: u.assignedSupervisorName || '',
       active: u.active !== false,
     });
     setModalOpen(true);
@@ -1200,7 +1204,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
         key !== 'SETTINGS_MANAGE' &&
         key !== 'OWNER_FORCE_DELETE' &&
         key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
-        key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+        key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
+        key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
       );
     }
     return form.permissions.includes(key);
@@ -1221,7 +1226,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
             t.key !== 'SETTINGS_MANAGE' &&
             t.key !== 'OWNER_FORCE_DELETE' &&
             t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
-            t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+            t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
+            t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
         ).map((t) => t.key);
       }
       const set = new Set(base);
@@ -1248,7 +1254,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
           t.key !== 'IMPORT_DATA' &&
           t.key !== 'SETTINGS_MANAGE' &&
           t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
-          t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+          t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
+            t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
       ).map((t) => t.key);
       setForm((f) => ({ ...f, permissionRole: 'RESTRICTED', permissions: syncLegacyParents(noDel) }));
     } else if (preset === 'EDITOR') {
@@ -1262,7 +1269,8 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
               t.key !== 'SETTINGS_MANAGE' &&
               t.key !== 'OWNER_FORCE_DELETE' &&
               t.key !== 'SUPERVISOR_PARCHA_SUPERVISORS' &&
-              t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE'
+              t.key !== 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE' &&
+            t.key !== 'SUPERVISOR_PARCHA_ALL_ACCESS'
           ).map((t) => t.key)
         ),
       }));
@@ -1282,6 +1290,7 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
         password: '',
         permissionRole: u.permissionRole || 'RESTRICTED',
         restrictedPermissionsJson: u.restrictedPermissionsJson || '[]',
+        assignedSupervisorName: u.assignedSupervisorName || '',
         active: nextActive,
       });
     } catch (err) {
@@ -1303,6 +1312,7 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
       password: form.password || '',
       permissionRole: form.permissionRole,
       restrictedPermissionsJson: form.permissionRole === 'RESTRICTED' ? JSON.stringify(syncedPerms) : '[]',
+      assignedSupervisorName: String(form.assignedSupervisorName || '').trim().toUpperCase(),
       active: form.active,
     };
     try {
@@ -1398,6 +1408,11 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
                           {s.permissionRole === 'RESTRICTED' ? 'CUSTOM TOGGLES' : s.permissionRole}
                         </span>
+                        {s.assignedSupervisorName && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                            Supervisor: {s.assignedSupervisorName}
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-slate-500 mt-0.5">
                         {s.hasLogin ? (
@@ -1432,7 +1447,11 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDeleteStaff(s.id)}
+                        onClick={async () => {
+                          if (await showConfirmPopup(`Are you sure you want to remove sub-user "${s.fullName}"?`)) {
+                            onDeleteStaff(s.id);
+                          }
+                        }}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
                       >
                         <Trash2 size={12} /> Remove
@@ -1576,6 +1595,52 @@ export function UsersManagementView({ user, staffUsers, onAddStaff, onUpdateStaf
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Assigned Supervisor Name (Auto-picks & locks in Supervisor Parcha) */}
+              <div className="p-3 rounded-[6px] border border-amber-300 bg-amber-50/70 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-extrabold text-amber-900">
+                      Assigned Supervisor Name (Auto-Lock in Supervisor Parcha)
+                    </label>
+                    <p className="text-[11px] text-amber-800">
+                      When this sub-user opens Supervisor Parcha, their name is picked automatically and locked — they can only edit/delete their own records.
+                    </p>
+                  </div>
+                  {form.assignedSupervisorName && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, assignedSupervisorName: '' }))}
+                      className="text-[11px] font-bold text-red-700 hover:underline cursor-pointer"
+                    >
+                      Clear Lock
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="e.g. OM PARKASH (leave blank if not locked)"
+                    value={form.assignedSupervisorName}
+                    onChange={(e) => setForm((f) => ({ ...f, assignedSupervisorName: e.target.value.toUpperCase() }))}
+                    className="flex-1 min-w-[200px] px-3 py-1.5 border border-amber-300 rounded-[4px] text-xs font-bold uppercase bg-white"
+                  />
+                  {['OM PARKASH', 'VIPIN', 'VIJAY', 'DEEPAK'].map((nm) => (
+                    <button
+                      key={nm}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, assignedSupervisorName: nm }))}
+                      className={`px-2.5 py-1 rounded text-[11px] font-bold border cursor-pointer ${
+                        form.assignedSupervisorName === nm
+                          ? 'bg-amber-600 text-white border-amber-700'
+                          : 'bg-white text-amber-900 border-amber-300 hover:bg-amber-100'
+                      }`}
+                    >
+                      {nm}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Permission Toggle Switches — Separate View / Fill (Add) / Edit / Delete */}

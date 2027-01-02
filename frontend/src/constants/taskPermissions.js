@@ -47,6 +47,7 @@ export const TASK_DEFINITIONS = [
   { key: 'SUPERVISOR_PARCHA_MANAGE', label: 'Supervisor Parcha (Full Manage)', group: 'Challans & Transfers', description: 'Legacy combined manage Supervisor Parcha', legacyParent: true },
   { key: 'SUPERVISOR_PARCHA_SUPERVISORS', label: 'Manage Supervisor Names (Owner Default)', group: 'Challans & Transfers', description: 'Add or remove supervisor names in dropdown' },
   { key: 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE', label: 'Download Damage/Short Images (Owner Default)', group: 'Challans & Transfers', description: 'Download uploaded damage/short photos and detail cards' },
+  { key: 'SUPERVISOR_PARCHA_ALL_ACCESS', label: "Edit/Delete All Supervisors' Parchas & Switch Name (Owner Default)", group: 'Challans & Transfers', description: "Allow editing/deleting other supervisors' records and changing Supervisor Name" },
 
   // Inventory & Vendors
   { key: 'INVENTORY_VIEW', label: 'View Godown Stock & History', group: 'Inventory & Vendors', description: 'View godown items, daily stock sheet, and transactions' },
@@ -237,6 +238,7 @@ const OWNER_DEFAULT_KEYS = new Set([
   'OWNER_FORCE_DELETE',
   'SUPERVISOR_PARCHA_SUPERVISORS',
   'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE',
+  'SUPERVISOR_PARCHA_ALL_ACCESS',
 ]);
 
 export function hasTaskPermission(user, taskKey) {

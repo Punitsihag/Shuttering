@@ -75,6 +75,26 @@ public class SupervisorParcha {
     @Column(length = 255)
     private String kataParchiImageName;
 
+    @Column(length = 180)
+    private String createdByEmail;
+
+    @Column(length = 150)
+    private String createdByName;
+
+    private Long createdByUserId;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean deleted = false;
+
+    private Instant deletedAt;
+
+    @Column(length = 180)
+    private String deletedByEmail;
+
+    @Column(length = 150)
+    private String deletedByName;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

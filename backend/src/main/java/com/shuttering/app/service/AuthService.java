@@ -174,6 +174,11 @@ public class AuthService {
                         .map(StaffUser::getPermissionRole)
                         .orElse("EDITOR")
                 : (user.getRole() == Role.ADMIN ? "ADMIN" : "OWNER");
+        String assignedSupervisorName = isStaff && c != null
+                ? staffUserRepository.findByIdAndCompanyId(user.getStaffUserId(), c.getId())
+                        .map(s -> s.getAssignedSupervisorName() != null ? s.getAssignedSupervisorName().trim().toUpperCase() : "")
+                        .orElse("")
+                : "";
         return new UserProfileDto(
                 user.getId(),
                 user.getEmail(),
@@ -190,7 +195,8 @@ public class AuthService {
                 c != null ? c.getStatus().name() : null,
                 allowedTasks,
                 isStaff,
-                staffRole
+                staffRole,
+                assignedSupervisorName
         );
     }
 

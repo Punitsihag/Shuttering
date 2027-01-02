@@ -12,6 +12,7 @@ import {
   Plus,
   Printer,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldAlert,
   Trash2,
@@ -95,6 +96,10 @@ function parchaStorageKey(user) {
 
 function supervisorsStorageKey(user) {
   return `skywinn_supervisor_names_v1_${user?.companyId || user?.id || 'default'}`;
+}
+
+function deletedParchasStorageKey(user) {
+  return `skywinn_supervisor_parchas_deleted_v1_${user?.companyId || user?.id || 'default'}`;
 }
 
 function loadLocalJson(key, fallback) {
@@ -201,18 +206,18 @@ async function downloadKataParchiWithDetailsCard(parcha) {
     const img = new window.Image();
     img.onerror = () => reject(new Error('Could not load Kata Parchi photo to build detail card.'));
     img.onload = () => {
-      const W = 1000;
-      const HEADER_H = 88;
-      const META_H = 190;
-      const maxImgW = W - 64;
-      const maxImgH = 680;
+      const W = 1400;
+      const HEADER_H = 104;
+      const META_H = 210;
+      const maxImgW = W - 48;
+      const maxImgH = 1650;
       let dw = img.width;
       let dh = img.height;
-      const ratio = Math.min(maxImgW / dw, maxImgH / dh, 1);
+      const ratio = Math.min(maxImgW / dw, maxImgH / dh, 2.5);
       dw = Math.round(dw * ratio);
       dh = Math.round(dh * ratio);
-      const FOOTER_H = 48;
-      const H = HEADER_H + META_H + dh + 48 + FOOTER_H;
+      const FOOTER_H = 54;
+      const H = HEADER_H + META_H + dh + 56 + FOOTER_H;
 
       const canvas = document.createElement('canvas');
       canvas.width = W;
@@ -225,53 +230,53 @@ async function downloadKataParchiWithDetailsCard(parcha) {
       ctx.fillStyle = '#01276B';
       ctx.fillRect(0, 0, W, HEADER_H);
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 26px Arial, sans-serif';
-      ctx.fillText(COMPANY_TITLE, 32, 40);
+      ctx.font = 'bold 34px Arial, sans-serif';
+      ctx.fillText(COMPANY_TITLE, 36, 48);
       ctx.fillStyle = '#86efac';
-      ctx.font = 'bold 14px Arial, sans-serif';
-      ctx.fillText('SUPERVISOR PARCHA — VEHICLE KATA PARCHI PHOTO CARD', 32, 66);
+      ctx.font = 'bold 18px Arial, sans-serif';
+      ctx.fillText('SUPERVISOR PARCHA — VEHICLE KATA PARCHI (FULL SIZE)', 36, 80);
 
-      const metaY = HEADER_H + 16;
+      const metaY = HEADER_H + 18;
       ctx.fillStyle = '#f8fafc';
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 2;
-      ctx.fillRect(32, metaY, W - 64, META_H - 16);
-      ctx.strokeRect(32, metaY, W - 64, META_H - 16);
+      ctx.fillRect(24, metaY, W - 48, META_H - 18);
+      ctx.strokeRect(24, metaY, W - 48, META_H - 18);
 
       const drawField = (x, y, label, value, color = '#0f172a') => {
         ctx.fillStyle = '#475569';
-        ctx.font = 'bold 12px Arial, sans-serif';
+        ctx.font = 'bold 14px Arial, sans-serif';
         ctx.fillText(label, x, y);
         ctx.fillStyle = color;
-        ctx.font = 'bold 16px Arial, sans-serif';
-        ctx.fillText(String(value || '—').slice(0, 36), x, y + 20);
+        ctx.font = 'bold 20px Arial, sans-serif';
+        ctx.fillText(String(value || '—').slice(0, 38), x, y + 25);
       };
 
-      drawField(50, metaY + 26, 'DATE', parcha.parchaDate);
-      drawField(340, metaY + 26, 'TYPE', parcha.movementType);
-      drawField(640, metaY + 26, 'CHALLAN NO.', parcha.challanNo || '—');
+      drawField(48, metaY + 30, 'DATE', parcha.parchaDate);
+      drawField(480, metaY + 30, 'TYPE', parcha.movementType);
+      drawField(920, metaY + 30, 'KATA PARCHI WT', parcha.challanNo || '—', '#15803d');
 
-      drawField(50, metaY + 76, 'PARTY NAME', parcha.partyName || '—');
-      drawField(340, metaY + 76, 'SUPERVISOR NAME', parcha.supervisorName || '—');
-      drawField(640, metaY + 76, 'VEHICLE NO.', parcha.vehicleNo || '—', '#01276B');
+      drawField(48, metaY + 86, 'PARTY NAME', parcha.partyName || '—');
+      drawField(480, metaY + 86, 'SUPERVISOR NAME', parcha.supervisorName || '—');
+      drawField(920, metaY + 86, 'VEHICLE NO.', parcha.vehicleNo || '—', '#01276B');
 
-      drawField(50, metaY + 126, 'DRIVER NAME / MOBILE', `${parcha.driverName || '—'} ${parcha.driverMobile ? `(${parcha.driverMobile})` : ''}`);
-      drawField(340, metaY + 126, 'TOTAL QUANTITY', `${parcha.totalQuantity || 0} PCS`);
-      drawField(640, metaY + 126, 'DOCUMENT', 'VEHICLE KATA PARCHI', '#15803d');
+      drawField(48, metaY + 142, 'DRIVER NAME / MOBILE', `${parcha.driverName || '—'} ${parcha.driverMobile ? `(${parcha.driverMobile})` : ''}`);
+      drawField(480, metaY + 142, 'TOTAL QUANTITY', `${parcha.totalQuantity || 0} PCS`);
+      drawField(920, metaY + 142, 'DOCUMENT', 'VEHICLE KATA PARCHI', '#15803d');
 
       const imgX = Math.round((W - dw) / 2);
-      const imgY = HEADER_H + META_H + 16;
+      const imgY = HEADER_H + META_H + 18;
       ctx.strokeStyle = '#15803d';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(imgX - 3, imgY - 3, dw + 6, dh + 6);
+      ctx.lineWidth = 4;
+      ctx.strokeRect(imgX - 4, imgY - 4, dw + 8, dh + 8);
       ctx.drawImage(img, imgX, imgY, dw, dh);
 
       ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 12px Arial, sans-serif';
+      ctx.font = 'bold 14px Arial, sans-serif';
       ctx.fillText(
         `Time In/Out: ${parcha.timeInOut || '—'}   |   Downloaded on: ${new Date().toLocaleString('en-IN')}`,
-        32,
-        H - 18
+        28,
+        H - 20
       );
 
       canvas.toBlob((blob) => {
@@ -351,7 +356,7 @@ async function downloadImageWithDetailsCard(item, parcha) {
 
       drawField(50, metaY + 26, 'DATE', parcha.parchaDate);
       drawField(340, metaY + 26, 'TYPE', parcha.movementType);
-      drawField(640, metaY + 26, 'CHALLAN NO.', parcha.challanNo || '—');
+      drawField(640, metaY + 26, 'KATA PARCHI WT', parcha.challanNo || '—');
 
       drawField(50, metaY + 76, 'PARTY NAME', parcha.partyName || '—');
       drawField(340, metaY + 76, 'SUPERVISOR NAME', parcha.supervisorName || '—');
@@ -449,7 +454,7 @@ async function exportSupervisorParchaExcel(parcha, includeImages = false) {
 
   const metaRows = [
     [4, 'DATE', parcha.parchaDate || '', 'LOADING / UNLOADING', parcha.movementType || 'LOADING'],
-    [5, 'PARTY NAME', parcha.partyName || '', 'CHALLAN NO.', parcha.challanNo || ''],
+    [5, 'PARTY NAME', parcha.partyName || '', 'KATA PARCHI WT', parcha.challanNo || ''],
     [6, 'DRIVER NAME', parcha.driverName || '', 'VEHICLE NO.', parcha.vehicleNo || ''],
     [7, 'DRIVER MOBILE NO.', parcha.driverMobile || '', 'SUPERVISOR NAME', parcha.supervisorName || ''],
   ];
@@ -556,65 +561,75 @@ async function exportSupervisorParchaExcel(parcha, includeImages = false) {
   const photoItems = includeImages ? items.filter((it) => it?.imageDataUrl?.startsWith('data:image/')) : [];
   if (hasKataImg || photoItems.length > 0) {
     const pws = wb.addWorksheet('Kata Parchi & Photos');
-    pws.columns = [{ width: 10 }, { width: 28 }, { width: 12 }, { width: 14 }, { width: 24 }, { width: 42 }];
+    pws.columns = [{ width: 10 }, { width: 28 }, { width: 14 }, { width: 14 }, { width: 24 }, { width: 42 }];
     pws.mergeCells('A1:F1');
-    pws.getCell('A1').value = `${COMPANY_TITLE} — KATA PARCHI & DAMAGE / SHORT PHOTOS (Challan: ${parcha.challanNo || '—'} | Vehicle: ${parcha.vehicleNo || '—'} | Supervisor: ${parcha.supervisorName || '—'})`;
+    pws.getCell('A1').value = `${COMPANY_TITLE} — KATA PARCHI & DAMAGE / SHORT PHOTOS (Kata Parchi Wt: ${parcha.challanNo || '—'} | Vehicle: ${parcha.vehicleNo || '—'} | Supervisor: ${parcha.supervisorName || '—'})`;
     pws.getCell('A1').font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
     pws.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF01276B' } };
-    pws.getRow(1).height = 26;
+    pws.getRow(1).height = 28;
 
-    ['S.NO', 'ITEM / DOCUMENT', 'QTY / UNIT', 'TYPE / COND', 'REMARKS', 'UPLOADED PHOTO'].forEach((h, i) => {
-      const c = pws.getCell(3, i + 1);
-      c.value = h;
-      c.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF01276B' } };
-      c.border = thinBorder;
-    });
-
-    let curRow = 4;
+    let curRow = 3;
     if (hasKataImg) {
-      pws.getRow(curRow).height = 135;
-      pws.getCell(curRow, 1).value = 'KP';
-      pws.getCell(curRow, 2).value = 'VEHICLE KATA PARCHI';
-      pws.getCell(curRow, 3).value = `${parcha.totalQuantity || 0} PCS`;
-      pws.getCell(curRow, 4).value = 'KATA PARCHI';
-      pws.getCell(curRow, 5).value = `Vehicle: ${parcha.vehicleNo || '—'}`;
+      pws.mergeCells(`A${curRow}:F${curRow}`);
+      const hdrCell = pws.getCell(`A${curRow}`);
+      hdrCell.value = `VEHICLE KATA PARCHI — FULL SIZE  |  Kata Parchi Wt: ${parcha.challanNo || '—'}  |  Vehicle: ${parcha.vehicleNo || '—'}  |  Date: ${parcha.parchaDate || '—'}`;
+      hdrCell.font = { name: 'Arial', size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+      hdrCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF15803D' } };
+      hdrCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      pws.getRow(curRow).height = 26;
       for (let c = 1; c <= 6; c += 1) pws.getCell(curRow, c).border = thinBorder;
+      curRow += 1;
+
+      const imgRow = curRow;
+      pws.mergeCells(`A${imgRow}:F${imgRow}`);
+      pws.getRow(imgRow).height = 460;
+      for (let c = 1; c <= 6; c += 1) pws.getCell(imgRow, c).border = thinBorder;
       try {
         const ext = parcha.kataParchiImageDataUrl.includes('image/png') ? 'png' : 'jpeg';
         const base64 = parcha.kataParchiImageDataUrl.split(',')[1];
         const imgId = wb.addImage({ base64, extension: ext });
         pws.addImage(imgId, {
-          tl: { col: 5.05, row: curRow - 0.92 },
-          ext: { width: 220, height: 155 },
+          tl: { col: 0.15, row: imgRow - 0.96 },
+          ext: { width: 760, height: 590 },
         });
       } catch {
-        pws.getCell(curRow, 6).value = '[Kata Parchi attached]';
+        pws.getCell(imgRow, 1).value = '[Kata Parchi attached]';
       }
-      curRow += 1;
+      curRow += 2;
     }
 
-    for (const it of photoItems) {
-      pws.getRow(curRow).height = 120;
-      pws.getCell(curRow, 1).value = it.srNo;
-      pws.getCell(curRow, 2).value = it.description;
-      pws.getCell(curRow, 3).value = `${it.qty || 0} ${it.unit || 'PCS'}`;
-      pws.getCell(curRow, 4).value = it.condition;
-      pws.getCell(curRow, 5).value = it.remarks || '';
-      for (let c = 1; c <= 6; c += 1) pws.getCell(curRow, c).border = thinBorder;
-
-      try {
-        const ext = it.imageDataUrl.includes('image/png') ? 'png' : 'jpeg';
-        const base64 = it.imageDataUrl.split(',')[1];
-        const imgId = wb.addImage({ base64, extension: ext });
-        pws.addImage(imgId, {
-          tl: { col: 5.05, row: curRow - 0.92 },
-          ext: { width: 220, height: 145 },
-        });
-      } catch {
-        pws.getCell(curRow, 6).value = '[Image attached]';
-      }
+    if (photoItems.length > 0) {
+      ['S.NO', 'ITEM / DOCUMENT', 'QTY / UNIT', 'TYPE / COND', 'REMARKS', 'UPLOADED PHOTO'].forEach((h, i) => {
+        const c = pws.getCell(curRow, i + 1);
+        c.value = h;
+        c.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF01276B' } };
+        c.border = thinBorder;
+      });
       curRow += 1;
+
+      for (const it of photoItems) {
+        pws.getRow(curRow).height = 120;
+        pws.getCell(curRow, 1).value = it.srNo;
+        pws.getCell(curRow, 2).value = it.description;
+        pws.getCell(curRow, 3).value = `${it.qty || 0} ${it.unit || 'PCS'}`;
+        pws.getCell(curRow, 4).value = it.condition;
+        pws.getCell(curRow, 5).value = it.remarks || '';
+        for (let c = 1; c <= 6; c += 1) pws.getCell(curRow, c).border = thinBorder;
+
+        try {
+          const ext = it.imageDataUrl.includes('image/png') ? 'png' : 'jpeg';
+          const base64 = it.imageDataUrl.split(',')[1];
+          const imgId = wb.addImage({ base64, extension: ext });
+          pws.addImage(imgId, {
+            tl: { col: 5.05, row: curRow - 0.92 },
+            ext: { width: 220, height: 145 },
+          });
+        } catch {
+          pws.getCell(curRow, 6).value = '[Image attached]';
+        }
+        curRow += 1;
+      }
     }
   }
 
@@ -645,18 +660,27 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
   }
 
   const kataImgHtml = showImages && String(parcha.kataParchiImageDataUrl || '').startsWith('data:image/')
-    ? `<div class="kata-section">
-        <div class="kata-title">VEHICLE KATA PARCHI PHOTO — ${escapeHtml(parcha.vehicleNo || 'VEHICLE')}</div>
-        <div class="photo-card" style="max-width:460px">
+    ? `<div class="kata-page">
+        <div class="kata-header">
+          <div class="kata-company">${escapeHtml(COMPANY_TITLE)}</div>
+          <div class="kata-title">VEHICLE KATA PARCHI PHOTO — FULL SIZE (${escapeHtml(parcha.vehicleNo || 'VEHICLE')})</div>
+        </div>
+        <div class="kata-meta">
+          <strong>Kata Parchi Wt:</strong> ${escapeHtml(parcha.challanNo || '—')} &nbsp;|&nbsp;
+          <strong>Vehicle:</strong> ${escapeHtml(parcha.vehicleNo || '—')} &nbsp;|&nbsp;
+          <strong>Party:</strong> ${escapeHtml(parcha.partyName || '—')} &nbsp;|&nbsp;
+          <strong>Supervisor:</strong> ${escapeHtml(parcha.supervisorName || '—')} &nbsp;|&nbsp;
+          <strong>Date:</strong> ${escapeHtml(parcha.parchaDate || '—')}
+        </div>
+        <div class="kata-img-wrap">
           <img src="${escapeHtml(parcha.kataParchiImageDataUrl)}" alt="Vehicle Kata Parchi" />
-          <div class="photo-cap"><strong>Challan:</strong> ${escapeHtml(parcha.challanNo || '—')} | <strong>Vehicle:</strong> ${escapeHtml(parcha.vehicleNo || '—')} | <strong>Date:</strong> ${escapeHtml(parcha.parchaDate || '—')}</div>
         </div>
       </div>`
     : '';
 
   const photoItems = showImages ? items.filter((it) => it?.imageDataUrl?.startsWith('data:image/')) : [];
   const photosHtml = photoItems.length
-    ? `<div class="photos-section">
+    ? `<div class="photos-section ${kataImgHtml ? 'photos-break' : ''}">
         <div class="photos-title">ATTACHED DAMAGE / SHORT PHOTOS (${photoItems.length})</div>
         <div class="photos-grid">
           ${photoItems
@@ -691,9 +715,15 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
       .dmg-txt { color: #b91c1c; font-weight: 800; }
       .total td { background: #dbeafe; font-weight: 800; color: #01276B; }
       .sigs { display: flex; justify-content: space-between; padding: 24px 12px 10px; font-weight: 800; font-size: 10px; }
-      .kata-section { margin-top: 14px; border-top: 2px solid #15803d; padding: 10px; page-break-inside: avoid; }
-      .kata-title { font-weight: 800; color: #15803d; margin-bottom: 8px; font-size: 11px; }
-      .photos-section { margin-top: 14px; border-top: 2px solid #b91c1c; padding: 10px; page-break-inside: avoid; }
+      .kata-page { max-width: 820px; margin: 18px auto 0; border: 2px solid #15803d; page-break-before: always; break-before: page; page-break-inside: avoid; }
+      .kata-header { background: #15803d; color: #fff; padding: 10px 14px; text-align: center; }
+      .kata-company { font-size: 16px; font-weight: 800; }
+      .kata-title { font-size: 12px; font-weight: 700; margin-top: 2px; color: #dcfce7; }
+      .kata-meta { background: #f0fdf4; border-bottom: 1.5px solid #15803d; padding: 7px 10px; font-size: 11px; text-align: center; color: #14532d; }
+      .kata-img-wrap { padding: 10px; background: #fff; text-align: center; }
+      .kata-img-wrap img { width: 100%; max-height: 920px; object-fit: contain; display: block; margin: 0 auto; border: 1px solid #cbd5e1; }
+      .photos-section { max-width: 820px; margin: 14px auto 0; border: 2px solid #b91c1c; padding: 10px; page-break-inside: avoid; }
+      .photos-break { page-break-before: always; break-before: page; }
       .photos-title { font-weight: 800; color: #b91c1c; margin-bottom: 8px; font-size: 11px; }
       .photos-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
       .photo-card { border: 1px solid #cbd5e1; padding: 6px; border-radius: 4px; page-break-inside: avoid; }
@@ -701,7 +731,8 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
       .photo-cap { font-size: 10px; }
       @media print {
         body { padding: 0; }
-        .title, .sub, .items th, .total td, .dmg-row { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .kata-page { margin: 0 auto; border: 2px solid #15803d; }
+        .title, .sub, .items th, .total td, .dmg-row, .kata-header, .kata-meta { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       }
     </style></head><body>
     <div class="sheet">
@@ -714,7 +745,7 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
         </tr>
         <tr>
           <td class="lbl">PARTY NAME</td><td class="val">${escapeHtml(parcha.partyName || '')}</td>
-          <td class="lbl">CHALLAN NO.</td><td class="val">${escapeHtml(parcha.challanNo || '')}</td>
+          <td class="lbl">KATA PARCHI WT</td><td class="val">${escapeHtml(parcha.challanNo || '')}</td>
         </tr>
         <tr>
           <td class="lbl">DRIVER NAME</td><td class="val">${escapeHtml(parcha.driverName || '')}</td>
@@ -751,9 +782,9 @@ function printSupervisorParchaPdf(parcha, showImages = true) {
         <span>TIME IN/OUT: ${escapeHtml(parcha.timeInOut || '____________')}</span>
         <span>SUPERVISOR SIGNATURE: ________________</span>
       </div>
-      ${kataImgHtml}
-      ${photosHtml}
     </div>
+    ${kataImgHtml}
+    ${photosHtml}
   </body></html>`;
 
   printHtmlCrossBrowser(html, `Supervisor Parcha - ${parcha.challanNo || ''}`);
@@ -947,6 +978,7 @@ export default function SupervisorParchaView({
   onBack,
 }) {
   const pKey = useMemo(() => parchaStorageKey(user), [user]);
+  const dKey = useMemo(() => deletedParchasStorageKey(user), [user]);
   const sKey = useMemo(() => supervisorsStorageKey(user), [user]);
 
   const canAdd = hasTaskPermission(user, 'SUPERVISOR_PARCHA_ADD');
@@ -955,7 +987,30 @@ export default function SupervisorParchaView({
   const canManageSupervisors = hasTaskPermission(user, 'SUPERVISOR_PARCHA_SUPERVISORS');
   const canDownloadImage = hasTaskPermission(user, 'SUPERVISOR_PARCHA_DOWNLOAD_IMAGE');
 
+  const isOwnerOrAllAccess =
+    !user?.isStaffAccount ||
+    String(user?.role || '').toUpperCase() === 'ADMIN' ||
+    hasTaskPermission(user, 'SUPERVISOR_PARCHA_ALL_ACCESS');
+
+  const assignedSupName = String(user?.assignedSupervisorName || '').trim().toUpperCase();
+  const isLockedSupervisor = Boolean(user?.isStaffAccount && !isOwnerOrAllAccess && assignedSupName);
+
+  const isOwnRecord = (p) => {
+    if (!p) return false;
+    if (isOwnerOrAllAccess) return true;
+    if (p.createdByUserId != null && user?.id != null && Number(p.createdByUserId) === Number(user.id)) return true;
+    const pEmail = String(p.createdByEmail || '').trim().toLowerCase();
+    const uEmail = String(user?.email || '').trim().toLowerCase();
+    if (pEmail && uEmail && pEmail === uEmail) return true;
+    if (!pEmail && assignedSupName && String(p.supervisorName || '').trim().toUpperCase() === assignedSupName) {
+      return true;
+    }
+    return false;
+  };
+
+  const [viewTab, setViewTab] = useState('ACTIVE'); // 'ACTIVE' | 'DELETED'
   const [parchas, setParchas] = useState([]);
+  const [deletedParchas, setDeletedParchas] = useState([]);
   const [supervisors, setSupervisors] = useState(() =>
     DEFAULT_SUPERVISORS.map((name, i) => ({ id: `def-${i}`, name }))
   );
@@ -975,6 +1030,10 @@ export default function SupervisorParchaView({
   const [editingId, setEditingId] = useState(null);
   const [viewingParcha, setViewingParcha] = useState(null);
 
+  // Read-only searchable Stock Sheet item picker state
+  const [activeSearchRow, setActiveSearchRow] = useState(null);
+  const [itemSearchQuery, setItemSearchQuery] = useState('');
+
   // Slip form fields matching Skywinn_Supervisor_Parcha.xlsx
   const [parchaDate, setParchaDate] = useState(todayIso());
   const [movementType, setMovementType] = useState('LOADING');
@@ -983,7 +1042,7 @@ export default function SupervisorParchaView({
   const [driverName, setDriverName] = useState('');
   const [vehicleNo, setVehicleNo] = useState('');
   const [driverMobile, setDriverMobile] = useState('');
-  const [supervisorName, setSupervisorName] = useState('OM PARKASH');
+  const [supervisorName, setSupervisorName] = useState(() => assignedSupName || 'OM PARKASH');
   const [timeInOut, setTimeInOut] = useState('');
   const [kataParchiImageDataUrl, setKataParchiImageDataUrl] = useState('');
   const [kataParchiImageName, setKataParchiImageName] = useState('');
@@ -998,8 +1057,9 @@ export default function SupervisorParchaView({
     Promise.all([
       apiRequest('/api/company/supervisor-parchas'),
       apiRequest('/api/company/supervisor-parchas/supervisors'),
+      apiRequest('/api/company/supervisor-parchas/deleted').catch(() => null),
     ])
-      .then(([pList, sList]) => {
+      .then(([pList, sList, dList]) => {
         if (!active) return;
         const serverRows = Array.isArray(pList) ? pList : [];
         const cachedLocal = loadLocalJson(pKey, []).filter((x) => String(x?.id || '').startsWith('local-'));
@@ -1007,10 +1067,17 @@ export default function SupervisorParchaView({
         const normS = Array.isArray(sList) && sList.length > 0
           ? sList
           : DEFAULT_SUPERVISORS.map((name, i) => ({ id: `def-${i}`, name }));
+        const serverDel = Array.isArray(dList) ? dList : loadLocalJson(dKey, []);
+        const cachedLocalDel = loadLocalJson(dKey, []).filter((x) => String(x?.id || '').startsWith('local-'));
+        const normD = Array.isArray(dList) && cachedLocalDel.length > 0
+          ? [...cachedLocalDel, ...serverDel]
+          : serverDel;
         setParchas(normP);
+        setDeletedParchas(normD);
         setSupervisors(normS);
         setLocalMode(false);
         saveLocalJson(pKey, normP);
+        saveLocalJson(dKey, normD);
         saveLocalJson(sKey, normS);
       })
       .catch((err) => {
@@ -1018,6 +1085,7 @@ export default function SupervisorParchaView({
         if (isMissingEndpointErr(err)) {
           setLocalMode(true);
           setParchas(loadLocalJson(pKey, []));
+          setDeletedParchas(loadLocalJson(dKey, []));
           const storedSup = loadLocalJson(sKey, null);
           setSupervisors(
             Array.isArray(storedSup) && storedSup.length > 0
@@ -1034,15 +1102,43 @@ export default function SupervisorParchaView({
     return () => {
       active = false;
     };
-  }, [pKey, sKey]);
+  }, [pKey, dKey, sKey]);
+
+  // Read-only catalog derived from Godown Stock Sheet — NEVER modifies stock or quantities
+  const stockCatalog = useMemo(() => {
+    return (inventory || [])
+      .map((item, idx) => ({
+        srNo: idx + 1,
+        id: item?.id != null ? String(item.id) : '',
+        itemName: String(item?.itemName || item?.name || '').trim().toUpperCase(),
+        itemSize: String(item?.itemSize || item?.size || '').trim().toUpperCase(),
+        category: String(item?.category || '').trim().toUpperCase(),
+      }))
+      .filter((it) => it.itemName);
+  }, [inventory]);
+
+  const matchedStockItems = useMemo(() => {
+    const q = itemSearchQuery.trim().toLowerCase();
+    if (!q) return stockCatalog.slice(0, 40);
+    return stockCatalog
+      .filter(
+        (it) =>
+          it.itemName.toLowerCase().includes(q) ||
+          String(it.srNo) === q ||
+          it.id.toLowerCase().includes(q) ||
+          it.itemSize.toLowerCase().includes(q) ||
+          it.category.toLowerCase().includes(q)
+      )
+      .slice(0, 40);
+  }, [stockCatalog, itemSearchQuery]);
 
   const inventoryNames = useMemo(() => {
     const set = new Set();
-    for (const i of inventory || []) {
-      if (i.itemName) set.add(String(i.itemName).toUpperCase());
+    for (const i of stockCatalog) {
+      if (i.itemName) set.add(i.itemName);
     }
     return Array.from(set).sort();
-  }, [inventory]);
+  }, [stockCatalog]);
 
   const partyNames = useMemo(() => {
     const set = new Set();
@@ -1067,16 +1163,22 @@ export default function SupervisorParchaView({
     setDriverName('');
     setVehicleNo('');
     setDriverMobile('');
-    setSupervisorName(supervisors[0]?.name || 'OM PARKASH');
+    setSupervisorName(isLockedSupervisor ? assignedSupName : (assignedSupName || supervisors[0]?.name || 'OM PARKASH'));
     setTimeInOut('');
     setKataParchiImageDataUrl('');
     setKataParchiImageName('');
     setItems(makeInitial20Rows());
+    setActiveSearchRow(null);
+    setItemSearchQuery('');
     setEditorOpen(true);
   };
 
   const openEditSlip = (p) => {
     if (!canEdit) return;
+    if (!isOwnRecord(p)) {
+      showDataPopup('error', 'PERMISSION DENIED', 'You can only edit your own Supervisor Parcha records.');
+      return;
+    }
     setEditingId(p.id);
     setParchaDate(p.parchaDate || todayIso());
     setMovementType(p.movementType || 'LOADING');
@@ -1085,11 +1187,13 @@ export default function SupervisorParchaView({
     setDriverName(p.driverName || '');
     setVehicleNo(p.vehicleNo || '');
     setDriverMobile(p.driverMobile || '');
-    setSupervisorName(p.supervisorName || supervisors[0]?.name || 'OM PARKASH');
+    setSupervisorName(isLockedSupervisor ? assignedSupName : (p.supervisorName || assignedSupName || supervisors[0]?.name || 'OM PARKASH'));
     setTimeInOut(p.timeInOut || '');
     setKataParchiImageDataUrl(p.kataParchiImageDataUrl || '');
     setKataParchiImageName(p.kataParchiImageName || '');
     setItems(makeInitial20Rows(p.items || []));
+    setActiveSearchRow(null);
+    setItemSearchQuery('');
     setEditorOpen(true);
   };
 
@@ -1170,6 +1274,10 @@ export default function SupervisorParchaView({
       imageName: r.imageName || '',
     }));
 
+    const effectiveSupervisor = isLockedSupervisor
+      ? assignedSupName
+      : String(supervisorName || '').trim().toUpperCase();
+
     const payload = {
       parchaDate: parchaDate || todayIso(),
       movementType: movementType || 'LOADING',
@@ -1178,7 +1286,7 @@ export default function SupervisorParchaView({
       driverName: String(driverName || '').trim(),
       vehicleNo: String(vehicleNo || '').trim().toUpperCase(),
       driverMobile: String(driverMobile || '').trim(),
-      supervisorName: String(supervisorName || '').trim().toUpperCase(),
+      supervisorName: effectiveSupervisor,
       timeInOut: String(timeInOut || '').trim(),
       kataParchiImageDataUrl,
       kataParchiImageName,
@@ -1204,6 +1312,10 @@ export default function SupervisorParchaView({
             ...payload,
             totalQuantity,
             hasDamageOrShort,
+            createdByEmail: user?.email || '',
+            createdByName: user?.fullName || user?.name || user?.email || '',
+            createdByUserId: user?.id ?? null,
+            deleted: false,
             createdAt: now,
             updatedAt: now,
           };
@@ -1246,18 +1358,78 @@ export default function SupervisorParchaView({
 
   const handleDeleteParcha = async (p) => {
     if (!canDelete) return;
-    if (!await showConfirmPopup(`Delete Supervisor Parcha (Challan: ${p.challanNo || '—'}, Date: ${p.parchaDate})?`)) return;
+    if (!isOwnRecord(p)) {
+      showDataPopup('error', 'PERMISSION DENIED', 'You can only delete your own Supervisor Parcha records.');
+      return;
+    }
+    if (!await showConfirmPopup(`Move Supervisor Parcha (Kata Parchi Wt: ${p.challanNo || '—'}, Date: ${p.parchaDate}) to Deleted Parchas tab?`)) return;
     try {
+      let archived = {
+        ...p,
+        deleted: true,
+        deletedAt: new Date().toISOString(),
+        deletedByEmail: user?.email || '',
+        deletedByName: user?.fullName || user?.name || user?.email || '',
+      };
       if (!localMode && !String(p.id || '').startsWith('local-')) {
-        await apiRequest(`/api/company/supervisor-parchas/${p.id}`, { method: 'DELETE' });
+        const resp = await apiRequest(`/api/company/supervisor-parchas/${p.id}`, { method: 'DELETE' });
+        if (resp && resp.id) archived = resp;
       }
       const next = parchas.filter((x) => x.id !== p.id);
+      const nextDel = [archived, ...deletedParchas.filter((x) => x.id !== p.id)];
       setParchas(next);
+      setDeletedParchas(nextDel);
       saveLocalJson(pKey, next);
-      showTopToast('success', 'Supervisor Parcha deleted.');
+      saveLocalJson(dKey, nextDel);
+      showTopToast('success', 'Moved to Deleted Parchas tab.');
     } catch (err) {
       const code = err?.status ? ` (Error ${err.status})` : '';
       showDataPopup('error', 'DATA IS NOT DELETED', `${err?.message || 'Delete failed.'}${code}`);
+    }
+  };
+
+  const handleRestoreParcha = async (p) => {
+    if (!isOwnRecord(p)) {
+      showDataPopup('error', 'PERMISSION DENIED', 'You can only restore your own Supervisor Parcha records.');
+      return;
+    }
+    if (!await showConfirmPopup(`Restore Supervisor Parcha (Kata Parchi Wt: ${p.challanNo || '—'}, Date: ${p.parchaDate}) back to Active Parchas?`)) return;
+    try {
+      let restored = { ...p, deleted: false, deletedAt: null, deletedByEmail: null, deletedByName: null };
+      if (!localMode && !String(p.id || '').startsWith('local-')) {
+        const resp = await apiRequest(`/api/company/supervisor-parchas/${p.id}/restore`, { method: 'POST' });
+        if (resp && resp.id) restored = resp;
+      }
+      const nextDel = deletedParchas.filter((x) => x.id !== p.id);
+      const next = [restored, ...parchas.filter((x) => x.id !== p.id)];
+      setDeletedParchas(nextDel);
+      setParchas(next);
+      saveLocalJson(dKey, nextDel);
+      saveLocalJson(pKey, next);
+      showTopToast('success', 'Supervisor Parcha restored to Active tab!');
+    } catch (err) {
+      const code = err?.status ? ` (Error ${err.status})` : '';
+      showDataPopup('error', 'NOT RESTORED', `${err?.message || 'Restore failed.'}${code}`);
+    }
+  };
+
+  const handlePermanentDelete = async (p) => {
+    if (!isOwnerOrAllAccess) {
+      showDataPopup('error', 'PERMISSION DENIED', 'Only Owner / Admin can permanently delete archived parchas.');
+      return;
+    }
+    if (!await showConfirmPopup(`PERMANENTLY delete Supervisor Parcha (Kata Parchi Wt: ${p.challanNo || '—'}, Date: ${p.parchaDate})? This cannot be undone!`)) return;
+    try {
+      if (!localMode && !String(p.id || '').startsWith('local-')) {
+        await apiRequest(`/api/company/supervisor-parchas/${p.id}/permanent`, { method: 'DELETE' });
+      }
+      const nextDel = deletedParchas.filter((x) => x.id !== p.id);
+      setDeletedParchas(nextDel);
+      saveLocalJson(dKey, nextDel);
+      showTopToast('success', 'Permanently deleted.');
+    } catch (err) {
+      const code = err?.status ? ` (Error ${err.status})` : '';
+      showDataPopup('error', 'NOT DELETED', `${err?.message || 'Permanent delete failed.'}${code}`);
     }
   };
 
@@ -1310,19 +1482,29 @@ export default function SupervisorParchaView({
     }
   };
 
-  const filteredParchas = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (parchas || []).filter((p) => {
-      if (filterSupervisor !== 'ALL' && String(p.supervisorName || '').toUpperCase() !== filterSupervisor) return false;
-      if (filterType !== 'ALL' && String(p.movementType || '').toUpperCase() !== filterType) return false;
-      if (onlyDamageShort && !p.hasDamageOrShort) return false;
+  const filterParchaRows = (rows, qRaw, supFilter, typeFilter, dmgOnly) => {
+    const q = String(qRaw || '').trim().toLowerCase();
+    return (rows || []).filter((p) => {
+      if (supFilter !== 'ALL' && String(p.supervisorName || '').toUpperCase() !== supFilter) return false;
+      if (typeFilter !== 'ALL' && String(p.movementType || '').toUpperCase() !== typeFilter) return false;
+      if (dmgOnly && !p.hasDamageOrShort) return false;
       if (!q) return true;
       const itemsText = (p.items || []).map((i) => `${i.description} ${i.remarks} ${i.condition}`).join(' ');
-      return `${p.parchaDate} ${p.partyName} ${p.challanNo} ${p.driverName} ${p.vehicleNo} ${p.supervisorName} ${itemsText}`
+      return `${p.parchaDate} ${p.partyName} ${p.challanNo} ${p.driverName} ${p.vehicleNo} ${p.supervisorName} ${p.deletedByName || ''} ${itemsText}`
         .toLowerCase()
         .includes(q);
     });
-  }, [parchas, search, filterSupervisor, filterType, onlyDamageShort]);
+  };
+
+  const filteredParchas = useMemo(
+    () => filterParchaRows(parchas, search, filterSupervisor, filterType, onlyDamageShort),
+    [parchas, search, filterSupervisor, filterType, onlyDamageShort]
+  );
+
+  const filteredDeletedParchas = useMemo(
+    () => filterParchaRows(deletedParchas, search, filterSupervisor, filterType, onlyDamageShort),
+    [deletedParchas, search, filterSupervisor, filterType, onlyDamageShort]
+  );
 
   return (
     <div className="space-y-4">
@@ -1420,6 +1602,40 @@ export default function SupervisorParchaView({
         </div>
       )}
 
+      {/* Active / Deleted Parchas Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setViewTab('ACTIVE')}
+          className={`px-4 py-2 rounded-t-[6px] text-xs font-extrabold uppercase cursor-pointer inline-flex items-center gap-1.5 transition ${
+            viewTab === 'ACTIVE'
+              ? 'bg-[#01276B] text-white shadow'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          <ClipboardList size={14} />
+          Active Parchas ({parchas.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewTab('DELETED')}
+          className={`px-4 py-2 rounded-t-[6px] text-xs font-extrabold uppercase cursor-pointer inline-flex items-center gap-1.5 transition ${
+            viewTab === 'DELETED'
+              ? 'bg-red-700 text-white shadow'
+              : 'bg-red-50 text-red-700 hover:bg-red-100 border border-red-200'
+          }`}
+        >
+          <Trash2 size={14} />
+          Deleted Parchas ({deletedParchas.length})
+        </button>
+        {isLockedSupervisor && (
+          <span className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+            <Lock size={12} />
+            Auto-Assigned Supervisor: {assignedSupName}
+          </span>
+        )}
+      </div>
+
       {/* Filter Bar */}
       <div className="bg-white border border-slate-200 rounded-lg p-3 flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[220px]">
@@ -1428,7 +1644,7 @@ export default function SupervisorParchaView({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search party, challan, driver, vehicle, item..."
+            placeholder="Search party, Kata Parchi Wt, driver, vehicle, item..."
             className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded text-xs bg-white"
           />
         </div>
@@ -1467,148 +1683,251 @@ export default function SupervisorParchaView({
         </button>
       </div>
 
-      {/* Saved Parcha Register */}
+      {/* Saved / Deleted Parcha Register */}
       <div className="bg-white rounded-[4px] border border-[#e0e0e0] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="h-[44px] bg-[#01276B] text-white text-[12px] font-bold uppercase">
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Type</th>
-                <th className="px-3 py-2">Challan No</th>
-                <th className="px-3 py-2">Party Name</th>
-                <th className="px-3 py-2">Supervisor</th>
-                <th className="px-3 py-2">Driver / Vehicle</th>
-                <th className="px-3 py-2 text-right">Total Qty</th>
-                <th className="px-3 py-2 text-center">Kata Parchi</th>
-                <th className="px-3 py-2 text-center">Condition / Photos</th>
-                <th className="px-3 py-2 text-center">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={10} className="py-10 text-center text-sm text-slate-500">
-                    Loading Supervisor Parchas...
-                  </td>
+          {viewTab === 'ACTIVE' ? (
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="h-[44px] bg-[#01276B] text-white text-[12px] font-bold uppercase">
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Type</th>
+                  <th className="px-3 py-2">Kata Parchi Wt</th>
+                  <th className="px-3 py-2">Party Name</th>
+                  <th className="px-3 py-2">Supervisor</th>
+                  <th className="px-3 py-2">Driver / Vehicle</th>
+                  <th className="px-3 py-2 text-right">Total Qty</th>
+                  <th className="px-3 py-2 text-center">Kata Parchi</th>
+                  <th className="px-3 py-2 text-center">Condition / Photos</th>
+                  <th className="px-3 py-2 text-center">Actions</th>
                 </tr>
-              ) : filteredParchas.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="py-12 text-center text-sm text-slate-500">
-                    No Supervisor Parcha entries found. Click <strong>New Supervisor Parcha</strong> to fill one.
-                  </td>
-                </tr>
-              ) : (
-                filteredParchas.map((p) => {
-                  const photoCount = (p.items || []).filter((i) => i?.imageDataUrl?.startsWith('data:image/')).length;
-                  const hasKataPhoto = String(p.kataParchiImageDataUrl || '').startsWith('data:image/');
-                  return (
-                    <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50 text-xs">
-                      <td className="px-3 py-2.5 whitespace-nowrap font-semibold">{p.parchaDate}</td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-                            p.movementType === 'UNLOADING'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-blue-100 text-blue-800'
-                          }`}
-                        >
-                          {p.movementType}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 font-mono font-bold text-[#01276B]">{p.challanNo || '—'}</td>
-                      <td className="px-3 py-2.5 font-bold text-slate-800">{p.partyName || '—'}</td>
-                      <td className="px-3 py-2.5 font-bold text-indigo-800">{p.supervisorName || '—'}</td>
-                      <td className="px-3 py-2.5 text-[11px]">
-                        <div>{p.driverName || '—'} {p.driverMobile ? `(${p.driverMobile})` : ''}</div>
-                        <div className="font-mono text-slate-500">{p.vehicleNo || '—'}</div>
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-bold">{p.totalQuantity || 0} PCS</td>
-                      <td className="px-3 py-2.5 text-center">
-                        {hasKataPhoto ? (
-                          <button
-                            type="button"
-                            title="View Vehicle Kata Parchi Photo"
-                            onClick={() => setViewingParcha(p)}
-                            className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer"
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr>
+                    <td colSpan={10} className="py-10 text-center text-sm text-slate-500">
+                      Loading Supervisor Parchas...
+                    </td>
+                  </tr>
+                ) : filteredParchas.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="py-12 text-center text-sm text-slate-500">
+                      No Supervisor Parcha entries found. Click <strong>New Supervisor Parcha</strong> to fill one.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredParchas.map((p) => {
+                    const photoCount = (p.items || []).filter((i) => i?.imageDataUrl?.startsWith('data:image/')).length;
+                    const hasKataPhoto = String(p.kataParchiImageDataUrl || '').startsWith('data:image/');
+                    const ownRecord = isOwnRecord(p);
+                    return (
+                      <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50 text-xs">
+                        <td className="px-3 py-2.5 whitespace-nowrap font-semibold">{p.parchaDate}</td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                              p.movementType === 'UNLOADING'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-blue-100 text-blue-800'
+                            }`}
                           >
-                            <img
-                              src={p.kataParchiImageDataUrl}
-                              alt="Kata Parchi"
-                              className="w-7 h-7 object-cover rounded border border-emerald-300"
-                            />
-                            <span className="text-[10px] font-bold text-emerald-800">Attached</span>
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 font-semibold">—</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-center">
-                        {p.hasDamageOrShort ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-bold text-[10px]">
-                            <AlertTriangle size={11} />
-                            DMG/SHORT {photoCount > 0 ? `(${photoCount} photo)` : ''}
+                            {p.movementType}
                           </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">
-                            OK {photoCount > 0 ? `(${photoCount} photo)` : ''}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            title="View Details & Photos"
-                            onClick={() => setViewingParcha(p)}
-                            className="p-1.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
-                          >
-                            <Eye size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            title="Download Excel (exact Skywinn format)"
-                            onClick={() => exportSupervisorParchaExcel(p, canDownloadImage)}
-                            className="px-2 py-1 rounded bg-[#15803d] hover:bg-[#166534] text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-0.5"
-                          >
-                            <FileSpreadsheet size={11} /> xl
-                          </button>
-                          <button
-                            type="button"
-                            title="Print / Save PDF"
-                            onClick={() => printSupervisorParchaPdf(p, true)}
-                            className="px-2 py-1 rounded bg-[#01276B] hover:bg-[#021e54] text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-0.5"
-                          >
-                            <Printer size={11} /> PDF
-                          </button>
-                          {canEdit && (
+                        </td>
+                        <td className="px-3 py-2.5 font-mono font-bold text-[#01276B]">{p.challanNo || '—'}</td>
+                        <td className="px-3 py-2.5 font-bold text-slate-800">{p.partyName || '—'}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-bold text-indigo-800">{p.supervisorName || '—'}</div>
+                          {p.createdByEmail && (
+                            <div className="text-[10px] text-slate-400 truncate max-w-[140px]" title={p.createdByEmail}>
+                              {p.createdByEmail}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-[11px]">
+                          <div>{p.driverName || '—'} {p.driverMobile ? `(${p.driverMobile})` : ''}</div>
+                          <div className="font-mono text-slate-500">{p.vehicleNo || '—'}</div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-bold">{p.totalQuantity || 0} PCS</td>
+                        <td className="px-3 py-2.5 text-center">
+                          {hasKataPhoto ? (
                             <button
                               type="button"
-                              title="Edit Slip"
-                              onClick={() => openEditSlip(p)}
-                              className="p-1.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
+                              title="View Vehicle Kata Parchi Photo"
+                              onClick={() => setViewingParcha(p)}
+                              className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 cursor-pointer"
                             >
-                              <Edit3 size={13} />
+                              <img
+                                src={p.kataParchiImageDataUrl}
+                                alt="Kata Parchi"
+                                className="w-7 h-7 object-cover rounded border border-emerald-300"
+                              />
+                              <span className="text-[10px] font-bold text-emerald-800">Attached</span>
                             </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 font-semibold">—</span>
                           )}
-                          {canDelete && (
+                        </td>
+                        <td className="px-3 py-2.5 text-center">
+                          {p.hasDamageOrShort ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-bold text-[10px]">
+                              <AlertTriangle size={11} />
+                              DMG/SHORT {photoCount > 0 ? `(${photoCount} photo)` : ''}
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">
+                              OK {photoCount > 0 ? `(${photoCount} photo)` : ''}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center justify-center gap-1">
                             <button
                               type="button"
-                              title="Delete Slip"
-                              onClick={() => handleDeleteParcha(p)}
-                              className="p-1.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
+                              title="View Details & Photos"
+                              onClick={() => setViewingParcha(p)}
+                              className="p-1.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
                             >
-                              <Trash2 size={13} />
+                              <Eye size={13} />
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                            <button
+                              type="button"
+                              title="Download Excel (exact Skywinn format)"
+                              onClick={() => exportSupervisorParchaExcel(p, canDownloadImage)}
+                              className="px-2 py-1 rounded bg-[#15803d] hover:bg-[#166534] text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-0.5"
+                            >
+                              <FileSpreadsheet size={11} /> xl
+                            </button>
+                            <button
+                              type="button"
+                              title="Print / Save PDF"
+                              onClick={() => printSupervisorParchaPdf(p, true)}
+                              className="px-2 py-1 rounded bg-[#01276B] hover:bg-[#021e54] text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-0.5"
+                            >
+                              <Printer size={11} /> PDF
+                            </button>
+                            {canEdit && ownRecord && (
+                              <button
+                                type="button"
+                                title="Edit Slip"
+                                onClick={() => openEditSlip(p)}
+                                className="p-1.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
+                              >
+                                <Edit3 size={13} />
+                              </button>
+                            )}
+                            {canDelete && ownRecord && (
+                              <button
+                                type="button"
+                                title="Move to Deleted Parchas"
+                                onClick={() => handleDeleteParcha(p)}
+                                className="p-1.5 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                            {!ownRecord && (
+                              <span
+                                title="Only the supervisor who created this record (or Owner) can edit/delete it"
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9px] font-bold uppercase"
+                              >
+                                <Lock size={10} /> View Only
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="h-[44px] bg-red-800 text-white text-[12px] font-bold uppercase">
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Type</th>
+                  <th className="px-3 py-2">Kata Parchi Wt</th>
+                  <th className="px-3 py-2">Party Name</th>
+                  <th className="px-3 py-2">Supervisor</th>
+                  <th className="px-3 py-2">Driver / Vehicle</th>
+                  <th className="px-3 py-2 text-right">Total Qty</th>
+                  <th className="px-3 py-2">Deleted By / Time</th>
+                  <th className="px-3 py-2 text-center">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredDeletedParchas.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-12 text-center text-sm text-slate-500">
+                      Deleted Parchas tab is empty. Deleted Supervisor Parchas are archived here safely.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredDeletedParchas.map((p) => {
+                    const ownRecord = isOwnRecord(p);
+                    return (
+                      <tr key={p.id} className="border-b border-red-100 bg-red-50/20 hover:bg-red-50/60 text-xs">
+                        <td className="px-3 py-2.5 whitespace-nowrap font-semibold">{p.parchaDate}</td>
+                        <td className="px-3 py-2.5">
+                          <span className="px-2 py-0.5 rounded font-bold text-[10px] bg-slate-200 text-slate-800">
+                            {p.movementType}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono font-bold text-red-900">{p.challanNo || '—'}</td>
+                        <td className="px-3 py-2.5 font-bold text-slate-800">{p.partyName || '—'}</td>
+                        <td className="px-3 py-2.5 font-bold text-indigo-800">{p.supervisorName || '—'}</td>
+                        <td className="px-3 py-2.5 text-[11px]">
+                          <div>{p.driverName || '—'} {p.driverMobile ? `(${p.driverMobile})` : ''}</div>
+                          <div className="font-mono text-slate-500">{p.vehicleNo || '—'}</div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-bold">{p.totalQuantity || 0} PCS</td>
+                        <td className="px-3 py-2.5 text-[11px]">
+                          <div className="font-bold text-red-800">{p.deletedByName || p.deletedByEmail || '—'}</div>
+                          <div className="text-slate-500">
+                            {p.deletedAt ? new Date(p.deletedAt).toLocaleString('en-IN') : '—'}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              title="View Deleted Slip"
+                              onClick={() => setViewingParcha(p)}
+                              className="p-1.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                            >
+                              <Eye size={13} />
+                            </button>
+                            {ownRecord && (
+                              <button
+                                type="button"
+                                title="Restore back to Active Parchas"
+                                onClick={() => handleRestoreParcha(p)}
+                                className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <RotateCcw size={11} /> Restore
+                              </button>
+                            )}
+                            {isOwnerOrAllAccess && (
+                              <button
+                                type="button"
+                                title="Permanently Delete (Owner Only)"
+                                onClick={() => handlePermanentDelete(p)}
+                                className="px-2 py-1 rounded bg-red-700 hover:bg-red-800 text-white text-[10px] font-bold cursor-pointer inline-flex items-center gap-1"
+                              >
+                                <Trash2 size={11} /> Delete Forever
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
 
@@ -1683,13 +2002,13 @@ export default function SupervisorParchaView({
                 </div>
                 <div className="flex border-b border-slate-300">
                   <div className="w-44 bg-slate-100 font-bold p-2 flex items-center border-r border-slate-300">
-                    CHALLAN NO.
+                    KATA PARCHI WT
                   </div>
                   <input
                     type="text"
                     value={challanNo}
                     onChange={(e) => setChallanNo(e.target.value)}
-                    placeholder="e.g. IH-061"
+                    placeholder="e.g. 14250 KG"
                     className="flex-1 p-2 font-mono font-bold focus:outline-none"
                   />
                 </div>
@@ -1742,22 +2061,36 @@ export default function SupervisorParchaView({
                     className="flex-1 p-2 font-semibold focus:outline-none"
                   />
                 </div>
-                <div className="flex">
-                  <div className="w-44 bg-slate-100 font-bold p-2 flex items-center border-r border-slate-300">
-                    SUPERVISOR NAME *
+                <div className="flex flex-col">
+                  <div className="flex flex-1">
+                    <div className="w-44 bg-slate-100 font-bold p-2 flex items-center border-r border-slate-300">
+                      SUPERVISOR NAME *
+                    </div>
+                    <select
+                      required
+                      disabled={isLockedSupervisor}
+                      value={isLockedSupervisor ? assignedSupName : supervisorName}
+                      onChange={(e) => setSupervisorName(e.target.value)}
+                      className={`flex-1 p-2 font-bold text-[#01276B] focus:outline-none ${
+                        isLockedSupervisor ? 'bg-amber-50 cursor-not-allowed opacity-90' : 'bg-white'
+                      }`}
+                    >
+                      {assignedSupName && !supervisors.some((s) => String(s.name).toUpperCase() === assignedSupName) && (
+                        <option value={assignedSupName}>{assignedSupName}</option>
+                      )}
+                      {supervisors.map((s) => (
+                        <option key={s.id} value={s.name}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <select
-                    required
-                    value={supervisorName}
-                    onChange={(e) => setSupervisorName(e.target.value)}
-                    className="flex-1 p-2 font-bold text-[#01276B] bg-white focus:outline-none"
-                  >
-                    {supervisors.map((s) => (
-                      <option key={s.id} value={s.name}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
+                  {isLockedSupervisor && (
+                    <div className="px-2 py-1 bg-amber-50 border-t border-amber-200 text-[10px] font-bold text-amber-800 flex items-center gap-1">
+                      <Lock size={11} />
+                      Locked to your account: {assignedSupName}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1852,6 +2185,104 @@ export default function SupervisorParchaView({
                 If any item is marked <strong>DAMAGE</strong> or <strong>SHORT</strong> (or mentions damage/short/broken/missing in name/remarks), uploading an item <strong>PHOTO</strong> is <strong>MANDATORY</strong>. (Vehicle Kata Parchi photo is optional.)
               </div>
 
+              {/* Read-Only Stock Sheet Item Search Picker (100% Isolated from Stock) */}
+              <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-extrabold text-[#01276B] uppercase flex items-center gap-1.5">
+                    <Search size={13} />
+                    Search Stock Sheet Item (Name / No. / Size)
+                    {activeSearchRow !== null && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#01276B] text-white text-[10px]">
+                        Filling Row #{activeSearchRow + 1}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5">
+                    Read-only lookup from Stock Sheet — Supervisor Parcha is 100% isolated from Godown Stock
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={itemSearchQuery}
+                      onChange={(e) => setItemSearchQuery(e.target.value)}
+                      placeholder="Type item name, item no. (e.g. 24), or size to auto-fill..."
+                      className="w-full pl-8 pr-8 py-1.5 bg-white border border-blue-300 rounded text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#01276B]/30"
+                    />
+                    {itemSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setItemSearchQuery('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+                  {activeSearchRow !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveSearchRow(null)}
+                      className="px-2.5 py-1.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 cursor-pointer"
+                    >
+                      Auto Next Empty Row
+                    </button>
+                  )}
+                </div>
+                {(itemSearchQuery.trim() !== '' || activeSearchRow !== null) && (
+                  <div className="max-h-40 overflow-y-auto bg-white border border-blue-200 rounded divide-y divide-slate-100">
+                    {matchedStockItems.length === 0 ? (
+                      <div className="px-3 py-2 text-[11px] text-slate-500">
+                        No matching items found in Stock Sheet ({stockCatalog.length} total items).
+                      </div>
+                    ) : (
+                      matchedStockItems.map((it) => (
+                        <button
+                          key={`${it.srNo}-${it.id}-${it.itemName}`}
+                          type="button"
+                          onClick={() => {
+                            const targetIdx = activeSearchRow !== null
+                              ? activeSearchRow
+                              : items.findIndex((r) => !String(r.description || '').trim());
+                            const label = it.itemSize && !it.itemName.includes(it.itemSize)
+                              ? `${it.itemName} (${it.itemSize})`
+                              : it.itemName;
+                            if (targetIdx >= 0) {
+                              updateRow(targetIdx, { description: label });
+                              showTopToast('success', `Row #${targetIdx + 1} filled: ${label}`);
+                            } else {
+                              setItems((prev) => [
+                                ...prev,
+                                { ...makeEmptyRow(prev.length + 1), description: label },
+                              ]);
+                              showTopToast('success', `Added new row: ${label}`);
+                            }
+                            setItemSearchQuery('');
+                            setActiveSearchRow(null);
+                          }}
+                          className="w-full px-3 py-1.5 text-left hover:bg-blue-50 flex items-center justify-between gap-2 text-xs cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold">
+                              #{it.srNo}
+                            </span>
+                            <span className="font-bold text-[#01276B] truncate">{it.itemName}</span>
+                            {it.itemSize && (
+                              <span className="text-[10px] font-semibold text-slate-500">({it.itemSize})</span>
+                            )}
+                          </div>
+                          <span className="text-[10px] font-bold text-emerald-700 whitespace-nowrap">
+                            {it.category || 'STOCK'} · Click to fill
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Exact 20-Row Excel Table + Photo Upload Column */}
               <datalist id="sp-inv-list">
                 {inventoryNames.map((n) => (
@@ -1864,7 +2295,7 @@ export default function SupervisorParchaView({
                   <thead>
                     <tr className="bg-[#01276B] text-white font-bold uppercase text-[10.5px]">
                       <th className="border border-slate-500 px-2 py-2 w-12">S.NO</th>
-                      <th className="border border-slate-500 px-2 py-2 text-left min-w-[200px]">MATERIAL DESCRIPTION</th>
+                      <th className="border border-slate-500 px-2 py-2 text-left min-w-[220px]">MATERIAL DESCRIPTION</th>
                       <th className="border border-slate-500 px-2 py-2 w-20">QTY</th>
                       <th className="border border-slate-500 px-2 py-2 w-24">UNIT</th>
                       <th className="border border-slate-500 px-2 py-2 w-28">CONDITION (OK/DMG)</th>
@@ -1876,20 +2307,47 @@ export default function SupervisorParchaView({
                     {items.map((row, idx) => {
                       const needsPhoto = isDamageOrShortItem(row);
                       const hasPhoto = Boolean(row.imageDataUrl);
+                      const isTargetRow = activeSearchRow === idx;
                       return (
-                        <tr key={idx} className={needsPhoto ? (hasPhoto ? 'bg-amber-50' : 'bg-red-50') : ''}>
+                        <tr
+                          key={idx}
+                          className={
+                            isTargetRow
+                              ? 'bg-blue-50 ring-1 ring-inset ring-[#01276B]'
+                              : needsPhoto
+                                ? (hasPhoto ? 'bg-amber-50' : 'bg-red-50')
+                                : ''
+                          }
+                        >
                           <td className="border border-slate-300 px-2 py-1 text-center font-bold text-slate-600">
                             {idx + 1}
                           </td>
                           <td className="border border-slate-300 p-1">
-                            <input
-                              type="text"
-                              list="sp-inv-list"
-                              value={row.description}
-                              onChange={(e) => updateRow(idx, { description: e.target.value.toUpperCase() })}
-                              placeholder="Item name..."
-                              className="w-full px-1.5 py-1 bg-transparent uppercase font-semibold focus:outline-none focus:bg-white"
-                            />
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                list="sp-inv-list"
+                                value={row.description}
+                                onChange={(e) => updateRow(idx, { description: e.target.value.toUpperCase() })}
+                                placeholder="Item name..."
+                                className="w-full px-1.5 py-1 bg-transparent uppercase font-semibold focus:outline-none focus:bg-white"
+                              />
+                              <button
+                                type="button"
+                                title={`Search Stock Sheet for Row #${idx + 1}`}
+                                onClick={() => {
+                                  setActiveSearchRow(idx);
+                                  setItemSearchQuery('');
+                                }}
+                                className={`p-1 rounded border cursor-pointer shrink-0 ${
+                                  isTargetRow
+                                    ? 'bg-[#01276B] text-white border-[#01276B]'
+                                    : 'bg-blue-50 text-[#01276B] border-blue-200 hover:bg-blue-100'
+                                }`}
+                              >
+                                <Search size={11} />
+                              </button>
+                            </div>
                           </td>
                           <td className="border border-slate-300 p-1">
                             <input
@@ -2091,10 +2549,10 @@ export default function SupervisorParchaView({
       {viewingParcha && (
         <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="bg-[#01276B] text-white px-5 py-3 flex items-center justify-between">
+            <div className={`${viewingParcha.deleted ? 'bg-red-800' : 'bg-[#01276B]'} text-white px-5 py-3 flex items-center justify-between`}>
               <div>
                 <h3 className="font-bold text-sm uppercase">
-                  Supervisor Parcha — {viewingParcha.challanNo || 'Slip'} ({viewingParcha.parchaDate})
+                  {viewingParcha.deleted ? '[DELETED] ' : ''}Supervisor Parcha — Kata Parchi Wt: {viewingParcha.challanNo || '—'} ({viewingParcha.parchaDate})
                 </h3>
                 <p className="text-[11px] text-blue-200">
                   {viewingParcha.partyName || '—'} | Supervisor: {viewingParcha.supervisorName || '—'} | {viewingParcha.movementType}
@@ -2105,6 +2563,28 @@ export default function SupervisorParchaView({
               </button>
             </div>
             <div className="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+              {viewingParcha.deleted && (
+                <div className="bg-red-50 border border-red-300 text-red-900 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                  <span>
+                    Archived in Deleted Parchas by {viewingParcha.deletedByName || viewingParcha.deletedByEmail || 'Unknown'}
+                    {viewingParcha.deletedAt ? ` on ${new Date(viewingParcha.deletedAt).toLocaleString('en-IN')}` : ''}.
+                  </span>
+                  {isOwnRecord(viewingParcha) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = viewingParcha;
+                        setViewingParcha(null);
+                        handleRestoreParcha(target);
+                      }}
+                      className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw size={11} /> Restore to Active
+                    </button>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 border border-slate-200 rounded p-3">
                 <div><span className="text-slate-500 font-bold block">Driver Name</span>{viewingParcha.driverName || '—'}</div>
                 <div><span className="text-slate-500 font-bold block">Driver Mobile</span>{viewingParcha.driverMobile || '—'}</div>
@@ -2152,15 +2632,15 @@ export default function SupervisorParchaView({
                       </span>
                     )}
                   </div>
-                  <div className="border border-emerald-200 rounded-lg p-3 bg-emerald-50/40 space-y-2 max-w-md">
+                  <div className="border-2 border-emerald-300 rounded-lg p-3 bg-emerald-50/40 space-y-2.5 max-w-3xl">
                     <img
                       src={viewingParcha.kataParchiImageDataUrl}
                       alt="Vehicle Kata Parchi"
-                      className="w-full h-56 object-contain bg-white rounded border border-slate-200"
+                      className="w-full max-h-[460px] object-contain bg-white rounded border border-slate-200"
                     />
                     <div className="text-[11px]">
                       <div className="font-bold text-slate-900">
-                        Vehicle: {viewingParcha.vehicleNo || '—'} | Challan: {viewingParcha.challanNo || '—'}
+                        Vehicle: {viewingParcha.vehicleNo || '—'} | Kata Parchi Wt: {viewingParcha.challanNo || '—'}
                       </div>
                       <div className="text-slate-600">
                         Date: {viewingParcha.parchaDate || '—'} | Driver: {viewingParcha.driverName || '—'}
@@ -2180,14 +2660,14 @@ export default function SupervisorParchaView({
                           onClick={async () => {
                             try {
                               await downloadKataParchiWithDetailsCard(viewingParcha);
-                              showTopToast('success', 'Kata Parchi + full details card downloaded!');
+                              showTopToast('success', 'Full-size Kata Parchi + details card downloaded!');
                             } catch (err) {
                               showTopToast('error', err?.message || 'Download failed.');
                             }
                           }}
                           className="px-2.5 py-1.5 rounded bg-[#15803d] hover:bg-[#166534] text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <Download size={12} /> Kata Parchi + Full Details (PNG)
+                          <Download size={12} /> Kata Parchi + Full Size Details (PNG)
                         </button>
                       </div>
                     )}

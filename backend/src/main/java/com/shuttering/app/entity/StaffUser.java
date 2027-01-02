@@ -37,6 +37,9 @@ public class StaffUser {
     @Column(length = 2000)
     private String restrictedPermissionsJson;
 
+    @Column(length = 120)
+    private String assignedSupervisorName;
+
     @Column(nullable = false)
     @Builder.Default
     private boolean active = true;
