@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { exportBrandedPdf, exportPartiesExcel, exportPartiesPdf } from '../../utils/exportUtils';
 import {
+  AlertTriangle,
   ArrowLeft,
+  Bell,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -18,6 +20,17 @@ import {
   Table2,
   Trash2,
 } from 'lucide-react';
+import {
+  buildPartyExpiryAlerts,
+  describeExpiryDays,
+  formatInrAmount,
+  formatIsoDateDisplay,
+  formatTons,
+  getDaysUntilIsoDate,
+  getTotalWorkOrderTons,
+  normalizeYesNoFlag,
+  parsePartyWorkOrders,
+} from '../../utils/partyDetailsHelper';
 
 const DEFAULT_QUOTATION_MESSAGE =
   'Enclosed is our most competitive quotation for load-tested scaffolding components on hire. Transparent rates + GST, guaranteed availability, and pre-dispatch quality verification. Kindly confirm tenure and quantities so we can block the material.';
@@ -605,11 +618,14 @@ export function PartiesView({
   onTogglePartyStatus,
   onAddSiteForParty,
 }) {
+  const [viewTab, setViewTab] = useState('LIST'); // LIST | EXPIRY_ALERTS
+  const [alertFilter, setAlertFilter] = useState('ALL'); // ALL | EXPIRED | EXPIRING_SOON | WORK_ORDER | SECURITY_CHEQUE
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | ACTIVE | INACTIVE | INTERNAL_BRANCH
   const [rowsPerPage, setRowsPerPage] = useState(50);
   const [page, setPage] = useState(0);
   const [expandedPartyIds, setExpandedPartyIds] = useState({});
+  const [expandedWoIds, setExpandedWoIds] = useState({});
 
   const sitesByParty = useMemo(() => {
     const byId = new Map();
@@ -648,14 +664,42 @@ export function PartiesView({
     let active = 0;
     let inactive = 0;
     let internalBranch = 0;
+    let totalTons = 0;
     parties.forEach((p) => {
       const st = resolvePartyStatusValue(p);
       if (st === 'INTERNAL_BRANCH') internalBranch += 1;
       else if (st === 'INACTIVE') inactive += 1;
       else active += 1;
+      totalTons += getTotalWorkOrderTons(p);
     });
-    return { total, active, inactive, internalBranch };
+    return { total, active, inactive, internalBranch, totalTons: Math.round(totalTons * 1000) / 1000 };
   }, [parties]);
+
+  const expiryAlerts = useMemo(() => buildPartyExpiryAlerts(parties, 30), [parties]);
+  const expiredCount = useMemo(
+    () => expiryAlerts.filter((a) => a.severity === 'EXPIRED').length,
+    [expiryAlerts]
+  );
+  const soonCount = useMemo(
+    () => expiryAlerts.filter((a) => a.severity === 'EXPIRING_SOON').length,
+    [expiryAlerts]
+  );
+
+  const filteredAlerts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return expiryAlerts.filter((a) => {
+      if (alertFilter === 'EXPIRED' && a.severity !== 'EXPIRED') return false;
+      if (alertFilter === 'EXPIRING_SOON' && a.severity !== 'EXPIRING_SOON') return false;
+      if (alertFilter === 'WORK_ORDER' && a.kind !== 'WORK_ORDER') return false;
+      if (alertFilter === 'SECURITY_CHEQUE' && a.kind !== 'SECURITY_CHEQUE') return false;
+      if (!q) return true;
+      return (
+        String(a.partyName || '').toLowerCase().includes(q) ||
+        String(a.label || '').toLowerCase().includes(q) ||
+        String(a.expiryDate || '').includes(q)
+      );
+    });
+  }, [expiryAlerts, alertFilter, search]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -665,11 +709,13 @@ export function PartiesView({
       if (!q) return true;
       const partySites = sitesByParty(p);
       const siteText = partySites.map((s) => `${s.siteName || ''} ${s.addressLine2 || ''}`).join(' ').toLowerCase();
+      const woText = parsePartyWorkOrders(p).map((w) => `${w.woNo} ${w.startDate} ${w.expiryDate} ${w.tons}`).join(' ').toLowerCase();
       return (
         String(p.name || '').toLowerCase().includes(q) ||
         (p.gstin || '').toLowerCase().includes(q) ||
         (p.billingAddress || p.address || '').toLowerCase().includes(q) ||
-        siteText.includes(q)
+        siteText.includes(q) ||
+        woText.includes(q)
       );
     });
   }, [parties, search, statusFilter, sitesByParty]);
@@ -678,6 +724,10 @@ export function PartiesView({
 
   const toggleExpand = (id) => {
     setExpandedPartyIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleExpandWo = (id) => {
+    setExpandedWoIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   return (
@@ -702,6 +752,8 @@ export function PartiesView({
               <span className="text-rose-700">{counts.inactive} Inactive</span>
               <span className="text-slate-300">&bull;</span>
               <span className="text-indigo-700">{counts.internalBranch} Internal Branch</span>
+              <span className="text-slate-300">&bull;</span>
+              <span className="text-[#01276B]">{formatTons(counts.totalTons)} MT Total Orders</span>
             </div>
           </div>
         </div>
@@ -762,6 +814,170 @@ export function PartiesView({
         </div>
       </div>
 
+      {/* Prominent Expiry Alert Message Box */}
+      {expiredCount > 0 && (
+        <div className="bg-red-50 border border-red-300 rounded-md px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-red-800">
+            <AlertTriangle size={18} className="text-red-600 shrink-0 mt-0.5" />
+            <div>
+              <div className="text-sm font-extrabold">
+                {expiredCount} Expired Work Order{expiredCount === 1 ? '' : 's'} / Security Cheque{expiredCount === 1 ? '' : 's'} Alert!
+              </div>
+              <div className="text-xs text-red-700 mt-0.5">
+                {expiryAlerts
+                  .filter((a) => a.severity === 'EXPIRED')
+                  .slice(0, 3)
+                  .map((a) => `${a.partyName} — ${a.label} (${formatIsoDateDisplay(a.expiryDate)}, ${a.statusText})`)
+                  .join('  •  ')}
+                {expiredCount > 3 ? `  •  +${expiredCount - 3} more` : ''}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setViewTab('EXPIRY_ALERTS')}
+            className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer shrink-0"
+          >
+            Open Expiry Alerts Box
+          </button>
+        </div>
+      )}
+
+      {/* Main Parties Tab Bar: Parties List | Expiry Alerts Box */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+        <button
+          type="button"
+          onClick={() => setViewTab('LIST')}
+          className={`px-4 py-2 rounded-md text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+            viewTab === 'LIST'
+              ? 'bg-[#01276B] text-white shadow-xs'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          Parties List ({counts.total})
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewTab('EXPIRY_ALERTS')}
+          className={`px-4 py-2 rounded-md text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+            viewTab === 'EXPIRY_ALERTS'
+              ? 'bg-red-600 text-white shadow-xs'
+              : expiredCount > 0
+              ? 'bg-red-50 border border-red-300 text-red-700 hover:bg-red-100'
+              : soonCount > 0
+              ? 'bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <Bell size={14} />
+          Expiry Alerts Box ({expiryAlerts.length})
+          {expiredCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-white text-red-700 text-[10px] font-extrabold leading-none">
+              {expiredCount} Expired
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* ============================ TAB: EXPIRY ALERTS BOX ============================ */}
+      {viewTab === 'EXPIRY_ALERTS' ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'ALL', label: `All Alerts (${expiryAlerts.length})`, activeCls: 'bg-[#0b2c59] text-white' },
+              { id: 'EXPIRED', label: `Expired (${expiredCount})`, activeCls: 'bg-red-600 text-white' },
+              { id: 'EXPIRING_SOON', label: `Expiring Soon ≤30d (${soonCount})`, activeCls: 'bg-amber-600 text-white' },
+              { id: 'WORK_ORDER', label: 'Work Orders', activeCls: 'bg-indigo-600 text-white' },
+              { id: 'SECURITY_CHEQUE', label: 'Security Cheques', activeCls: 'bg-teal-600 text-white' },
+            ].map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setAlertFilter(chip.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                  alertFilter === chip.id
+                    ? chip.activeCls
+                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-white rounded-[4px] border border-black/8 overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="h-[48px] bg-[#314d67] text-white text-[12px] font-semibold">
+                    <th className="px-3 py-2 border-r border-[#cccccc]/40 text-center w-[64px]">SR. NO.</th>
+                    <th className="px-4 py-2 border-r border-[#cccccc]/40">Party Name</th>
+                    <th className="px-4 py-2 border-r border-[#cccccc]/40">Expired Item</th>
+                    <th className="px-3 py-2 border-r border-[#cccccc]/40 text-center">Start Date</th>
+                    <th className="px-3 py-2 border-r border-[#cccccc]/40 text-center">Expiry Date</th>
+                    <th className="px-3 py-2 border-r border-[#cccccc]/40 text-center">Order Tons</th>
+                    <th className="px-4 py-2 border-r border-[#cccccc]/40 text-center">Expiry Status / When</th>
+                    {onEditParty && <th className="px-4 py-2 text-right">Action</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-xs text-[#223354]">
+                  {filteredAlerts.length > 0 ? (
+                    filteredAlerts.map((a, idx) => (
+                      <tr
+                        key={a.id}
+                        className={a.severity === 'EXPIRED' ? 'bg-red-50/60 hover:bg-red-50' : 'bg-amber-50/40 hover:bg-amber-50/70'}
+                      >
+                        <td className="px-3 py-3 text-center font-mono font-bold">{idx + 1}</td>
+                        <td className="px-4 py-3 font-bold text-sm">{a.partyName}</td>
+                        <td className="px-4 py-3 font-semibold">{a.label}</td>
+                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                          {a.startDate ? formatIsoDateDisplay(a.startDate) : '—'}
+                        </td>
+                        <td className="px-3 py-3 text-center font-bold whitespace-nowrap">
+                          {formatIsoDateDisplay(a.expiryDate)}
+                        </td>
+                        <td className="px-3 py-3 text-center whitespace-nowrap">
+                          {a.kind === 'WORK_ORDER' && a.tons > 0 ? `${formatTons(a.tons)} MT` : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-center whitespace-nowrap">
+                          <span
+                            className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                              a.severity === 'EXPIRED'
+                                ? 'bg-red-100 text-red-800 border-red-300'
+                                : 'bg-amber-100 text-amber-800 border-amber-300'
+                            }`}
+                          >
+                            {a.severity === 'EXPIRED' ? 'EXPIRED • ' : 'SOON • '}
+                            {a.statusText}
+                          </span>
+                        </td>
+                        {onEditParty && (
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => onEditParty(a.party)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer hover:bg-blue-100"
+                            >
+                              <Edit2 size={12} /> Update
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={onEditParty ? 8 : 7} className="px-4 py-10 text-center text-sm text-emerald-700 font-semibold">
+                        No expired or expiring Work Orders / Security Cheques right now!
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+      <>
       {/* Status Filter Tabs */}
       <div className="flex flex-wrap items-center gap-1.5">
         {[
@@ -792,65 +1008,192 @@ export function PartiesView({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="h-[52px] bg-[#314d67] text-white text-[13px] font-semibold">
-                <th className="px-3 py-2 border-r border-[#cccccc]/40 text-center w-[70px]">SR. NO.</th>
-                <th className="px-4 py-2 border-r border-[#cccccc]/40">Party Name</th>
-                <th className="px-3 py-2 border-r border-[#cccccc]/40 text-center w-[155px]">Status</th>
-                <th className="px-4 py-2 border-r border-[#cccccc]/40">Billing Address</th>
-                <th className="px-4 py-2 border-r border-[#cccccc]/40">Site Addresses</th>
-                {(onEditParty || onDeleteParty || onAddSiteForParty) && <th className="px-4 py-2 text-right">Actions</th>}
+              <tr className="h-[52px] bg-[#314d67] text-white text-[12px] font-semibold">
+                <th className="px-3 py-2 border-r border-[#cccccc]/40 text-center w-[62px]">SR. NO.</th>
+                <th className="px-3 py-2 border-r border-[#cccccc]/40 min-w-[160px]">Party Name</th>
+                <th className="px-2.5 py-2 border-r border-[#cccccc]/40 text-center w-[135px]">Status</th>
+                <th className="px-2.5 py-2 border-r border-[#cccccc]/40 text-center w-[92px]">Agreement</th>
+                <th className="px-3 py-2 border-r border-[#cccccc]/40 min-w-[230px]">Work Orders (Start → Expiry | MT)</th>
+                <th className="px-2.5 py-2 border-r border-[#cccccc]/40 text-center w-[105px]">Total WO (MT)</th>
+                <th className="px-2.5 py-2 border-r border-[#cccccc]/40 text-right w-[105px]">Security Amt</th>
+                <th className="px-2.5 py-2 border-r border-[#cccccc]/40 min-w-[150px] text-center">Security Cheque</th>
+                <th className="px-3 py-2 border-r border-[#cccccc]/40 min-w-[170px]">Billing Address</th>
+                <th className="px-3 py-2 border-r border-[#cccccc]/40 min-w-[180px]">Site Addresses</th>
+                {(onEditParty || onDeleteParty || onAddSiteForParty) && <th className="px-3 py-2 text-right">Actions</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 text-sm text-[#223354]">
+            <tbody className="divide-y divide-slate-200 text-xs text-[#223354]">
               {paginated.length > 0 ? paginated.map((p, idx) => {
                 const srNo = page * rowsPerPage + idx + 1;
                 const status = resolvePartyStatusValue(p);
                 const isInactive = status === 'INACTIVE';
                 const partySites = sitesByParty(p);
                 const isExpanded = Boolean(expandedPartyIds[p.id]);
+                const wos = parsePartyWorkOrders(p);
+                const isWoExpanded = Boolean(expandedWoIds[p.id]);
+                const totalTons = getTotalWorkOrderTons(p);
+                const agreementYes = normalizeYesNoFlag(p.agreementSigned) === 'YES';
+                const chequeYes = normalizeYesNoFlag(p.securityCheque) === 'YES';
+                const chequeBlank = normalizeYesNoFlag(p.securityChequeBlank) === 'YES';
+                const chequeExpDays = chequeYes && p.securityChequeExpiryDate ? getDaysUntilIsoDate(p.securityChequeExpiryDate) : null;
                 const selectCls =
                   status === 'INTERNAL_BRANCH'
                     ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
                     : isInactive
                     ? 'bg-rose-50 text-rose-700 border-rose-200'
                     : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                const tonsBreakdown = wos.length > 1 ? wos.map((w) => formatTons(w.tons)).join(' + ') : '';
                 return (
-                <tr key={p.id} className={!isInactive ? 'hover:bg-slate-50' : 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/70'}>
+                <tr key={p.id} className={!isInactive ? 'hover:bg-slate-50 align-top' : 'bg-slate-50/80 text-slate-500 hover:bg-slate-100/70 align-top'}>
                   <td className="px-3 py-3 text-center font-mono text-xs font-bold">
                     {srNo}
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="font-bold">{p.name}</div>
-                    <div className="text-xs text-slate-500">
+                  <td className="px-3 py-3">
+                    <div className="font-bold text-[13px]">{p.name}</div>
+                    <div className="text-[11px] text-slate-500">
                       {p.gstRegistrationType === 'UNREGISTERED'
                         ? 'Unregistered (URP)'
                         : p.gstin || 'Registered'}
                     </div>
                   </td>
-                  <td className="px-3 py-3 text-center whitespace-nowrap">
+                  <td className="px-2.5 py-3 text-center whitespace-nowrap">
                     {onTogglePartyStatus ? (
                       <select
                         aria-label={`Status for ${p.name}`}
                         value={status}
                         onChange={(e) => onTogglePartyStatus(p, e.target.value)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer focus:outline-none ${selectCls}`}
+                        className={`px-2 py-1 rounded-full text-[11px] font-bold border cursor-pointer focus:outline-none ${selectCls}`}
                       >
                         <option value="ACTIVE">Active</option>
                         <option value="INACTIVE">Inactive</option>
                         <option value="INTERNAL_BRANCH">Internal Branch</option>
                       </select>
                     ) : (
-                      <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${selectCls}`}>
+                      <span className={`inline-block px-2 py-1 rounded-full text-[11px] font-bold border ${selectCls}`}>
                         {status === 'INTERNAL_BRANCH' ? 'Internal Branch' : isInactive ? 'Inactive' : 'Active'}
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
+                  <td className="px-2.5 py-3 text-center whitespace-nowrap">
+                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                      agreementYes
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                    }`}>
+                      {agreementYes ? 'YES' : 'NO'}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3">
+                    {wos.length === 0 ? (
+                      <span className="text-slate-400">—</span>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {(isWoExpanded ? wos : wos.slice(0, 1)).map((wo, wi) => {
+                          const days = wo.expiryDate ? getDaysUntilIsoDate(wo.expiryDate) : null;
+                          const isExp = days != null && days <= 0;
+                          const isSoon = days != null && days > 0 && days <= 30;
+                          return (
+                            <div key={wi} className={`${wi > 0 ? 'pt-1.5 border-t border-slate-100' : ''}`}>
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="font-bold text-[#01276B]">
+                                  WO #{wi + 1}{wo.woNo ? ` (${wo.woNo})` : ''}
+                                </span>
+                                {wo.tons > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#01276B] text-[10px] font-bold">
+                                    {formatTons(wo.tons)} MT
+                                  </span>
+                                )}
+                                {isExp && (
+                                  <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-extrabold" title={describeExpiryDays(days)}>
+                                    EXPIRED
+                                  </span>
+                                )}
+                                {isSoon && (
+                                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold" title={describeExpiryDays(days)}>
+                                    {days}d left
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-600 mt-0.5">
+                                {wo.startDate ? formatIsoDateDisplay(wo.startDate) : '—'}
+                                {' → '}
+                                <span className={isExp ? 'text-red-700 font-bold' : ''}>
+                                  {wo.expiryDate ? formatIsoDateDisplay(wo.expiryDate) : '—'}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {wos.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => toggleExpandWo(p.id)}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-bold text-[10px] hover:bg-amber-100 cursor-pointer"
+                          >
+                            {isWoExpanded ? 'Hide WOs' : `+${wos.length - 1} more WO`}
+                            {isWoExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-2.5 py-3 text-center whitespace-nowrap">
+                    {totalTons > 0 ? (
+                      <div>
+                        <div className="font-extrabold text-[13px] text-[#01276B]">
+                          {formatTons(totalTons)} MT
+                        </div>
+                        {tonsBreakdown && (
+                          <div className="text-[10px] text-slate-500">({tonsBreakdown})</div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-slate-400">0</span>
+                    )}
+                  </td>
+                  <td className="px-2.5 py-3 text-right font-semibold whitespace-nowrap">
+                    {formatInrAmount(p.securityAmount)}
+                  </td>
+                  <td className="px-2.5 py-3 text-center whitespace-nowrap">
+                    {!chequeYes ? (
+                      <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200">
+                        NO
+                      </span>
+                    ) : (
+                      <div className="space-y-0.5">
+                        <div className="flex items-center justify-center gap-1">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-50 text-teal-800 border border-teal-200">
+                            YES
+                          </span>
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            chequeBlank
+                              ? 'bg-purple-50 text-purple-800 border border-purple-200'
+                              : 'bg-blue-50 text-blue-700 border border-blue-200'
+                          }`}>
+                            {chequeBlank ? 'Blank' : 'Filled'}
+                          </span>
+                        </div>
+                        {p.securityChequeExpiryDate && (
+                          <div className={`text-[10px] font-semibold ${
+                            chequeExpDays != null && chequeExpDays <= 0
+                              ? 'text-red-700 font-extrabold'
+                              : chequeExpDays != null && chequeExpDays <= 30
+                              ? 'text-amber-700 font-bold'
+                              : 'text-slate-500'
+                          }`}>
+                            Exp: {formatIsoDateDisplay(p.securityChequeExpiryDate)}
+                            {chequeExpDays != null && chequeExpDays <= 0 ? ' (EXPIRED)' : ''}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-3 text-xs text-slate-600">
                     {[p.billingAddress || p.address, p.billingAddressLine2, p.place, p.state, p.pincode]
                       .filter(Boolean)
                       .join(', ') || '—'}
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-700 min-w-[200px]">
+                  <td className="px-3 py-3 text-xs text-slate-700">
                     {partySites.length === 0 ? (
                       <span className="text-slate-400">No site added yet</span>
                     ) : (
@@ -887,33 +1230,33 @@ export function PartiesView({
                     )}
                   </td>
                   {(onEditParty || onDeleteParty || onAddSiteForParty) && (
-                    <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                    <td className="px-3 py-3 text-right space-x-1 whitespace-nowrap">
                       {onAddSiteForParty && (
                         <button
                           type="button"
                           onClick={() => onAddSiteForParty(p)}
                           title="Add another site address for this party"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 text-xs font-bold cursor-pointer hover:bg-emerald-100"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-50 text-emerald-700 text-[11px] font-bold cursor-pointer hover:bg-emerald-100"
                         >
-                          <Plus size={13} /> Site
+                          <Plus size={12} /> Site
                         </button>
                       )}
                       {onEditParty && (
                         <button
                           type="button"
                           onClick={() => onEditParty(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-50 text-[#1976d2] text-xs font-bold cursor-pointer hover:bg-blue-100"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-blue-50 text-[#1976d2] text-[11px] font-bold cursor-pointer hover:bg-blue-100"
                         >
-                          <Edit2 size={13} /> Edit
+                          <Edit2 size={12} /> Edit
                         </button>
                       )}
                       {onDeleteParty && (
                         <button
                           type="button"
                           onClick={() => onDeleteParty(p.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 text-xs font-bold cursor-pointer hover:bg-red-100"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-red-50 text-red-700 text-[11px] font-bold cursor-pointer hover:bg-red-100"
                         >
-                          <Trash2 size={13} /> Delete
+                          <Trash2 size={12} /> Delete
                         </button>
                       )}
                     </td>
@@ -922,7 +1265,7 @@ export function PartiesView({
                 );
               }) : (
                 <tr>
-                  <td colSpan={onEditParty || onDeleteParty || onAddSiteForParty ? 6 : 5} className="px-4 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={onEditParty || onDeleteParty || onAddSiteForParty ? 11 : 10} className="px-4 py-8 text-center text-sm text-slate-500">
                     No parties found.
                   </td>
                 </tr>
@@ -972,6 +1315,8 @@ export function PartiesView({
           </div>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

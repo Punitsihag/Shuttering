@@ -106,6 +106,13 @@ public class CompanyErpController {
         assertNoDuplicatePartyGstin(company.getId(), regType, cleanGstin, null);
         String resolvedStatus = normalizePartyStatus(req.status(), req.active());
         String addr = !isBlank(req.billingAddress()) ? req.billingAddress().trim() : nvl(req.address());
+        String woJson = normalizeWorkOrdersJson(req.workOrdersJson());
+        double totalWoTons = computeTotalWorkOrderTons(woJson, req.totalWorkOrderTons());
+        String agreement = normalizeYesNo(req.agreementSigned());
+        String cheque = normalizeYesNo(req.securityCheque());
+        String chequeBlank = "YES".equals(cheque) ? normalizeYesNo(req.securityChequeBlank()) : "NO";
+        String chequeExp = "YES".equals(cheque) ? nvl(req.securityChequeExpiryDate()) : "";
+        double secAmt = req.securityAmount() != null && Double.isFinite(req.securityAmount()) ? Math.max(0.0, req.securityAmount()) : 0.0;
         Party party = Party.builder()
                 .company(company)
                 .partyCode(nextCode)
@@ -125,6 +132,13 @@ public class CompanyErpController {
                 .notes(nvl(req.notes()))
                 .status(resolvedStatus)
                 .active(!"INACTIVE".equals(resolvedStatus))
+                .workOrdersJson(woJson)
+                .totalWorkOrderTons(totalWoTons)
+                .agreementSigned(agreement)
+                .securityAmount(secAmt)
+                .securityCheque(cheque)
+                .securityChequeBlank(chequeBlank)
+                .securityChequeExpiryDate(chequeExp)
                 .build();
         return ResponseEntity.status(HttpStatus.CREATED).body(toPartyDto(partyRepository.save(party)));
     }
@@ -162,6 +176,35 @@ public class CompanyErpController {
             p.setStatus(Boolean.TRUE.equals(req.active())
                     ? ("INTERNAL_BRANCH".equalsIgnoreCase(p.getStatus()) ? "INTERNAL_BRANCH" : "ACTIVE")
                     : "INACTIVE");
+        }
+        if (req.workOrdersJson() != null) {
+            String woJson = normalizeWorkOrdersJson(req.workOrdersJson());
+            p.setWorkOrdersJson(woJson);
+            p.setTotalWorkOrderTons(computeTotalWorkOrderTons(woJson, req.totalWorkOrderTons()));
+        } else if (req.totalWorkOrderTons() != null && Double.isFinite(req.totalWorkOrderTons())) {
+            p.setTotalWorkOrderTons(Math.max(0.0, req.totalWorkOrderTons()));
+        }
+        if (req.agreementSigned() != null) {
+            p.setAgreementSigned(normalizeYesNo(req.agreementSigned()));
+        }
+        if (req.securityAmount() != null && Double.isFinite(req.securityAmount())) {
+            p.setSecurityAmount(Math.max(0.0, req.securityAmount()));
+        }
+        if (req.securityCheque() != null) {
+            String cheque = normalizeYesNo(req.securityCheque());
+            p.setSecurityCheque(cheque);
+            if (!"YES".equals(cheque)) {
+                p.setSecurityChequeBlank("NO");
+                p.setSecurityChequeExpiryDate("");
+            }
+        }
+        if ("YES".equals(normalizeYesNo(p.getSecurityCheque()))) {
+            if (req.securityChequeBlank() != null) {
+                p.setSecurityChequeBlank(normalizeYesNo(req.securityChequeBlank()));
+            }
+            if (req.securityChequeExpiryDate() != null) {
+                p.setSecurityChequeExpiryDate(req.securityChequeExpiryDate().trim());
+            }
         }
         return ResponseEntity.ok(toPartyDto(partyRepository.save(p)));
     }
@@ -2759,13 +2802,90 @@ public class CompanyErpController {
         }
     }
 
+    private static final tools.jackson.databind.ObjectMapper PARTY_JSON =
+            new tools.jackson.databind.ObjectMapper();
+
+    private static String normalizeYesNo(String raw) {
+        if (raw == null) return "NO";
+        String up = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        return ("YES".equals(up) || "TRUE".equals(up) || "Y".equals(up) || "1".equals(up)) ? "YES" : "NO";
+    }
+
+    private static String normalizeWorkOrdersJson(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) return "[]";
+        try {
+            tools.jackson.databind.JsonNode root = PARTY_JSON.readTree(rawJson);
+            if (!root.isArray()) return "[]";
+            java.util.List<java.util.Map<String, Object>> clean = new java.util.ArrayList<>();
+            for (tools.jackson.databind.JsonNode n : root) {
+                if (n == null || !n.isObject()) continue;
+                String woNo = n.hasNonNull("woNo") ? n.get("woNo").asText("").trim() : "";
+                String startDate = n.hasNonNull("startDate") ? n.get("startDate").asText("").trim() : "";
+                String expiryDate = n.hasNonNull("expiryDate") ? n.get("expiryDate").asText("").trim() : "";
+                double tons = 0.0;
+                if (n.hasNonNull("tons")) {
+                    try {
+                        tons = Double.parseDouble(n.get("tons").asText("0").trim());
+                        if (!Double.isFinite(tons) || tons < 0) tons = 0.0;
+                    } catch (NumberFormatException ignored) {
+                        tons = 0.0;
+                    }
+                }
+                if (woNo.isEmpty() && startDate.isEmpty() && expiryDate.isEmpty() && tons == 0.0) continue;
+                java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
+                item.put("woNo", woNo);
+                item.put("startDate", startDate);
+                item.put("expiryDate", expiryDate);
+                item.put("tons", Math.round(tons * 1000.0) / 1000.0);
+                clean.add(item);
+            }
+            return PARTY_JSON.writeValueAsString(clean);
+        } catch (Exception ignored) {
+            return "[]";
+        }
+    }
+
+    private static double computeTotalWorkOrderTons(String normalizedWorkOrdersJson, Double fallback) {
+        double sum = 0.0;
+        boolean parsedAny = false;
+        try {
+            tools.jackson.databind.JsonNode root = PARTY_JSON.readTree(normalizedWorkOrdersJson);
+            if (root.isArray()) {
+                for (tools.jackson.databind.JsonNode n : root) {
+                    if (n != null && n.hasNonNull("tons")) {
+                        double t = n.get("tons").asDouble(0.0);
+                        if (Double.isFinite(t) && t > 0) sum += t;
+                        parsedAny = true;
+                    }
+                }
+                if (parsedAny || root.isEmpty()) {
+                    return Math.round(sum * 1000.0) / 1000.0;
+                }
+            }
+        } catch (Exception ignored) {
+            // fall back below
+        }
+        return (fallback != null && Double.isFinite(fallback)) ? Math.max(0.0, fallback) : 0.0;
+    }
+
     private PartyDto toPartyDto(Party p) {
         String st = resolvePartyStatus(p);
+        String woJson = (p.getWorkOrdersJson() != null && !p.getWorkOrdersJson().isBlank()) ? p.getWorkOrdersJson() : "[]";
+        double totalTons = p.getTotalWorkOrderTons() != null
+                ? p.getTotalWorkOrderTons()
+                : computeTotalWorkOrderTons(woJson, 0.0);
         return new PartyDto(
                 p.getId(), p.getPartyCode(), p.getGstRegistrationType(), p.getGstin(), p.getPan(),
                 p.getName(), p.getBillingAddress(), p.getBillingAddressLine2(), p.getPlace(), p.getPincode(),
                 p.getState(), p.getPhone(), p.getEmail(), p.getAddress(), p.getCity(), p.getNotes(), p.getCreatedAt(),
-                !"INACTIVE".equals(st), st
+                !"INACTIVE".equals(st), st,
+                woJson,
+                totalTons,
+                p.getAgreementSigned() != null ? p.getAgreementSigned() : "NO",
+                p.getSecurityAmount() != null ? p.getSecurityAmount() : 0.0,
+                p.getSecurityCheque() != null ? p.getSecurityCheque() : "NO",
+                p.getSecurityChequeBlank() != null ? p.getSecurityChequeBlank() : "NO",
+                p.getSecurityChequeExpiryDate() != null ? p.getSecurityChequeExpiryDate() : ""
         );
     }
 

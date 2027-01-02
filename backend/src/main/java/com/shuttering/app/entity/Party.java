@@ -51,6 +51,28 @@ public class Party {
     @Builder.Default
     private String status = "ACTIVE"; // ACTIVE, INACTIVE, INTERNAL_BRANCH
 
+    @Column(columnDefinition = "TEXT")
+    private String workOrdersJson; // JSON array: [{woNo, startDate, expiryDate, tons}]
+
+    private Double totalWorkOrderTons;
+
+    @Column(length = 10)
+    @Builder.Default
+    private String agreementSigned = "NO"; // YES, NO
+
+    private Double securityAmount;
+
+    @Column(length = 10)
+    @Builder.Default
+    private String securityCheque = "NO"; // YES, NO
+
+    @Column(length = 10)
+    @Builder.Default
+    private String securityChequeBlank = "NO"; // YES (Blank), NO (Filled)
+
+    @Column(length = 20)
+    private String securityChequeExpiryDate; // YYYY-MM-DD
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -58,6 +80,9 @@ public class Party {
     void onCreate() {
         if (createdAt == null) createdAt = Instant.now();
         if (gstRegistrationType == null) gstRegistrationType = "REGISTERED";
+        if (agreementSigned == null || agreementSigned.isBlank()) agreementSigned = "NO";
+        if (securityCheque == null || securityCheque.isBlank()) securityCheque = "NO";
+        if (securityChequeBlank == null || securityChequeBlank.isBlank()) securityChequeBlank = "NO";
         if (status == null || status.isBlank()) {
             status = Boolean.FALSE.equals(active) ? "INACTIVE" : "ACTIVE";
         } else {
@@ -68,6 +93,9 @@ public class Party {
 
     @PreUpdate
     void onUpdate() {
+        if (agreementSigned == null || agreementSigned.isBlank()) agreementSigned = "NO";
+        if (securityCheque == null || securityCheque.isBlank()) securityCheque = "NO";
+        if (securityChequeBlank == null || securityChequeBlank.isBlank()) securityChequeBlank = "NO";
         if (status == null || status.isBlank()) {
             status = Boolean.FALSE.equals(active) ? "INACTIVE" : "ACTIVE";
         } else {

@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
-import { MapPin, Plus, Trash2, X } from 'lucide-react';
+import { FileText, MapPin, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { matchStateDropdown } from '../../utils/gstinHelper';
 import GstinLookupInput from './GstinLookupInput';
 import { showDataPopup } from './TopToast';
+import {
+  formatTons,
+  normalizeYesNoFlag,
+  parsePartyWorkOrders,
+} from '../../utils/partyDetailsHelper';
 
 const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
@@ -303,10 +308,34 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
     state: initialParty?.state || '',
     phone: initialParty?.phone || '',
     status: resolveModalPartyStatus(initialParty),
+    agreementSigned: normalizeYesNoFlag(initialParty?.agreementSigned),
+    securityAmount:
+      initialParty?.securityAmount !== undefined && initialParty?.securityAmount !== null && Number(initialParty.securityAmount) > 0
+        ? String(initialParty.securityAmount)
+        : '',
+    securityCheque: normalizeYesNoFlag(initialParty?.securityCheque),
+    securityChequeBlank: normalizeYesNoFlag(initialParty?.securityChequeBlank),
+    securityChequeExpiryDate: initialParty?.securityChequeExpiryDate || '',
+  });
+  const [workOrders, setWorkOrders] = useState(() => {
+    const parsed = parsePartyWorkOrders(initialParty);
+    return parsed.map((w) => ({
+      woNo: w.woNo || '',
+      startDate: w.startDate || '',
+      expiryDate: w.expiryDate || '',
+      tons: w.tons > 0 ? String(w.tons) : '',
+    }));
   });
   const [extraSites, setExtraSites] = useState([]);
   const isRegistered = form.gstRegistrationType === 'REGISTERED';
   const [saving, setSaving] = useState(false);
+
+  const totalWoTons = Math.round(
+    workOrders.reduce((sum, row) => {
+      const val = parseFloat(row.tons);
+      return sum + (Number.isFinite(val) && val > 0 ? val : 0);
+    }, 0) * 1000
+  ) / 1000;
 
   const existingLinkedSites = initialParty
     ? (sites || []).filter((s) => {
@@ -325,6 +354,18 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
       return normalizeGstinKey(p?.gstin) === key;
     }) || null;
   })();
+
+  const addWorkOrderRow = () => {
+    setWorkOrders((prev) => [...prev, { woNo: '', startDate: '', expiryDate: '', tons: '' }]);
+  };
+
+  const updateWorkOrderRow = (idx, field, value) => {
+    setWorkOrders((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)));
+  };
+
+  const removeWorkOrderRow = (idx) => {
+    setWorkOrders((prev) => prev.filter((_, i) => i !== idx));
+  };
 
   const addExtraSiteRow = () => {
     setExtraSites((prev) => [...prev, { siteName: '', addressLine2: '' }]);
@@ -360,12 +401,38 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
       }))
       .filter((s) => s.siteName);
 
+    const cleanWorkOrders = workOrders
+      .map((w) => {
+        const tonsNum = parseFloat(w.tons);
+        return {
+          woNo: String(w.woNo || '').trim(),
+          startDate: String(w.startDate || '').trim(),
+          expiryDate: String(w.expiryDate || '').trim(),
+          tons: Number.isFinite(tonsNum) && tonsNum > 0 ? Math.round(tonsNum * 1000) / 1000 : 0,
+        };
+      })
+      .filter((w) => w.woNo || w.startDate || w.expiryDate || w.tons > 0);
+
+    const computedTons = Math.round(
+      cleanWorkOrders.reduce((s, w) => s + w.tons, 0) * 1000
+    ) / 1000;
+
+    const secAmountNum = parseFloat(form.securityAmount);
+    const hasCheque = form.securityCheque === 'YES';
+
     const payload = {
       ...form,
       gstin: isRegistered ? normalizeGstinKey(form.gstin) : '',
       pan: isRegistered ? String(form.pan || '').trim().toUpperCase() : '',
       active: form.status !== 'INACTIVE',
       status: form.status,
+      workOrdersJson: JSON.stringify(cleanWorkOrders),
+      totalWorkOrderTons: computedTons,
+      agreementSigned: form.agreementSigned === 'YES' ? 'YES' : 'NO',
+      securityAmount: Number.isFinite(secAmountNum) && secAmountNum > 0 ? secAmountNum : 0,
+      securityCheque: hasCheque ? 'YES' : 'NO',
+      securityChequeBlank: hasCheque && form.securityChequeBlank === 'YES' ? 'YES' : 'NO',
+      securityChequeExpiryDate: hasCheque ? String(form.securityChequeExpiryDate || '').trim() : '',
       ...(cleanSites.length > 0 ? { extraSites: cleanSites } : {}),
     };
 
@@ -378,7 +445,7 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
   };
 
   return (
-    <NavyModal title={initialParty ? 'Edit Party' : 'Add Party'} onClose={onClose} maxWidth="max-w-xl">
+    <NavyModal title={initialParty ? 'Edit Party' : 'Add Party'} onClose={onClose} maxWidth="max-w-2xl">
       <form onSubmit={handleSubmit} className="space-y-3.5 text-sm text-[#223354]">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -530,6 +597,171 @@ export function AddPartyModal({ initialParty, parties = [], sites = [], onClose,
               <option key={st} value={st}>{st}</option>
             ))}
           </select>
+        </div>
+
+        {/* Agreement & Security Details */}
+        <div className="border border-blue-200 rounded-md p-3 bg-blue-50/40 space-y-3">
+          <div className="text-xs font-bold text-[#01276B] flex items-center gap-1.5">
+            <ShieldCheck size={14} className="text-[#01276B]" />
+            Agreement &amp; Security Details
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">Agreement Signed?</label>
+              <select
+                value={form.agreementSigned}
+                onChange={(e) => setForm({ ...form, agreementSigned: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-300 rounded text-xs bg-white font-semibold"
+              >
+                <option value="NO">No</option>
+                <option value="YES">Yes</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">Security Amount (₹)</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="e.g. 50000"
+                value={form.securityAmount}
+                onChange={(e) => setForm({ ...form, securityAmount: e.target.value })}
+                className="w-full px-2.5 py-2 border border-slate-300 rounded text-xs bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold mb-1">Security Cheque?</label>
+              <select
+                value={form.securityCheque}
+                onChange={(e) => setForm({
+                  ...form,
+                  securityCheque: e.target.value,
+                  ...(e.target.value !== 'YES' ? { securityChequeBlank: 'NO', securityChequeExpiryDate: '' } : {}),
+                })}
+                className="w-full px-2.5 py-2 border border-slate-300 rounded text-xs bg-white font-semibold"
+              >
+                <option value="NO">No</option>
+                <option value="YES">Yes</option>
+              </select>
+            </div>
+          </div>
+
+          {form.securityCheque === 'YES' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-blue-100">
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">Is Cheque Blank?</label>
+                <select
+                  value={form.securityChequeBlank}
+                  onChange={(e) => setForm({ ...form, securityChequeBlank: e.target.value })}
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded text-xs bg-white font-semibold"
+                >
+                  <option value="YES">Yes — Blank Cheque</option>
+                  <option value="NO">No — Filled Cheque</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold mb-1">Cheque Expiry Date</label>
+                <input
+                  type="date"
+                  value={form.securityChequeExpiryDate}
+                  onChange={(e) => setForm({ ...form, securityChequeExpiryDate: e.target.value })}
+                  className="w-full px-2.5 py-2 border border-slate-300 rounded text-xs bg-white"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Work Orders (Multiple Allowed) */}
+        <div className="border border-amber-200 rounded-md p-3 bg-amber-50/40 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold text-[#223354] flex items-center gap-1.5">
+                <FileText size={13} className="text-amber-700" />
+                Work Orders (Multiple Allowed)
+              </div>
+              <div className="text-[11px] text-slate-600">
+                Add each Work Order with Start Date, Expiry Date &amp; Order Qty (Tons / MT). Expired orders trigger Expiry Alerts automatically.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={addWorkOrderRow}
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer"
+            >
+              <Plus size={13} /> Add Work Order
+            </button>
+          </div>
+
+          {workOrders.length === 0 ? (
+            <div className="text-[11px] text-slate-500 bg-white/80 border border-dashed border-amber-200 rounded px-3 py-2 text-center">
+              No Work Orders added yet. Click &ldquo;+ Add Work Order&rdquo; to add one.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {workOrders.map((wo, idx) => (
+                <div key={idx} className="bg-white border border-amber-200 rounded p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-amber-800">Work Order #{idx + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeWorkOrderRow(idx)}
+                      aria-label={`Remove Work Order #${idx + 1}`}
+                      className="text-red-600 hover:text-red-700 p-0.5 cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">WO No. / Ref (optional)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. WO-2026-01"
+                        value={wo.woNo}
+                        onChange={(e) => updateWorkOrderRow(idx, 'woNo', e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Order Qty (Tons / MT)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.001"
+                        placeholder="e.g. 55"
+                        value={wo.tons}
+                        onChange={(e) => updateWorkOrderRow(idx, 'tons', e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Start Date</label>
+                      <input
+                        type="date"
+                        value={wo.startDate}
+                        onChange={(e) => updateWorkOrderRow(idx, 'startDate', e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Expiry Date</label>
+                      <input
+                        type="date"
+                        value={wo.expiryDate}
+                        onChange={(e) => updateWorkOrderRow(idx, 'expiryDate', e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <div className="flex items-center justify-between bg-[#01276B] text-white px-3 py-1.5 rounded text-xs font-bold">
+                <span>Total Work Order Quantity ({workOrders.length} WO)</span>
+                <span>{formatTons(totalWoTons)} MT (Tons)</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Multiple Site Addresses per Party */}

@@ -1,4 +1,14 @@
 import { downloadBlobSafely, loadExcelJs, printHtmlCrossBrowser } from './printDownloadHelper.js';
+import {
+  buildPartyExpiryAlerts,
+  formatInrAmount,
+  formatIsoDateDisplay,
+  formatTons,
+  getDaysUntilIsoDate,
+  getTotalWorkOrderTons,
+  normalizeYesNoFlag,
+  parsePartyWorkOrders,
+} from './partyDetailsHelper.js';
 
 export const EXPORT_COMPANY_NAME = 'SKYWINN SCAFFOLDING AND SHUTTERING CHANDIGARH';
 export const DEFAULT_EXPORT_LOGO_PNG = '/images/brand-logo.png';
@@ -1159,7 +1169,8 @@ function formatVendorShipAddress(v) {
 }
 
 /**
- * Branded Parties Directory Excel (.xlsx) showing SR. NO., Party details, Site Addresses & Total / Active / Inactive / Internal Branch counts.
+ * Branded Parties Directory Excel (.xlsx) with SR. NO., Agreement, Work Orders, Total WO (MT),
+ * Security Amount, Security Cheque (Blank/Expiry), Site Addresses & dedicated Expiry Alerts sheet.
  * (Excludes Party ID and Mobile Number per user request.)
  */
 export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', sites = []) {
@@ -1174,6 +1185,12 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', site
     'SR. NO.',
     'PARTY NAME',
     'STATUS',
+    'AGREEMENT',
+    'WORK ORDERS (Start → Expiry | MT)',
+    'TOTAL WO (MT)',
+    'SECURITY AMOUNT (₹)',
+    'SECURITY CHEQUE',
+    'CHEQUE BLANK / EXPIRY',
     'GST TYPE',
     'GSTIN',
     'PAN',
@@ -1187,7 +1204,7 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', site
     workbook,
     ws,
     headers.length,
-    `PARTIES DIRECTORY (${filterLabel}) — PARTY COUNT & DETAILS ONLY`,
+    `PARTIES DIRECTORY (${filterLabel}) — WORK ORDERS, AGREEMENT & SECURITY`,
     today
   );
 
@@ -1196,6 +1213,12 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', site
   const activeCount = list.filter((p) => getPartyStatus(p) === 'ACTIVE').length;
   const inactiveCount = list.filter((p) => getPartyStatus(p) === 'INACTIVE').length;
   const branchCount = list.filter((p) => getPartyStatus(p) === 'INTERNAL_BRANCH').length;
+  const grandTotalTons = Math.round(
+    list.reduce((s, p) => s + getTotalWorkOrderTons(p), 0) * 1000
+  ) / 1000;
+  const grandTotalSecAmt = Math.round(
+    list.reduce((s, p) => s + (Number(p?.securityAmount) > 0 ? Number(p.securityAmount) : 0), 0) * 100
+  ) / 100;
 
   const summaryRow = bannerEnd;
   const headerRowNum = bannerEnd + 2;
@@ -1204,13 +1227,17 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', site
 
   const statusRange = lastDataRow >= firstDataRow ? `C${firstDataRow}:C${lastDataRow}` : null;
   const nameRange = lastDataRow >= firstDataRow ? `B${firstDataRow}:B${lastDataRow}` : null;
+  const tonsRange = lastDataRow >= firstDataRow ? `F${firstDataRow}:F${lastDataRow}` : null;
+  const secRange = lastDataRow >= firstDataRow ? `G${firstDataRow}:G${lastDataRow}` : null;
 
   ws.getRow(summaryRow).height = 24;
   const kpiCells = [
-    { from: 'A', to: 'B', label: 'TOTAL PARTIES', val: nameRange ? { formula: `COUNTA(${nameRange})`, result: totalCount } : 0, bg: 'FFDBEAFE', fg: 'FF01276B', valCol: 'C' },
-    { from: 'D', to: 'D', label: 'ACTIVE', val: statusRange ? { formula: `COUNTIF(${statusRange},"ACTIVE")`, result: activeCount } : 0, bg: 'FFDCFCE7', fg: 'FF166534', valCol: 'E' },
-    { from: 'F', to: 'F', label: 'INACTIVE', val: statusRange ? { formula: `COUNTIF(${statusRange},"INACTIVE")`, result: inactiveCount } : 0, bg: 'FFFEE2E2', fg: 'FF991B1B', valCol: 'G' },
-    { from: 'H', to: 'I', label: 'INTERNAL BRANCH', val: statusRange ? { formula: `COUNTIF(${statusRange},"INTERNAL BRANCH")`, result: branchCount } : 0, bg: 'FFE0E7FF', fg: 'FF3730A3', valCol: 'J' },
+    { from: 'A', to: 'B', label: 'TOTAL PARTIES', val: nameRange ? { formula: `COUNTA(${nameRange})`, result: totalCount } : 0, bg: 'FFDBEAFE', fg: 'FF01276B', valCol: 'C', fmt: '#,##0' },
+    { from: 'D', to: 'D', label: 'ACTIVE', val: statusRange ? { formula: `COUNTIF(${statusRange},"ACTIVE")`, result: activeCount } : 0, bg: 'FFDCFCE7', fg: 'FF166534', valCol: 'E', fmt: '#,##0' },
+    { from: 'F', to: 'F', label: 'INACTIVE', val: statusRange ? { formula: `COUNTIF(${statusRange},"INACTIVE")`, result: inactiveCount } : 0, bg: 'FFFEE2E2', fg: 'FF991B1B', valCol: 'G', fmt: '#,##0' },
+    { from: 'H', to: 'I', label: 'INTERNAL BRANCH', val: statusRange ? { formula: `COUNTIF(${statusRange},"INTERNAL BRANCH")`, result: branchCount } : 0, bg: 'FFE0E7FF', fg: 'FF3730A3', valCol: 'J', fmt: '#,##0' },
+    { from: 'K', to: 'L', label: 'TOTAL WO (MT)', val: tonsRange ? { formula: `SUM(${tonsRange})`, result: grandTotalTons } : 0, bg: 'FFFEF3C7', fg: 'FF92400E', valCol: 'M', fmt: '#,##0.###' },
+    { from: 'N', to: 'O', label: 'TOTAL SECURITY (₹)', val: secRange ? { formula: `SUM(${secRange})`, result: grandTotalSecAmt } : 0, bg: 'FFCCFBF1', fg: 'FF115E59', valCol: 'P', fmt: '#,##0.##' },
   ];
   for (const k of kpiCells) {
     if (k.from !== k.to) {
@@ -1225,15 +1252,15 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', site
 
     const vc = ws.getCell(`${k.valCol}${summaryRow}`);
     vc.value = k.val;
-    vc.numFmt = '#,##0';
-    vc.font = { name: 'Calibri', size: 12, bold: true, color: { argb: k.fg } };
+    vc.numFmt = k.fmt;
+    vc.font = { name: 'Calibri', size: 11, bold: true, color: { argb: k.fg } };
     vc.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: k.bg } };
     vc.alignment = { horizontal: 'center', vertical: 'middle' };
     applyThinBorder(vc, '94A3B8');
   }
 
   const hRow = ws.getRow(headerRowNum);
-  hRow.height = 24;
+  hRow.height = 28;
   headers.forEach((h, i) => {
     const c = hRow.getCell(i + 1);
     c.value = h;
@@ -1247,13 +1274,38 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', site
     const status = getPartyStatus(p);
     const statusLabel = getPartyStatusLabel(status);
     const sitesText = getPartySitesText(p, sites);
+    const wos = parsePartyWorkOrders(p);
+    const woText = wos
+      .map((w, wi) => {
+        const tag = w.woNo ? `WO #${wi + 1} (${w.woNo})` : `WO #${wi + 1}`;
+        const dates = `${w.startDate ? formatIsoDateDisplay(w.startDate) : '—'} → ${w.expiryDate ? formatIsoDateDisplay(w.expiryDate) : '—'}`;
+        const days = w.expiryDate ? getDaysUntilIsoDate(w.expiryDate) : null;
+        const expTag = days != null && days <= 0 ? ' [EXPIRED]' : '';
+        return `${tag}: ${dates} | ${formatTons(w.tons)} MT${expTag}`;
+      })
+      .join('\n');
+    const totalTons = getTotalWorkOrderTons(p);
+    const agreementYes = normalizeYesNoFlag(p.agreementSigned) === 'YES';
+    const chequeYes = normalizeYesNoFlag(p.securityCheque) === 'YES';
+    const chequeBlank = normalizeYesNoFlag(p.securityChequeBlank) === 'YES';
+    const chequeDetail = chequeYes
+      ? `${chequeBlank ? 'Blank Cheque' : 'Filled Cheque'}${p.securityChequeExpiryDate ? ` | Exp: ${formatIsoDateDisplay(p.securityChequeExpiryDate)}` : ''}`
+      : '—';
+    const secAmt = Number(p?.securityAmount) > 0 ? Number(p.securityAmount) : 0;
+
     const r = ws.getRow(firstDataRow + idx);
-    const lineCount = Math.max(1, sitesText ? sitesText.split('\n').length : 1);
-    r.height = Math.max(20, Math.min(90, lineCount * 15 + 6));
+    const lineCount = Math.max(1, sitesText ? sitesText.split('\n').length : 1, wos.length);
+    r.height = Math.max(22, Math.min(110, lineCount * 15 + 6));
     const vals = [
       idx + 1,
       String(p.name || '').toUpperCase(),
       statusLabel,
+      agreementYes ? 'YES' : 'NO',
+      woText || '—',
+      totalTons,
+      secAmt,
+      chequeYes ? 'YES' : 'NO',
+      chequeDetail,
       p.gstRegistrationType === 'UNREGISTERED' ? 'URP' : 'REGISTERED',
       p.gstin || '',
       p.pan || '',
@@ -1274,23 +1326,83 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', site
       cell.font = {
         name: 'Calibri',
         size: 10,
-        bold: ci === 1 || ci === 2,
-        color: { argb: ci === 2 ? statusColors.fg : 'FF0F172A' },
+        bold: ci === 1 || ci === 2 || ci === 5,
+        color: { argb: ci === 2 ? statusColors.fg : ci === 5 ? 'FF01276B' : 'FF0F172A' },
       };
       if (ci === 2) {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: statusColors.bg } };
       }
+      if (ci === 5) cell.numFmt = '#,##0.###';
+      if (ci === 6) cell.numFmt = '#,##0.##';
       cell.alignment = {
-        horizontal: ci === 0 || ci === 2 ? 'center' : 'left',
+        horizontal: ci === 0 || ci === 2 || ci === 3 || ci === 5 || ci === 7 ? 'center' : ci === 6 ? 'right' : 'left',
         vertical: 'middle',
-        wrapText: ci === 6 || ci === 7,
+        wrapText: ci === 4 || ci === 8 || ci === 12 || ci === 13,
       };
       applyThinBorder(cell, 'CBD5E1');
     });
   });
 
-  [9, 30, 18, 13, 18, 13, 34, 38, 16, 10].forEach((w, i) => {
+  [8, 28, 17, 12, 42, 13, 16, 13, 28, 12, 18, 13, 30, 34, 15, 10].forEach((w, i) => {
     ws.getColumn(i + 1).width = w;
+  });
+
+  // Second sheet: Work Order & Security Cheque Expiry Alerts
+  const alerts = buildPartyExpiryAlerts(list, 30);
+  const wsAlerts = workbook.addWorksheet('Expiry Alerts');
+  const alertHeaders = ['SR. NO.', 'PARTY NAME', 'EXPIRED / EXPIRING ITEM', 'START DATE', 'EXPIRY DATE', 'ORDER TONS (MT)', 'STATUS'];
+  const alertBannerEnd = await addBrandedExcelBanner(
+    workbook,
+    wsAlerts,
+    alertHeaders.length,
+    'WORK ORDER & SECURITY CHEQUE EXPIRY ALERTS (EXPIRED & ≤30 DAYS)',
+    today
+  );
+  const ahRow = wsAlerts.getRow(alertBannerEnd + 1);
+  ahRow.height = 24;
+  alertHeaders.forEach((h, i) => {
+    const c = ahRow.getCell(i + 1);
+    c.value = h;
+    c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF991B1B' } };
+    c.alignment = { horizontal: 'center', vertical: 'middle' };
+    applyThinBorder(c, '0F172A');
+  });
+  if (alerts.length === 0) {
+    const r = wsAlerts.getRow(alertBannerEnd + 2);
+    wsAlerts.mergeCells(`A${alertBannerEnd + 2}:G${alertBannerEnd + 2}`);
+    const cell = r.getCell(1);
+    cell.value = 'No expired or expiring Work Orders / Security Cheques.';
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    applyThinBorder(cell, 'CBD5E1');
+  } else {
+    alerts.forEach((a, idx) => {
+      const r = wsAlerts.getRow(alertBannerEnd + 2 + idx);
+      r.height = 20;
+      const isExp = a.severity === 'EXPIRED';
+      const vals = [
+        idx + 1,
+        String(a.partyName || '').toUpperCase(),
+        a.label,
+        a.startDate ? formatIsoDateDisplay(a.startDate) : '—',
+        formatIsoDateDisplay(a.expiryDate),
+        a.kind === 'WORK_ORDER' && a.tons > 0 ? a.tons : '—',
+        `${isExp ? 'EXPIRED' : 'EXPIRING SOON'} — ${a.statusText}`,
+      ];
+      vals.forEach((v, ci) => {
+        const cell = r.getCell(ci + 1);
+        cell.value = v;
+        cell.font = { name: 'Calibri', size: 10, bold: ci === 1 || ci === 6, color: { argb: ci === 6 ? (isExp ? 'FF991B1B' : 'FF92400E') : 'FF0F172A' } };
+        if (isExp) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+        }
+        cell.alignment = { horizontal: ci === 0 || ci >= 3 ? 'center' : 'left', vertical: 'middle' };
+        applyThinBorder(cell, 'CBD5E1');
+      });
+    });
+  }
+  [8, 28, 30, 14, 14, 16, 30].forEach((w, i) => {
+    wsAlerts.getColumn(i + 1).width = w;
   });
 
   const buf = await workbook.xlsx.writeBuffer();
@@ -1298,7 +1410,8 @@ export async function exportPartiesExcel(parties = [], filterLabel = 'ALL', site
 }
 
 /**
- * Branded Parties Directory PDF showing SR. NO., Party details, Site Addresses & Total / Active / Inactive / Internal Branch counts.
+ * Branded Parties Directory PDF with SR. NO., Agreement, Work Orders, Total WO (MT),
+ * Security Amount, Security Cheque (Blank/Expiry), Billing & Site Addresses.
  * (Excludes Party ID and Mobile Number per user request.)
  */
 export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = '', sites = []) {
@@ -1307,6 +1420,10 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
   const activeCount = list.filter((p) => getPartyStatus(p) === 'ACTIVE').length;
   const inactiveCount = list.filter((p) => getPartyStatus(p) === 'INACTIVE').length;
   const branchCount = list.filter((p) => getPartyStatus(p) === 'INTERNAL_BRANCH').length;
+  const totalTons = Math.round(
+    list.reduce((s, p) => s + getTotalWorkOrderTons(p), 0) * 1000
+  ) / 1000;
+  const expiredAlertsCount = buildPartyExpiryAlerts(list, 30).filter((a) => a.severity === 'EXPIRED').length;
   const formattedDate = formatReportDate();
   const logoSrc = resolvePdfLogoUrl(logoUrl);
 
@@ -1324,46 +1441,74 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
         const sitesHtml = sitesText
           ? escapeHtml(sitesText).replace(/\n/g, '<br/>')
           : '—';
+        const wos = parsePartyWorkOrders(p);
+        const woHtml = wos.length > 0
+          ? wos.map((w, wi) => {
+              const days = w.expiryDate ? getDaysUntilIsoDate(w.expiryDate) : null;
+              const isExp = days != null && days <= 0;
+              const lbl = w.woNo ? `WO #${wi + 1} (${w.woNo})` : `WO #${wi + 1}`;
+              const dRange = `${w.startDate ? formatIsoDateDisplay(w.startDate) : '—'} → ${w.expiryDate ? formatIsoDateDisplay(w.expiryDate) : '—'}`;
+              return `<div><strong>${escapeHtml(lbl)}</strong>: ${escapeHtml(dRange)} | ${escapeHtml(formatTons(w.tons))} MT${isExp ? ' <span class="badge-inactive">EXPIRED</span>' : ''}</div>`;
+            }).join('')
+          : '—';
+        const woTotal = getTotalWorkOrderTons(p);
+        const agreementYes = normalizeYesNoFlag(p.agreementSigned) === 'YES';
+        const chequeYes = normalizeYesNoFlag(p.securityCheque) === 'YES';
+        const chequeBlank = normalizeYesNoFlag(p.securityChequeBlank) === 'YES';
+        const chequeDays = chequeYes && p.securityChequeExpiryDate ? getDaysUntilIsoDate(p.securityChequeExpiryDate) : null;
+        const chequeHtml = !chequeYes
+          ? '<span class="badge-no">NO</span>'
+          : `<div><strong>YES</strong> (${chequeBlank ? 'Blank' : 'Filled'})${p.securityChequeExpiryDate ? `<br/>Exp: ${escapeHtml(formatIsoDateDisplay(p.securityChequeExpiryDate))}${chequeDays != null && chequeDays <= 0 ? ' <span class="badge-inactive">EXPIRED</span>' : ''}` : ''}</div>`;
+
         return `<tr>
           <td class="num">${idx + 1}</td>
-          <td class="bold">${escapeHtml(String(p.name || '').toUpperCase())}</td>
+          <td class="bold">${escapeHtml(String(p.name || '').toUpperCase())}<div class="sub">${escapeHtml(p.gstRegistrationType === 'UNREGISTERED' ? 'Unregistered' : (p.gstin || 'Registered'))}</div></td>
           <td class="status"><span class="${badgeClass}">${statusLabel}</span></td>
-          <td>${escapeHtml(p.gstRegistrationType === 'UNREGISTERED' ? 'Unregistered' : (p.gstin || 'Registered'))}</td>
+          <td class="num"><span class="${agreementYes ? 'badge-active' : 'badge-no'}">${agreementYes ? 'YES' : 'NO'}</span></td>
+          <td>${woHtml}</td>
+          <td class="num bold">${woTotal > 0 ? `${escapeHtml(formatTons(woTotal))} MT` : '0'}</td>
+          <td class="num">${escapeHtml(formatInrAmount(p.securityAmount))}</td>
+          <td class="num">${chequeHtml}</td>
           <td>${escapeHtml(formatPartyAddress(p) || '—')}</td>
           <td>${sitesHtml}</td>
         </tr>`;
       }).join('')
-    : '<tr><td colspan="6" style="text-align:center;padding:18px;color:#64748b;">No parties found.</td></tr>';
+    : '<tr><td colspan="10" style="text-align:center;padding:18px;color:#64748b;">No parties found.</td></tr>';
 
   const html = `<!doctype html>
 <html><head><meta charset="utf-8" /><title>${escapeHtml(EXPORT_COMPANY_NAME)} - Parties List</title>
 <style>
+  @page { size: landscape; margin: 10mm; }
   * { box-sizing: border-box; }
-  body { font-family: Arial, sans-serif; color: #0f172a; padding: 18px; font-size: 11px; }
-  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #01276b; padding-bottom: 10px; margin-bottom: 14px; }
-  .left { display: flex; align-items: center; gap: 12px; }
-  .logo { height: 50px; width: auto; object-fit: contain; }
-  .brand { font-size: 18px; font-weight: 800; color: #01276b; }
-  .title { font-size: 12px; color: #475569; margin-top: 2px; font-weight: 600; }
-  .date { font-size: 12px; font-weight: 700; color: #01276b; background: #eff6ff; padding: 6px 12px; border-radius: 6px; border: 1px solid #bfdbfe; }
-  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-  .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; text-align: center; }
+  body { font-family: Arial, sans-serif; color: #0f172a; padding: 12px; font-size: 9.5px; }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #01276b; padding-bottom: 8px; margin-bottom: 10px; }
+  .left { display: flex; align-items: center; gap: 10px; }
+  .logo { height: 44px; width: auto; object-fit: contain; }
+  .brand { font-size: 16px; font-weight: 800; color: #01276b; }
+  .title { font-size: 11px; color: #475569; margin-top: 2px; font-weight: 600; }
+  .date { font-size: 11px; font-weight: 700; color: #01276b; background: #eff6ff; padding: 5px 10px; border-radius: 6px; border: 1px solid #bfdbfe; }
+  .summary { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 10px; }
+  .box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 8px; text-align: center; }
   .box.total { background: #eff6ff; border-color: #93c5fd; color: #01276b; }
   .box.active { background: #f0fdf4; border-color: #86efac; color: #166534; }
   .box.inactive { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
   .box.branch { background: #eef2ff; border-color: #a5b4fc; color: #3730a3; }
-  .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
-  .val { font-size: 20px; font-weight: 800; margin-top: 2px; }
+  .box.tons { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+  .box.expired { background: #fef2f2; border-color: #f87171; color: #991b1b; }
+  .lbl { font-size: 8.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; }
+  .val { font-size: 16px; font-weight: 800; margin-top: 1px; }
   table { width: 100%; border-collapse: collapse; }
-  th { background: #01276b; color: #fff; padding: 7px 6px; border: 1px solid #01276b; text-align: left; font-size: 10px; }
-  td { padding: 6px; border: 1px solid #cbd5e1; vertical-align: top; }
+  th { background: #01276b; color: #fff; padding: 5px 4px; border: 1px solid #01276b; text-align: left; font-size: 9px; }
+  td { padding: 5px 4px; border: 1px solid #cbd5e1; vertical-align: top; }
   .num { text-align: center; white-space: nowrap; }
   .bold { font-weight: 700; }
+  .sub { font-size: 8px; font-weight: 400; color: #475569; margin-top: 1px; }
   .status { text-align: center; white-space: nowrap; }
-  .badge-active { background: #dcfce7; color: #166534; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
-  .badge-inactive { background: #fee2e2; color: #991b1b; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
-  .badge-branch { background: #e0e7ff; color: #3730a3; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 800; }
-  @media print { body { padding: 0; } .brand, .brand-name, th, .badge-active, .badge-inactive, .badge-branch { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  .badge-active { background: #dcfce7; color: #166534; padding: 1px 6px; border-radius: 99px; font-size: 8px; font-weight: 800; }
+  .badge-inactive { background: #fee2e2; color: #991b1b; padding: 1px 6px; border-radius: 99px; font-size: 8px; font-weight: 800; }
+  .badge-branch { background: #e0e7ff; color: #3730a3; padding: 1px 6px; border-radius: 99px; font-size: 8px; font-weight: 800; }
+  .badge-no { background: #f1f5f9; color: #475569; padding: 1px 6px; border-radius: 99px; font-size: 8px; font-weight: 700; }
+  @media print { body { padding: 0; } .brand, .brand-name, th, .badge-active, .badge-inactive, .badge-branch, .box { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style></head>
 <body>
   <div class="header">
@@ -1371,7 +1516,7 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
       <img class="logo" src="${escapeHtml(logoSrc)}" alt="SKYWINN Logo" />
       <div>
         <div class="brand">${escapeHtml(EXPORT_COMPANY_NAME)}</div>
-        <div class="title">Parties Directory (${escapeHtml(filterLabel)}) — Party Count &amp; Details Only</div>
+        <div class="title">Parties Directory (${escapeHtml(filterLabel)}) — Work Orders, Agreement &amp; Security Details</div>
       </div>
     </div>
     <div class="date">Date: ${escapeHtml(formattedDate)}</div>
@@ -1381,14 +1526,20 @@ export function exportPartiesPdf(parties = [], filterLabel = 'ALL', logoUrl = ''
     <div class="box active"><div class="lbl">Active</div><div class="val">${activeCount}</div></div>
     <div class="box inactive"><div class="lbl">Inactive</div><div class="val">${inactiveCount}</div></div>
     <div class="box branch"><div class="lbl">Internal Branch</div><div class="val">${branchCount}</div></div>
+    <div class="box tons"><div class="lbl">Total WO (MT)</div><div class="val">${escapeHtml(formatTons(totalTons))}</div></div>
+    <div class="box expired"><div class="lbl">Expired Alerts</div><div class="val">${expiredAlertsCount}</div></div>
   </div>
   <table>
     <thead>
       <tr>
-        <th style="width:52px;text-align:center;">SR. NO.</th>
+        <th style="width:40px;text-align:center;">SR. NO.</th>
         <th>Party Name</th>
-        <th style="width:110px;text-align:center;">Status</th>
-        <th style="width:135px;">GST / Type</th>
+        <th style="width:76px;text-align:center;">Status</th>
+        <th style="width:52px;text-align:center;">Agr.</th>
+        <th>Work Orders (Start → Expiry | MT)</th>
+        <th style="width:62px;text-align:center;">Total WO (MT)</th>
+        <th style="width:68px;text-align:center;">Security Amt</th>
+        <th style="width:92px;text-align:center;">Security Cheque</th>
         <th>Billing Address</th>
         <th>Site Addresses</th>
       </tr>

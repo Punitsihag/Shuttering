@@ -201,7 +201,14 @@ public final class Dtos {
             String city,
             String notes,
             Boolean active,
-            String status
+            String status,
+            String workOrdersJson,
+            Double totalWorkOrderTons,
+            String agreementSigned,
+            Double securityAmount,
+            String securityCheque,
+            String securityChequeBlank,
+            String securityChequeExpiryDate
     ) {}
     public record PartyDto(
             Long id,
@@ -222,7 +229,14 @@ public final class Dtos {
             String notes,
             Instant createdAt,
             Boolean active,
-            String status
+            String status,
+            String workOrdersJson,
+            Double totalWorkOrderTons,
+            String agreementSigned,
+            Double securityAmount,
+            String securityCheque,
+            String securityChequeBlank,
+            String securityChequeExpiryDate
     ) {}
 
     // Vendors

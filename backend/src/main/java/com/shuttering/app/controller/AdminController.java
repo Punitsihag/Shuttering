@@ -243,7 +243,14 @@ public class AdminController {
                     p.getId(), p.getPartyCode(), p.getGstRegistrationType(), p.getGstin(), p.getPan(),
                     p.getName(), p.getBillingAddress(), p.getBillingAddressLine2(), p.getPlace(), p.getPincode(),
                     p.getState(), p.getPhone(), p.getEmail(), p.getAddress(), p.getCity(), p.getNotes(), p.getCreatedAt(),
-                    !"INACTIVE".equals(st), st
+                    !"INACTIVE".equals(st), st,
+                    p.getWorkOrdersJson() != null ? p.getWorkOrdersJson() : "[]",
+                    p.getTotalWorkOrderTons() != null ? p.getTotalWorkOrderTons() : 0.0,
+                    p.getAgreementSigned() != null ? p.getAgreementSigned() : "NO",
+                    p.getSecurityAmount() != null ? p.getSecurityAmount() : 0.0,
+                    p.getSecurityCheque() != null ? p.getSecurityCheque() : "NO",
+                    p.getSecurityChequeBlank() != null ? p.getSecurityChequeBlank() : "NO",
+                    p.getSecurityChequeExpiryDate() != null ? p.getSecurityChequeExpiryDate() : ""
             );
         }).toList();
 
